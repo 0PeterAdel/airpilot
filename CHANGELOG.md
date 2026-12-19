@@ -1,0 +1,25 @@
+# Changelog
+
+## v0.2.0 (v2 Experience & Intelligence Upgrade)
+- **Frictionless Provider Setup**:
+  - Added 1-tap **Sign in with OpenRouter** using official OAuth 2.0 PKCE (`S256`) loopback flow (zero backend, zero client secret).
+  - Added automatic live model discovery the moment an API key is pasted or OAuth sign-in finishes.
+  - Added `SmartModelSelector` to automatically pick the fastest Vision, Deep Thinking, and Gemini Live Voice models — with manual override dropdowns.
+  - Added `ResilientVisionProvider` for automatic failover on HTTP `429`/`5xx`, timeouts, or empty replies.
+- **On-Device Memory & Learning (`io.airpilot.android.memory`)**:
+  - Added local SQLite store (`airpilot_memory.db`) for user preferences, distilled app playbooks, and rolling 14-day task history.
+  - Added `"Remember that ..."` / `"افتكر إن ..."` instant zero-token commands.
+  - Added prompt-injection fencing and automatic redaction for passwords, OTPs, API keys, and banking/wallet apps.
+  - Added `MemoryActivity` UI to browse, add, pin, delete, pause, or clear memory.
+- **OLED Redesign & Animations**:
+  - Added 4-step tactile onboarding: animated `AirPilotOrbView`, provider connect, `AppOrbitView` with real installed app icons, and device-aware `RestrictedSettingsGuideView`.
+  - Added glowing `204dp` Start/Stop orb launchpad, segmented mode toggle, free voice/text composer bar, and minimal `•••` menu.
+  - Added Dynamic-Island `FloatingHudPill` with live 5-band Goertzel FFT `VoiceBarsView` and 1-tap red Stop button.
+  - Added 1×1 `AirPilotWidget` Home Screen widget and post-session pin prompt.
+  - Added full Arabic (`values-ar`) localization, RTL mirroring, and complete Android 15/16 edge-to-edge `WindowInsets` padding.
+- **Public Release Readiness**:
+  - Added `PRODUCT.md`, `DESIGN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates, and F-Droid `fastlane/metadata` scaffolding.
+
+## v0.1.0 (Initial MVP)
+- Standalone Android voice & vision agent supporting Gemini Live WebSocket and multi-provider Smart Vision (`Gemini`, `OpenRouter`, `Groq`, `Ollama`, custom OpenAI-compatible).
+- Android Accessibility UI tree (`#N`) extraction, safe text editing, `OnDeviceSafetyGate`, `AndroidKeyStore` vault, Quick Settings tile, live model catalog dropdown, Gemini thinking-token headroom, and GitHub Actions CI/Release APK workflows.
