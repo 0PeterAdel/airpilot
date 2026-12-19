@@ -28,7 +28,8 @@ object SmartModelSelector {
         "aqa", "guard", "whisper", "transcrib", "moderation", "robotics", "computer-use", "bisociative",
         "decision", "rerank", "diffusion",
     )
-    private val FAST_TAGS = listOf("lite", "mini", "nano", "small", "scout", "haiku", "fast", "instant", "turbo")
+    private val FAST_TAG_RE = Regex("(^|[-/_.:])(lite|mini|nano|small|scout|haiku|fast|instant|turbo)([-/_.:]|$)")
+    private val SMALL_THINKING_RE = Regex("(^|[-/_.:])(mini|nano)([-/_.:]|$)")
     private val REASONING_TAGS = listOf("thinking", "reasoning", "-r1", "deepseek-r", "qwq")
     private val GEMINI_VERSION = Regex("(?:gemini|gemma)-(\\d+)(?:\\.(\\d+))?")
     private val PARAMS_B = Regex("(\\d+(?:\\.\\d+)?)b(?![a-z])")
@@ -82,7 +83,7 @@ object SmartModelSelector {
             ModelRole.VISION -> {
                 if (isFlashLite) s += 60
                 if (isFlash) s += 50
-                if (!isFlashLite && FAST_TAGS.any { it in l }) s += 25
+                if (!isFlashLite && FAST_TAG_RE.containsMatchIn(l)) s += 25
                 if (isPro) s -= 20
                 if (reasoning) s -= 25
                 if (params != null) s += if (params in 4.0..40.0) 10 else if (params > 100) -5 else 0
@@ -93,7 +94,7 @@ object SmartModelSelector {
                 if (reasoning) s += 35
                 if (isFlash) s += 25
                 if (isFlashLite) s += 5
-                if (listOf("mini", "nano").any { it in l }) s -= 10
+                if (SMALL_THINKING_RE.containsMatchIn(l)) s -= 10
                 if (params != null) s += (minOf(params, 200.0) / 20.0).toInt()
                 if (l == "openrouter/free") s -= 30
             }
