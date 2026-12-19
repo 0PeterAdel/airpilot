@@ -24,11 +24,15 @@ import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.capture.AudioStreamer
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
+import io.airpilot.android.memory.MemoryDatabase
+import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.overlay.OverlayManager
+import io.airpilot.android.overlay.VoiceLevels
 import io.airpilot.android.providers.GeminiLiveTransport
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.VisionProviderFactory
+import io.airpilot.android.widget.AirPilotWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -144,8 +148,10 @@ class AgentForegroundService : Service() {
             screenBounds = Rect(wm.maximumWindowMetrics.bounds)
             val density = resources.displayMetrics.densityDpi
 
-            val ov = OverlayManager(ax).also { overlay = it }
+            val ov = OverlayManager(ax, onStopRequested = { main.post { stopSession("Stopped") } }).also { overlay = it }
             val gestures = GestureDispatcher(ax, screenBounds, ov)
+            val memoryEngine = if (config.memoryEnabled) MemoryEngine(MemoryDatabase(this)) else null
+            AirPilotWidget.refresh(this)
             val cap = ScreenCapturer(
                 context = this,
                 projectionData = projection,
@@ -174,15 +180,19 @@ class AgentForegroundService : Service() {
                 },
                 onStatus = { statusText ->
                     _status.value = statusText
-                    main.post { ov.announce(statusText) }
+                    main.post {
+                        ov.setPillState(statusText, 0xff22d3ee.toInt())
+                        ov.announce(statusText)
+                    }
                 },
+                memory = memoryEngine,
             ).also { orchestrator = it }
 
             ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, SESSION_MAX_MS)
 
             if (mode == SessionMode.GEMINI_LIVE) {
-                startGeminiLive(config, brain, cap, ov)
+                startGeminiLive(config, brain, cap, ov, memoryEngine)
             } else {
                 startSmartVision(config, task, brain, ov)
             }
@@ -206,12 +216,28 @@ class AgentForegroundService : Service() {
         }
         ov.connected(voice = false)
         ov.targetChanged(true)
+        ov.setPillState(getString(R.string.working), 0xff3b82f6.toInt())
         _status.value = getString(R.string.working)
+
+        val pulseJob = scope.launch {
+            var phase = 0f
+            while (isActive) {
+                VoiceLevels.pulse(0.42f, phase)
+                phase += 0.35f
+                delay(70L)
+            }
+        }
 
         scope.launch {
             delay(500L) // Let Home screen settle before first screenshot.
-            val provider = VisionProviderFactory.create(config)
-            val result = brain.runSmartVisionTask(task, provider)
+            val provider = VisionProviderFactory.createResilient(config) { from, to, _ ->
+                main.post { ov.setPillState("Switching to ${to.substringAfter(':')}", 0xfff59e0b.toInt()) }
+                Log.i("AirPilot", "Fallback from $from to $to")
+            }
+            val thinking = VisionProviderFactory.createThinking(config)
+            val result = brain.runSmartVisionTask(task, provider, thinking)
+            pulseJob.cancel()
+            VoiceLevels.reset()
             main.post { stopSession(result, timedOut = false) }
         }
     }
@@ -221,18 +247,23 @@ class AgentForegroundService : Service() {
         brain: AgentOrchestrator,
         cap: ScreenCapturer,
         ov: OverlayManager,
+        memory: MemoryEngine?,
     ) {
+        val memBlock = memory?.recall(task = "", activeApp = null)?.toFencedBlock().orEmpty()
         val transport = GeminiLiveTransport(
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),
+            memoryBlock = memBlock,
             callbacks = object : GeminiLiveTransport.Callbacks {
                 override fun onReady() {
                     main.post {
                         ov.connected(voice = true)
                         ov.targetChanged(true)
+                        ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
                         _status.value = getString(R.string.listening)
                     }
                     audioStreamer = AudioStreamer(scope) { pcm ->
+                        VoiceLevels.pushPcm16(pcm, AudioStreamer.IN_SAMPLE_RATE)
                         liveTransport?.sendAudioChunk(pcm)
                     }.also { it.start() }
 
@@ -247,6 +278,7 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onAudioOut(pcm24k: ByteArray) {
+                    VoiceLevels.pushPcm16(pcm24k, AudioStreamer.OUT_SAMPLE_RATE)
                     audioStreamer?.playPcm24k(pcm24k)
                 }
 
@@ -256,12 +288,15 @@ class AgentForegroundService : Service() {
 
                 override fun onInterrupted() {
                     audioStreamer?.flushPlayback()
+                    VoiceLevels.reset()
                 }
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                    main.post { ov.setPillState("Acting…", 0xff22c55e.toInt()) }
                     scope.launch {
                         val response = brain.executeLiveToolCall(name, args)
                         liveTransport?.sendToolResponse(callId, name, response)
+                        main.post { ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt()) }
                     }
                 }
 
@@ -312,6 +347,9 @@ class AgentForegroundService : Service() {
         val shownPill = if (reason != null && timedOut) overlay?.showEndPill(reason) == true else false
         if (!shownPill) overlay?.close()
         overlay = null
+        VoiceLevels.reset()
+        AirPilotWidget.markSessionCompleted(this)
+        AirPilotWidget.refresh(this)
         _status.value = reason ?: "Idle"
         if (reason != null && !shownPill) {
             Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()

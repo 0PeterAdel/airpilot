@@ -13,6 +13,10 @@
             <category android:name="android.intent.category.HOME" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.ALL_APPS" />
         </intent>
         <intent>
@@ -38,12 +42,42 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="airpilot" android:host="oauth" />
+            </intent-filter>
         </activity>
 
         <activity
             android:name=".ui.ProviderSettingsActivity"
             android:exported="false"
             android:label="@string/settings_title" />
+
+        <activity
+            android:name=".ui.MemoryActivity"
+            android:exported="false"
+            android:label="@string/memory_title" />
+
+        <activity
+            android:name=".widget.WidgetStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.AirPilot.Transparent" />
+
+        <receiver
+            android:name=".widget.AirPilotWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/airpilot_widget" />
+        </receiver>
 
         <service
             android:name=".service.StartTileService"
