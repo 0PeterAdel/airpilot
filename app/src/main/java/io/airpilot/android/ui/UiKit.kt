@@ -45,6 +45,8 @@ internal object UiKit {
     /**
      * Applies full edge-to-edge padding respecting status bar, display cutout,
      * gesture/navigation bar, and software keyboard (IME).
+     * When [host] is a `ScrollView`, the top status-bar inset is placed on [host]
+     * with `clipToPadding = true` so scrolled content NEVER collides with the status bar clock.
      */
     fun applySystemBarPadding(
         host: View,
@@ -56,14 +58,26 @@ internal object UiKit {
         val h = dp(host.context, horizDp)
         val t = dp(host.context, topExtraDp)
         val b = dp(host.context, bottomExtraDp)
-        target.setPadding(h, t, h, b)
+        val isScroll = host is android.widget.ScrollView
+        if (isScroll) {
+            host.clipToPadding = true
+            host.setPadding(0, t, 0, 0)
+            target.setPadding(h, 0, h, b)
+        } else {
+            target.setPadding(h, t, h, b)
+        }
         host.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(
                 WindowInsets.Type.systemBars() or
                     WindowInsets.Type.displayCutout() or
                     WindowInsets.Type.ime(),
             )
-            target.setPadding(h + bars.left, t + bars.top, h + bars.right, b + bars.bottom)
+            if (isScroll) {
+                host.setPadding(0, bars.top + t, 0, 0)
+                target.setPadding(h + bars.left, 0, h + bars.right, b + bars.bottom)
+            } else {
+                target.setPadding(h + bars.left, t + bars.top, h + bars.right, b + bars.bottom)
+            }
             insets
         }
         host.requestApplyInsets()
@@ -174,5 +188,53 @@ internal object UiKit {
         setTextColor(ink)
         background = roundedBg(ctx, bg, 999, 0)
         setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
+    }
+
+    /** Dark OLED dropdown trigger row matching AirPilot's inputs, with trailing chevron. */
+    fun selectorRow(
+        ctx: Context,
+        valueText: String,
+        badgeLabel: String? = null,
+        badgeBg: Int = 0x2622d3ee,
+        badgeColor: Int = CYAN,
+        onClick: () -> Unit,
+    ): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        isFocusable = true
+        background = roundedBg(ctx, SURFACE_ALT, 12, BORDER)
+        setPadding(dp(ctx, 14), dp(ctx, 13), dp(ctx, 12), dp(ctx, 13))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = dp(ctx, 6)
+            bottomMargin = dp(ctx, 10)
+        }
+        val label = TextView(ctx).apply {
+            tag = "value"
+            text = valueText
+            setTextColor(TEXT)
+            textSize = 14.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (!badgeLabel.isNullOrBlank()) {
+            addView(
+                badge(ctx, badgeLabel, badgeBg, badgeColor).apply { tag = "badge" },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    marginStart = dp(ctx, 8)
+                },
+            )
+        }
+        addView(
+            android.widget.ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_chevron_down)
+                contentDescription = "Choose"
+            },
+            LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20)).apply {
+                marginStart = dp(ctx, 8)
+            },
+        )
+        setOnClickListener { onClick() }
     }
 }

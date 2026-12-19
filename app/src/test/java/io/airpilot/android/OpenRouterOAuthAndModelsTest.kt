@@ -90,6 +90,30 @@ class OpenRouterOAuthAndModelsTest {
     }
 
     @Test
+    fun smartModelSelectorPrefersConversationalLiveOverTranslateAndExcludesNanoBanana() {
+        val catalog = ModelCatalog.CatalogResult(
+            visionModels = listOf(
+                ModelCatalog.ModelItem("nano-banana-pro-preview"),
+                ModelCatalog.ModelItem("gemini-3.1-flash-image"),
+                ModelCatalog.ModelItem("gemini-3.5-transcribe"),
+                ModelCatalog.ModelItem("gemini-robotics-er-2-preview"),
+                ModelCatalog.ModelItem("gemini-3.5-flash-lite"),
+                ModelCatalog.ModelItem("gemini-3.8-flash"),
+            ),
+            liveModels = listOf(
+                ModelCatalog.ModelItem("gemini-4-live-translate"),
+                ModelCatalog.ModelItem("gemini-3.5-transcribe-live"),
+                ModelCatalog.ModelItem("gemini-4-live"),
+                ModelCatalog.ModelItem("gemini-2.5-flash-native-audio-latest"),
+            ),
+        )
+        val picked = SmartModelSelector.select(ProviderType.GEMINI, catalog)
+        assertEquals("gemini-3.5-flash-lite", picked.vision)
+        assertEquals("gemini-4-live", picked.live)
+        assertFalse(picked.fallbacks.any { "nano-banana" in it || "image" in it || "transcrib" in it })
+    }
+
+    @Test
     fun smartModelSelectorPrefersFreeOpenRouterVisionModels() {
         val catalog = ModelCatalog.CatalogResult(
             visionModels = listOf(

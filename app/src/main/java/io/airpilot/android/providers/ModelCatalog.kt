@@ -85,7 +85,11 @@ object ModelCatalog {
         val arr = root.optJSONArray("models") ?: return CatalogResult(emptyList(), emptyList())
         val vision = mutableListOf<ModelItem>()
         val live = mutableListOf<ModelItem>()
-        val excludedTags = listOf("embedding", "aqa", "imagen", "veo", "tts", "lyria", "bisociative")
+        val excludedTags = listOf(
+            "embedding", "aqa", "imagen", "veo", "tts", "lyria", "bisociative",
+            "nano-banana", "-image", "transcrib", "translate", "robotics", "deep-research", "antigravity-",
+        )
+        val excludedLiveTags = listOf("translate", "transcrib", "robotics", "streaming-preview", "duplex")
 
         for (i in 0 until arr.length()) {
             val m = arr.optJSONObject(i) ?: continue
@@ -109,17 +113,17 @@ object ModelCatalog {
                 rawName
             }
 
-            val isLive = "bidiGenerateContent" in methods || "live" in lower
-            if (isLive) {
+            val isLive = "bidiGenerateContent" in methods || ("live" in lower && "generateContent" !in methods)
+            if (isLive && excludedLiveTags.none { it in lower }) {
                 live += ModelItem(rawName, label)
             }
-            if ("generateContent" in methods && !lower.contains("decision")) {
+            if ("generateContent" in methods && !lower.contains("decision") && "live" !in lower) {
                 vision += ModelItem(rawName, label)
             }
         }
         return CatalogResult(
-            visionModels = vision.sortedByDescending { it.id },
-            liveModels = live.sortedByDescending { it.id },
+            visionModels = SmartModelSelector.rank(vision, ModelRole.VISION, ProviderType.GEMINI),
+            liveModels = SmartModelSelector.rank(live, ModelRole.LIVE, ProviderType.GEMINI),
         )
     }
 

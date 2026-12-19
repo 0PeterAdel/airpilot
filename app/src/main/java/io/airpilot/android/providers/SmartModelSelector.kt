@@ -24,9 +24,12 @@ object SmartModelSelector {
     private const val MAX_FALLBACKS = 3
 
     private val NON_CHAT_TAGS = listOf(
-        "embed", "tts", "audio", "live", "imagen", "image-generation", "image-preview", "veo", "lyria",
-        "aqa", "guard", "whisper", "transcrib", "moderation", "robotics", "computer-use", "bisociative",
-        "decision", "rerank", "diffusion",
+        "embed", "tts", "audio", "live", "imagen", "image-generation", "image-preview", "image", "nano-banana",
+        "veo", "lyria", "aqa", "guard", "whisper", "transcrib", "translate", "moderation", "robotics",
+        "computer-use", "bisociative", "decision", "rerank", "diffusion", "deep-research", "antigravity-",
+    )
+    private val NON_AGENT_LIVE_TAGS = listOf(
+        "embed", "tts", "imagen", "veo", "translate", "transcrib", "robotics", "streaming-preview", "duplex",
     )
     private val FAST_TAG_RE = Regex("(^|[-/_.:])(lite|mini|nano|small|scout|haiku|fast|instant|turbo)([-/_.:]|$)")
     private val SMALL_THINKING_RE = Regex("(^|[-/_.:])(mini|nano)([-/_.:]|$)")
@@ -61,9 +64,10 @@ object SmartModelSelector {
     internal fun score(id: String, free: Boolean, role: ModelRole, provider: ProviderType): Int {
         val l = id.lowercase()
         if (role == ModelRole.LIVE) {
-            if (listOf("embed", "tts", "imagen", "veo").any { it in l }) return EXCLUDED
+            if (NON_AGENT_LIVE_TAGS.any { it in l }) return EXCLUDED
             var s = versionScore(l)
             if ("native-audio" in l) s += 20
+            if ("extended-thinking" in l) s -= 8
             if ("flash" in l) s += 10
             if ("live" in l) s += 5
             if ("preview" in l) s -= 5

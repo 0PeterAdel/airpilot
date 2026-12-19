@@ -63,7 +63,7 @@ enum class ProviderType(
 }
 
 data class ProviderConfig(
-    val mode: SessionMode = SessionMode.SMART_VISION,
+    val mode: SessionMode = SessionMode.GEMINI_LIVE,
     val providerType: ProviderType = ProviderType.GEMINI,
     val baseUrl: String = ProviderType.GEMINI.defaultBaseUrl,
     val visionModel: String = ProviderType.GEMINI.defaultVisionModel,
@@ -79,6 +79,16 @@ data class ProviderConfig(
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
+
+        /** Produces a safe display fingerprint without exposing the raw API key. */
+        fun maskKey(raw: String): String {
+            val k = raw.trim()
+            if (k.isEmpty()) return ""
+            if (k.length <= 8) return "••••"
+            val prefix = k.take(minOf(5, k.length - 4))
+            val suffix = k.takeLast(4)
+            return "$prefix••••$suffix"
+        }
 
         fun isPrivateOrLoopbackHost(host: String): Boolean {
             val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")

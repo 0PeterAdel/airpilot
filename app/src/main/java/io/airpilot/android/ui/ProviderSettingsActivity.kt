@@ -2,22 +2,23 @@ package io.airpilot.android.ui
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -28,6 +29,7 @@ import io.airpilot.android.providers.OpenRouterOAuth
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
+import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.SmartModelSelector
 import io.airpilot.android.providers.VisionProviderFactory
 import kotlinx.coroutines.CoroutineScope
@@ -40,11 +42,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Frictionless AI Provider setup:
- * - Selectable provider chips (OpenRouter OAuth, Gemini Free Tier, Groq, Local Ollama, Custom)
- * - 1-tap "Sign in with OpenRouter" (official PKCE S256 loopback flow)
- * - Auto-fetches live models as soon as a key is pasted or OAuth finishes
- * - Smartly auto-selects fast Vision, Thinking, and Live Voice models (with 1-tap override)
+ * Refined Dark OLED Provider & Model settings:
+ * - Clean vertical provider cards showing connection state & masked key fingerprints
+ * - Seamless 1-tap OpenRouter OAuth PKCE or AI Studio / Groq key paste
+ * - Google AI Studio key powers Gemini Live Voice automatically by default (no duplicate key field)
+ * - Searchable Dark OLED bottom sheets for ALL provider & model pickers (zero stock Spinners)
+ * - Auto-fetches live models on sign-in/paste and auto-picks fast Vision, Thinking & Live models
  */
 class ProviderSettingsActivity : ComponentActivity() {
     companion object {
@@ -56,42 +59,51 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var currentConfig: ProviderConfig
     private var selectedType: ProviderType = ProviderType.GEMINI
     private var isOnboarding = false
+    private var editingKey = false
 
     private val oauth = OpenRouterOAuth()
     private var activeOAuth: OpenRouterOAuth.Session? = null
     private var fetchDebounceJob: Job? = null
     private var suppressWatcher = false
 
-    private val chipViews = mutableMapOf<ProviderType, TextView>()
-    private lateinit var providerHint: TextView
+    private lateinit var providerListContainer: LinearLayout
+    private lateinit var activeProviderRow: LinearLayout
+    private lateinit var connectionCard: LinearLayout
+    private lateinit var connectHeaderTitle: TextView
+    private lateinit var connectHeaderHint: TextView
+    private lateinit var connectedBanner: LinearLayout
+    private lateinit var connectedKeyLabel: TextView
+    private lateinit var connectedRoleBadge: TextView
+    private lateinit var keyEntrySection: LinearLayout
     private lateinit var oauthBtn: Button
+    private lateinit var orDivider: TextView
+    private lateinit var primaryKeyActionBtn: Button
     private lateinit var getKeyBtn: Button
-    private lateinit var pasteBtn: Button
     private lateinit var baseUrlContainer: LinearLayout
     private lateinit var baseUrlInput: EditText
     private lateinit var apiKeyContainer: LinearLayout
     private lateinit var apiKeyInput: EditText
     private lateinit var autoStatus: TextView
-    private lateinit var summaryCard: LinearLayout
-    private lateinit var summaryText: TextView
-    private lateinit var overrideToggle: TextView
-    private lateinit var overrideSection: LinearLayout
-    private lateinit var visionModelSpinner: Spinner
-    private lateinit var visionModelInput: EditText
-    private lateinit var thinkingModelInput: EditText
-    private lateinit var liveModelSpinner: Spinner
-    private lateinit var liveModelInput: EditText
-    private lateinit var geminiLiveKeyInput: EditText
-    private lateinit var liveCard: LinearLayout
+
+    private lateinit var modelsCard: LinearLayout
+    private lateinit var liveModelRowContainer: LinearLayout
+    private lateinit var liveModelRow: LinearLayout
+    private lateinit var visionModelRow: LinearLayout
+    private lateinit var thinkingModelRow: LinearLayout
+    private lateinit var fallbackNote: TextView
+    private lateinit var testStatus: TextView
+
     private lateinit var confirmSwitch: Switch
     private lateinit var speakSwitch: Switch
     private lateinit var memorySwitch: Switch
     private lateinit var maxStepsInput: EditText
-    private lateinit var testStatus: TextView
 
+    private var currentVisionModel: String = ""
+    private var currentThinkingModel: String = ""
+    private var currentLiveModel: String = ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL
+    private var autoFallbacks: List<String> = emptyList()
     private var fetchedVisionModels: List<ModelCatalog.ModelItem> = emptyList()
     private var fetchedLiveModels: List<ModelCatalog.ModelItem> = emptyList()
-    private var autoFallbacks: List<String> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +111,9 @@ class ProviderSettingsActivity : ComponentActivity() {
         store = ProviderStore(this)
         currentConfig = store.load()
         selectedType = currentConfig.providerType
+        currentVisionModel = currentConfig.visionModel
+        currentThinkingModel = currentConfig.thinkingModel
+        currentLiveModel = currentConfig.geminiLiveModel
         autoFallbacks = currentConfig.fallbackModels
 
         val scroll = ScrollView(this).apply {
@@ -113,7 +128,7 @@ class ProviderSettingsActivity : ComponentActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, UiKit.dp(this@ProviderSettingsActivity, 14))
+            setPadding(0, 0, 0, UiKit.dp(this@ProviderSettingsActivity, 16))
         }
         header.addView(UiKit.backButton(this) { finish() }, LinearLayout.LayoutParams(UiKit.dp(this, 42), UiKit.dp(this, 42)))
         header.addView(
@@ -125,65 +140,113 @@ class ProviderSettingsActivity : ComponentActivity() {
         )
         content.addView(header)
 
-        // Provider chips row
-        val chipScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val chipRow = LinearLayout(this).apply {
+        // Active provider quick selector (styled Dark OLED sheet)
+        val activeLabel = UiKit.caption(this, "Active provider").apply {
+            setPadding(UiKit.dp(this@ProviderSettingsActivity, 2), 0, 0, 0)
+        }
+        content.addView(activeLabel)
+        activeProviderRow = UiKit.selectorRow(this, selectedType.displayName) {
+            showProviderPickerSheet()
+        }
+        content.addView(activeProviderRow)
+
+        // Connected keys overview stack
+        providerListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 2), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
+        }
+        content.addView(providerListContainer)
+
+        // Dedicated connection card for the selected provider
+        connectionCard = UiKit.card(this)
+        val cardHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, UiKit.dp(this@ProviderSettingsActivity, 14))
+            gravity = Gravity.CENTER_VERTICAL
         }
-        ProviderType.entries.forEach { type ->
-            val short = when (type) {
-                ProviderType.OPENROUTER -> "OpenRouter"
-                ProviderType.GEMINI -> "Gemini"
-                ProviderType.GROQ -> "Groq"
-                ProviderType.OLLAMA -> "Ollama"
-                ProviderType.OPENAI_COMPATIBLE -> "Custom"
-            }
-            val chip = TextView(this).apply {
-                text = short
-                textSize = 13.5f
-                setPadding(UiKit.dp(this@ProviderSettingsActivity, 16), UiKit.dp(this@ProviderSettingsActivity, 9), UiKit.dp(this@ProviderSettingsActivity, 16), UiKit.dp(this@ProviderSettingsActivity, 9))
-                setOnClickListener { selectProvider(type) }
-            }
-            chipViews[type] = chip
-            chipRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        cardHead.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_key)
+                contentDescription = null
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 20), UiKit.dp(this, 20)).apply {
                 marginEnd = UiKit.dp(this@ProviderSettingsActivity, 8)
-            })
+            },
+        )
+        connectHeaderTitle = UiKit.sectionTitle(this, "").apply { setPadding(0, 0, 0, 0) }
+        cardHead.addView(connectHeaderTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        connectedRoleBadge = UiKit.badge(this, "Live Voice", 0x2622d3ee, UiKit.CYAN).apply {
+            visibility = View.GONE
         }
-        chipScroll.addView(chipRow)
-        content.addView(chipScroll)
+        cardHead.addView(connectedRoleBadge)
+        connectionCard.addView(cardHead)
 
-        // Connect card
-        val connectCard = UiKit.card(this)
-        providerHint = UiKit.caption(this, "")
-        connectCard.addView(providerHint)
+        connectHeaderHint = UiKit.caption(this, "").apply {
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 4), 0, UiKit.dp(this@ProviderSettingsActivity, 10))
+        }
+        connectionCard.addView(connectHeaderHint)
 
-        // 1-Tap OpenRouter OAuth button
+        // Connected state banner (shown when a key is already saved & user isn't replacing it)
+        connectedBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiKit.roundedBg(this@ProviderSettingsActivity, 0x1a22c55e, 14, 0x5522c55e)
+            setPadding(UiKit.dp(this@ProviderSettingsActivity, 14), UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 12))
+            visibility = View.GONE
+        }
+        val connLeft = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        connLeft.addView(
+            TextView(this).apply {
+                text = "Connected"
+                setTextColor(UiKit.GREEN)
+                textSize = 14f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            },
+        )
+        connectedKeyLabel = UiKit.caption(this, "").apply { textSize = 12.5f }
+        connLeft.addView(connectedKeyLabel)
+        connectedBanner.addView(connLeft, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        val replaceLink = miniAction("Replace", UiKit.TEXT) {
+            editingKey = true
+            renderConnectionState()
+        }
+        val disconnectLink = miniAction("Disconnect", UiKit.DANGER) {
+            confirmDisconnect(selectedType)
+        }
+        connectedBanner.addView(replaceLink)
+        connectedBanner.addView(disconnectLink)
+        connectionCard.addView(connectedBanner)
+
+        // Key / OAuth entry section
+        keyEntrySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         oauthBtn = UiKit.pillButton(this, "Sign in with OpenRouter", primary = true).apply {
             setOnClickListener { startOpenRouterOAuth() }
         }
-        connectCard.addView(oauthBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = UiKit.dp(this@ProviderSettingsActivity, 12)
-        })
+        keyEntrySection.addView(oauthBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        // Key helper row
-        val helperRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 10), 0, 0)
+        orDivider = UiKit.caption(this, "or connect with an API key").apply {
+            gravity = Gravity.CENTER
+            textSize = 12.5f
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 12), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
         }
-        getKeyBtn = UiKit.pillButton(this, "Get free key", primary = false).apply {
-            setOnClickListener { openKeyPortal() }
-        }
-        pasteBtn = UiKit.pillButton(this, "Paste key", primary = false).apply {
+        keyEntrySection.addView(orDivider)
+
+        primaryKeyActionBtn = UiKit.pillButton(this, "Paste API key", primary = true).apply {
             setOnClickListener { pasteKeyFromClipboard() }
         }
-        helperRow.addView(getKeyBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-            marginEnd = UiKit.dp(this@ProviderSettingsActivity, 8)
-        })
-        helperRow.addView(pasteBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        connectCard.addView(helperRow)
+        keyEntrySection.addView(primaryKeyActionBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        // Base URL (shown prominently for Ollama/Custom)
+        getKeyBtn = UiKit.pillButton(this, "Get free API key", primary = false).apply {
+            setOnClickListener { openKeyPortal() }
+        }
+        keyEntrySection.addView(
+            getKeyBtn,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@ProviderSettingsActivity, 8)
+            },
+        )
+
         baseUrlContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 10), 0, 0)
@@ -193,128 +256,81 @@ class ProviderSettingsActivity : ComponentActivity() {
             setText(currentConfig.baseUrl)
         }
         baseUrlContainer.addView(baseUrlInput)
-        connectCard.addView(baseUrlContainer)
+        keyEntrySection.addView(baseUrlContainer)
 
-        // API key input
         apiKeyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 8), 0, 0)
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, 0)
         }
-        apiKeyContainer.addView(UiKit.caption(this, "API key (encrypted with AndroidKeyStore)"))
-        apiKeyInput = UiKit.field(this, "Paste API key — models load automatically", password = true).apply {
+        apiKeyContainer.addView(UiKit.caption(this, "API key (encrypted on-device)"))
+        apiKeyInput = UiKit.field(this, "Paste key here — models auto-load", password = true).apply {
             setText(currentConfig.apiKey)
         }
         apiKeyContainer.addView(apiKeyInput)
-        connectCard.addView(apiKeyContainer)
+        keyEntrySection.addView(apiKeyContainer)
+
+        connectionCard.addView(keyEntrySection)
 
         autoStatus = UiKit.caption(this, "").apply {
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 2), 0, UiKit.dp(this@ProviderSettingsActivity, 4))
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 8), 0, 0)
         }
-        connectCard.addView(autoStatus)
-        content.addView(connectCard)
+        connectionCard.addView(autoStatus)
+        content.addView(connectionCard)
 
-        // Smart Auto-Selected Summary Card
-        summaryCard = UiKit.card(this)
-        summaryCard.addView(UiKit.sectionTitle(this, "Selected models"))
-        summaryText = UiKit.caption(this, "")
-        summaryCard.addView(summaryText)
-
-        overrideToggle = TextView(this).apply {
-            text = "Change models"
-            setTextColor(UiKit.CYAN)
-            textSize = 13.5f
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 10), 0, UiKit.dp(this@ProviderSettingsActivity, 4))
-            setOnClickListener {
-                val show = overrideSection.visibility != View.VISIBLE
-                overrideSection.visibility = if (show) View.VISIBLE else View.GONE
-                text = if (show) "Hide model options" else "Change models"
-            }
+        // Models Card (all pickers use custom Dark OLED bottom sheets)
+        modelsCard = UiKit.card(this)
+        val modelsHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        summaryCard.addView(overrideToggle)
+        modelsHead.addView(UiKit.sectionTitle(this, "Models"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        modelsHead.addView(
+            miniAction("Refresh list", UiKit.CYAN) { fetchModelsNow(autoPick = true) },
+        )
+        modelsCard.addView(modelsHead)
 
-        overrideSection = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, 0)
+        liveModelRowContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        liveModelRowContainer.addView(
+            UiKit.caption(this, "Gemini Live Voice (uses your Google AI Studio key)").apply {
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, 0)
+            },
+        )
+        liveModelRow = UiKit.selectorRow(this, currentLiveModel, badgeLabel = "LIVE") {
+            showLiveModelSheet()
         }
+        liveModelRowContainer.addView(liveModelRow)
+        modelsCard.addView(liveModelRowContainer)
 
-        val refreshBtn = UiKit.pillButton(this, "Refresh live model list", primary = false).apply {
-            setOnClickListener { fetchModelsNow(autoPick = true) }
+        modelsCard.addView(UiKit.caption(this, "Fast Vision model"))
+        visionModelRow = UiKit.selectorRow(this, currentVisionModel) {
+            showVisionModelSheet()
         }
-        overrideSection.addView(refreshBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 10)
-        })
+        modelsCard.addView(visionModelRow)
 
-        overrideSection.addView(UiKit.caption(this, "Fast Vision model"))
-        visionModelSpinner = Spinner(this).apply {
-            visibility = View.GONE
-            background = UiKit.roundedBg(this@ProviderSettingsActivity, UiKit.SURFACE_ALT, 10)
+        modelsCard.addView(UiKit.caption(this, "Thinking recovery model (optional)"))
+        thinkingModelRow = UiKit.selectorRow(this, currentThinkingModel.ifBlank { "Same as vision" }) {
+            showThinkingModelSheet()
         }
-        overrideSection.addView(visionModelSpinner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = UiKit.dp(this@ProviderSettingsActivity, 4)
-            bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
-        })
-        visionModelInput = UiKit.field(this, "e.g. gemini-3.5-flash-lite").apply {
-            setText(currentConfig.visionModel)
-        }
-        overrideSection.addView(visionModelInput)
+        modelsCard.addView(thinkingModelRow)
 
-        overrideSection.addView(UiKit.caption(this, "Deep Thinking fallback (optional)"))
-        thinkingModelInput = UiKit.field(this, "Auto-picked for multi-step recovery").apply {
-            setText(currentConfig.thinkingModel)
-        }
-        overrideSection.addView(thinkingModelInput)
-
-        overrideSection.addView(UiKit.caption(this, "Base URL (advanced)"))
-        val advUrlBtn = TextView(this).apply {
-            text = "Edit endpoint URL"
-            setTextColor(UiKit.MUTED)
+        fallbackNote = UiKit.caption(this, "").apply {
             textSize = 12.5f
-            setOnClickListener {
-                baseUrlContainer.visibility = View.VISIBLE
-            }
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 2), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
         }
-        overrideSection.addView(advUrlBtn)
-
-        summaryCard.addView(overrideSection)
+        modelsCard.addView(fallbackNote)
 
         testStatus = UiKit.caption(this, "").apply {
-            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 8), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
+            setPadding(0, 0, 0, UiKit.dp(this@ProviderSettingsActivity, 8))
         }
-        summaryCard.addView(testStatus)
+        modelsCard.addView(testStatus)
 
         val testBtn = UiKit.pillButton(this, "Verify connection", primary = false).apply {
             setOnClickListener { runConnectionTest() }
         }
-        summaryCard.addView(testBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        content.addView(summaryCard)
+        modelsCard.addView(testBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        content.addView(modelsCard)
 
-        // Gemini Live Card (optional separate live key/model)
-        liveCard = UiKit.card(this)
-        liveCard.addView(UiKit.sectionTitle(this, "Gemini Live Voice"))
-        liveCard.addView(UiKit.caption(this, "Real-time voice + screen WebSocket. Shares your Gemini key automatically."))
-
-        liveModelSpinner = Spinner(this).apply {
-            visibility = View.GONE
-            background = UiKit.roundedBg(this@ProviderSettingsActivity, UiKit.SURFACE_ALT, 10)
-        }
-        liveCard.addView(liveModelSpinner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
-            bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
-        })
-        liveModelInput = UiKit.field(this, ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL).apply {
-            setText(currentConfig.geminiLiveModel)
-        }
-        liveCard.addView(liveModelInput)
-
-        liveCard.addView(UiKit.caption(this, "Gemini Live API key (optional if Gemini is active above)"))
-        geminiLiveKeyInput = UiKit.field(this, "Free key from aistudio.google.com/apikey", password = true).apply {
-            setText(currentConfig.geminiApiKey)
-        }
-        liveCard.addView(geminiLiveKeyInput)
-        content.addView(liveCard)
-
-        // Safety & Behavior (hidden during brief onboarding to stay clean)
+        // Safety & Behavior (shown outside quick onboarding)
         if (!isOnboarding) {
             val safetyCard = UiKit.card(this)
             safetyCard.addView(UiKit.sectionTitle(this, "Safety & Behavior"))
@@ -340,9 +356,9 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
 
-            safetyCard.addView(UiKit.caption(this, "Max steps per Smart Vision task (3..40)"))
+            safetyCard.addView(UiKit.caption(this, "Max steps per automated task (3..40)"))
             maxStepsInput = UiKit.field(this, "15").apply {
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                inputType = InputType.TYPE_CLASS_NUMBER
                 setText(currentConfig.maxSteps.toString())
             }
             safetyCard.addView(maxStepsInput)
@@ -354,7 +370,6 @@ class ProviderSettingsActivity : ComponentActivity() {
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
-        // Save CTA
         val saveBtn = UiKit.pillButton(this, if (isOnboarding) "Save & continue" else "Save settings", primary = true).apply {
             setOnClickListener { saveAndExit() }
         }
@@ -362,31 +377,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             topMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
         })
 
-        // Wire spinners
-        visionModelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            var ignoreFirst = true
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (ignoreFirst) { ignoreFirst = false; return }
-                fetchedVisionModels.getOrNull(position)?.let {
-                    visionModelInput.setText(it.id)
-                    updateSummary()
-                }
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-        liveModelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            var ignoreFirst = true
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (ignoreFirst) { ignoreFirst = false; return }
-                fetchedLiveModels.getOrNull(position)?.let {
-                    liveModelInput.setText(it.id)
-                    updateSummary()
-                }
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-
-        // Auto-fetch live models whenever a key is entered or pasted
+        // Auto-fetch live models whenever a key is typed or pasted
         apiKeyInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -398,53 +389,347 @@ class ProviderSettingsActivity : ComponentActivity() {
         })
 
         setContentView(scroll)
-        applyProviderUi(selectedType, loadSavedValues = false)
-        updateSummary()
-        if (currentConfig.effectiveVisionKey().isNotBlank() || !selectedType.requiresApiKey) {
-            // Silently refresh live model options for an already-configured provider.
+        renderAll()
+        if (store.isConnected(selectedType) || !selectedType.requiresApiKey) {
             fetchModelsNow(autoPick = false)
         }
     }
 
-    private fun selectProvider(type: ProviderType) {
-        if (selectedType == type) return
-        selectedType = type
-        applyProviderUi(type, loadSavedValues = true)
-        updateSummary()
+    private fun renderAll() {
+        renderActiveProviderRow()
+        renderProviderCards()
+        renderConnectionState()
+        renderModelRows()
     }
 
-    private fun applyProviderUi(type: ProviderType, loadSavedValues: Boolean) {
-        chipViews.forEach { (t, view) ->
-            val active = t == type
-            view.setTextColor(if (active) UiKit.CTA_INK else UiKit.MUTED)
-            view.background = UiKit.roundedBg(
-                this,
-                if (active) UiKit.CTA_FILL else UiKit.SURFACE,
-                999,
-                if (active) 0 else UiKit.BORDER,
+    private fun renderActiveProviderRow() {
+        activeProviderRow.findViewWithTag<TextView>("value")?.text = selectedType.displayName.substringBefore(" (")
+        val badgeView = activeProviderRow.findViewWithTag<TextView>("badge")
+        val isConn = store.isConnected(selectedType)
+        if (badgeView != null) {
+            badgeView.text = if (isConn) "Connected" else "Setup"
+            badgeView.setTextColor(if (isConn) UiKit.GREEN else UiKit.MUTED)
+            badgeView.background = UiKit.roundedBg(this, if (isConn) 0x2622c55e else 0x1affffff, 999, 0)
+        }
+    }
+
+    private fun renderProviderCards() {
+        providerListContainer.removeAllViews()
+        val connected = store.connectedProviders()
+        if (connected.size < 2) return
+
+        providerListContainer.addView(
+            UiKit.caption(this, "Your connected keys (${connected.size}) — tap to switch").apply {
+                textSize = 12.5f
+                setPadding(UiKit.dp(this@ProviderSettingsActivity, 2), UiKit.dp(this@ProviderSettingsActivity, 2), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            },
+        )
+        connected.forEach { type ->
+            val isSelected = type == selectedType
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = UiKit.roundedBg(
+                    this@ProviderSettingsActivity,
+                    if (isSelected) 0x223b82f6 else UiKit.SURFACE,
+                    14,
+                    if (isSelected) 0x883b82f6.toInt() else UiKit.BORDER,
+                )
+                setPadding(UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 10), UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 10))
+                setOnClickListener { selectProvider(type) }
+            }
+            val monogram = TextView(this).apply {
+                text = monogramFor(type)
+                setTextColor(Color.BLACK)
+                textSize = 12.5f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = UiKit.roundedBg(this@ProviderSettingsActivity, accentFor(type), 999, 0)
+            }
+            row.addView(monogram, LinearLayout.LayoutParams(UiKit.dp(this, 32), UiKit.dp(this, 32)).apply {
+                marginEnd = UiKit.dp(this@ProviderSettingsActivity, 12)
+            })
+
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(
+                TextView(this).apply {
+                    text = type.displayName.substringBefore(" (")
+                    setTextColor(UiKit.TEXT)
+                    textSize = 14.5f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            val masked = store.maskedKeyFor(type).ifBlank { "Local endpoint" }
+            col.addView(UiKit.caption(this, "$masked · ${store.loadModelFor(type)}").apply {
+                textSize = 12f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+            if (isSelected) {
+                row.addView(UiKit.badge(this, "Active", 0x2622d3ee, UiKit.CYAN))
+            } else if (type == ProviderType.GEMINI) {
+                row.addView(UiKit.badge(this, "Live", 0x2622c55e, UiKit.GREEN))
+            }
+
+            providerListContainer.addView(
+                row,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 8)
+                },
             )
         }
-        providerHint.text = type.keyHint
-        oauthBtn.visibility = if (type == ProviderType.OPENROUTER) View.VISIBLE else View.GONE
-        getKeyBtn.visibility = if (type.requiresApiKey) View.VISIBLE else View.GONE
-        pasteBtn.visibility = if (type.requiresApiKey) View.VISIBLE else View.GONE
-        apiKeyContainer.visibility = if (type == ProviderType.OLLAMA) View.GONE else View.VISIBLE
-        baseUrlContainer.visibility = if (type == ProviderType.OLLAMA || type == ProviderType.OPENAI_COMPATIBLE) View.VISIBLE else View.GONE
+    }
 
-        if (loadSavedValues) {
-            suppressWatcher = true
-            baseUrlInput.setText(store.loadBaseUrlFor(type))
-            visionModelInput.setText(store.loadModelFor(type))
-            thinkingModelInput.setText(store.loadThinkingModelFor(type))
-            autoFallbacks = store.loadFallbacksFor(type)
-            apiKeyInput.setText(store.loadKeyFor(type))
-            suppressWatcher = false
-            visionModelSpinner.visibility = View.GONE
-            testStatus.text = ""
-            autoStatus.text = ""
-            if (store.loadKeyFor(type).isNotBlank() || !type.requiresApiKey) {
-                fetchModelsNow(autoPick = false)
+    private fun renderConnectionState() {
+        val isGemini = selectedType == ProviderType.GEMINI
+        val isOpenRouter = selectedType == ProviderType.OPENROUTER
+        val isOllama = selectedType == ProviderType.OLLAMA
+        val isConn = store.isConnected(selectedType) && !editingKey
+
+        connectHeaderTitle.text = selectedType.displayName.substringBefore(" (")
+        connectedRoleBadge.visibility = if (isGemini) View.VISIBLE else View.GONE
+        connectHeaderHint.text = when {
+            isGemini -> "Free Google AI Studio key — powers Gemini Live Voice & Screen automatically by default."
+            isOpenRouter -> "Sign in with 1 tap via OpenRouter OAuth PKCE for instant access to free vision models."
+            selectedType == ProviderType.GROQ -> "Free GroqCloud key for ultra-fast OpenAI-compatible inference."
+            isOllama -> "Connect your local Ollama server over LAN or Tailscale — 100% free and private."
+            else -> selectedType.keyHint
+        }
+
+        if (isConn) {
+            connectedBanner.visibility = View.VISIBLE
+            connectedKeyLabel.text = if (isOllama) baseUrlInput.text.toString().trim() else store.maskedKeyFor(selectedType).ifBlank { "Configured" }
+            keyEntrySection.visibility = View.GONE
+        } else {
+            connectedBanner.visibility = View.GONE
+            keyEntrySection.visibility = View.VISIBLE
+            oauthBtn.visibility = if (isOpenRouter) View.VISIBLE else View.GONE
+            orDivider.visibility = if (isOpenRouter) View.VISIBLE else View.GONE
+            primaryKeyActionBtn.visibility = if (selectedType.requiresApiKey) View.VISIBLE else View.GONE
+            primaryKeyActionBtn.text = if (isGemini) "Paste Google AI Studio key" else "Paste API key from clipboard"
+            // Style paste button as primary when OAuth isn't shown, secondary when OAuth is shown.
+            primaryKeyActionBtn.background = UiKit.roundedBg(
+                this,
+                if (isOpenRouter) UiKit.SURFACE_ALT else UiKit.CTA_FILL,
+                999,
+                if (isOpenRouter) UiKit.BORDER else 0,
+            )
+            primaryKeyActionBtn.setTextColor(if (isOpenRouter) UiKit.TEXT else UiKit.CTA_INK)
+
+            getKeyBtn.visibility = if (selectedType.requiresApiKey) View.VISIBLE else View.GONE
+            getKeyBtn.text = when {
+                isGemini -> "Get free key at AI Studio ↗"
+                isOpenRouter -> "Get key at OpenRouter ↗"
+                else -> "Get free key at Groq ↗"
             }
+            apiKeyContainer.visibility = if (isOllama) View.GONE else View.VISIBLE
+            baseUrlContainer.visibility = if (isOllama || selectedType == ProviderType.OPENAI_COMPATIBLE) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun renderModelRows() {
+        val showLive = selectedType == ProviderType.GEMINI || store.isConnected(ProviderType.GEMINI)
+        liveModelRowContainer.visibility = if (showLive) View.VISIBLE else View.GONE
+        liveModelRow.findViewWithTag<TextView>("value")?.text = currentLiveModel.ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL }
+        visionModelRow.findViewWithTag<TextView>("value")?.text = currentVisionModel.ifBlank { selectedType.defaultVisionModel }
+        thinkingModelRow.findViewWithTag<TextView>("value")?.text = currentThinkingModel.ifBlank { "Same as vision (off)" }
+        fallbackNote.text = if (autoFallbacks.isNotEmpty()) {
+            "Auto failover: ${autoFallbacks.joinToString(", ")}"
+        } else {
+            "Models are fetched live and the fastest suitable models are selected automatically."
+        }
+    }
+
+    private fun showProviderPickerSheet() {
+        val options = ProviderType.entries.map { type ->
+            val connected = store.isConnected(type)
+            val sub = when {
+                connected && type.requiresApiKey -> "Connected · ${store.maskedKeyFor(type)}"
+                connected -> "Configured · ${store.loadBaseUrlFor(type)}"
+                type == ProviderType.OPENROUTER -> "1-tap OAuth sign-in · :free vision models"
+                type == ProviderType.GEMINI -> "Free AI Studio key · Default for Live Voice"
+                type == ProviderType.OLLAMA -> "Local server · No API key required"
+                else -> type.keyHint
+            }
+            DarkSheets.SheetOption(
+                id = type.id,
+                title = type.displayName.substringBefore(" ("),
+                subtitle = sub,
+                badge = when {
+                    connected -> "Connected"
+                    type == ProviderType.OPENROUTER -> "OAuth"
+                    type == ProviderType.GEMINI -> "Live Voice"
+                    else -> null
+                },
+                badgeColor = if (connected) UiKit.GREEN else UiKit.CYAN,
+                badgeBg = if (connected) 0x2622c55e else 0x2622d3ee,
+            )
+        }
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = "Choose AI provider",
+            subtitle = "You can connect multiple keys and switch anytime.",
+            options = options,
+            selectedId = selectedType.id,
+            searchable = false,
+        ) { chosen ->
+            selectProvider(ProviderType.fromId(chosen.id))
+        }
+    }
+
+    private fun showVisionModelSheet() {
+        val source = fetchedVisionModels.ifEmpty {
+            listOf(ModelCatalog.ModelItem(currentVisionModel.ifBlank { selectedType.defaultVisionModel }))
+        }
+        val options = source.map { item ->
+            DarkSheets.SheetOption(
+                id = item.id,
+                title = item.id,
+                subtitle = item.displayLabel.takeIf { it != item.id && !it.startsWith("[FREE]") },
+                badge = if (item.free) "FREE" else null,
+                badgeColor = UiKit.GREEN,
+                badgeBg = 0x2622c55e,
+            )
+        } + DarkSheets.SheetOption("__custom__", "Enter model ID manually…", "Type any custom model name")
+
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = "Select Vision model",
+            subtitle = "${options.size - 1} models available from ${selectedType.displayName.substringBefore(" (")}",
+            options = options,
+            selectedId = currentVisionModel,
+            searchable = true,
+            searchHint = "Search vision models…",
+        ) { chosen ->
+            if (chosen.id == "__custom__") {
+                promptCustomModel("Custom Vision model ID", currentVisionModel) { id ->
+                    currentVisionModel = id
+                    renderModelRows()
+                }
+            } else {
+                currentVisionModel = chosen.id
+                renderModelRows()
+            }
+        }
+    }
+
+    private fun showThinkingModelSheet() {
+        val baseOptions = mutableListOf(
+            DarkSheets.SheetOption("", "Same as vision (off)", "Use your fast vision model for every step"),
+        )
+        fetchedVisionModels.forEach { item ->
+            baseOptions += DarkSheets.SheetOption(
+                id = item.id,
+                title = item.id,
+                badge = if (item.free) "FREE" else null,
+                badgeColor = UiKit.GREEN,
+                badgeBg = 0x2622c55e,
+            )
+        }
+        baseOptions += DarkSheets.SheetOption("__custom__", "Enter model ID manually…")
+
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = "Select Thinking model",
+            subtitle = "Optional stronger model used only after repeated step failures.",
+            options = baseOptions,
+            selectedId = currentThinkingModel,
+            searchable = true,
+            searchHint = "Search reasoning models…",
+        ) { chosen ->
+            if (chosen.id == "__custom__") {
+                promptCustomModel("Custom Thinking model ID", currentThinkingModel) { id ->
+                    currentThinkingModel = id
+                    renderModelRows()
+                }
+            } else {
+                currentThinkingModel = chosen.id
+                renderModelRows()
+            }
+        }
+    }
+
+    private fun showLiveModelSheet() {
+        val source = fetchedLiveModels.ifEmpty {
+            listOf(ModelCatalog.ModelItem(ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL, "Gemini Live (default)"))
+        }
+        val options = source.map { item ->
+            DarkSheets.SheetOption(
+                id = item.id,
+                title = item.id,
+                subtitle = item.displayLabel.takeIf { it != item.id },
+                badge = "LIVE",
+                badgeColor = UiKit.CYAN,
+                badgeBg = 0x2622d3ee,
+            )
+        } + DarkSheets.SheetOption("__custom__", "Enter Live model ID manually…")
+
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = "Select Gemini Live Voice model",
+            subtitle = "Uses your Google AI Studio key automatically.",
+            options = options,
+            selectedId = currentLiveModel,
+            searchable = options.size >= 5,
+            searchHint = "Search live models…",
+        ) { chosen ->
+            if (chosen.id == "__custom__") {
+                promptCustomModel("Custom Gemini Live model ID", currentLiveModel) { id ->
+                    currentLiveModel = id
+                    renderModelRows()
+                }
+            } else {
+                currentLiveModel = chosen.id
+                renderModelRows()
+            }
+        }
+    }
+
+    private fun promptCustomModel(title: String, hint: String, onPick: (String) -> Unit) {
+        DarkSheets.showInputSheet(this, title, hint.ifBlank { "model-id" }, "Apply") { value ->
+            val clean = value.trim()
+            if (clean.isNotEmpty()) onPick(clean)
+        }
+    }
+
+    private fun selectProvider(type: ProviderType) {
+        selectedType = type
+        editingKey = false
+        suppressWatcher = true
+        baseUrlInput.setText(store.loadBaseUrlFor(type))
+        apiKeyInput.setText(store.loadKeyFor(type))
+        suppressWatcher = false
+        currentVisionModel = store.loadModelFor(type)
+        currentThinkingModel = store.loadThinkingModelFor(type)
+        autoFallbacks = store.loadFallbacksFor(type)
+        fetchedVisionModels = emptyList()
+        testStatus.text = ""
+        autoStatus.text = ""
+        renderAll()
+        if (store.isConnected(type) || !type.requiresApiKey) {
+            fetchModelsNow(autoPick = false)
+        }
+    }
+
+    private fun confirmDisconnect(type: ProviderType) {
+        DarkSheets.showConfirmSheet(
+            context = this,
+            title = "Disconnect ${type.displayName.substringBefore(" (")}?",
+            message = "This removes its encrypted API key from this phone.",
+            confirmLabel = "Disconnect",
+            destructive = true,
+        ) {
+            store.disconnect(type)
+            suppressWatcher = true
+            apiKeyInput.setText("")
+            suppressWatcher = false
+            editingKey = false
+            autoStatus.text = ""
+            renderAll()
         }
     }
 
@@ -477,16 +762,18 @@ class ProviderSettingsActivity : ComponentActivity() {
         uiScope.launch {
             runCatching {
                 val code = oauth.awaitCode(session)
-                autoStatus.text = "Exchanging sign-in code securely…"
-                val key = oauth.exchange(code, session.pkce.verifier)
-                key
+                autoStatus.text = "Securing your OpenRouter key…"
+                oauth.exchange(code, session.pkce.verifier)
             }.onSuccess { key ->
                 activeOAuth = null
                 suppressWatcher = true
                 apiKeyInput.setText(key)
                 suppressWatcher = false
+                editingKey = false
+                store.save(buildFormConfig())
                 autoStatus.setTextColor(UiKit.GREEN)
-                autoStatus.text = "Signed in with OpenRouter. Checking free models…"
+                autoStatus.text = "Signed in with OpenRouter. Selecting best free models…"
+                renderAll()
                 fetchModelsNow(autoPick = true)
             }.onFailure { err ->
                 activeOAuth = null
@@ -536,47 +823,30 @@ class ProviderSettingsActivity : ComponentActivity() {
             val result = withContext(Dispatchers.IO) { ModelCatalog.fetch(draft) }
             result.onSuccess { catalog ->
                 fetchedVisionModels = catalog.visionModels
-                fetchedLiveModels = catalog.liveModels
+                if (catalog.liveModels.isNotEmpty()) fetchedLiveModels = catalog.liveModels
 
                 val picked = SmartModelSelector.select(draft.providerType, catalog)
-                if (autoPick || visionModelInput.text.toString().isBlank() || catalog.visionModels.none { it.id == visionModelInput.text.toString().trim() }) {
-                    picked.vision?.let { visionModelInput.setText(it) }
-                    picked.thinking?.let { thinkingModelInput.setText(it) }
+                if (autoPick || currentVisionModel.isBlank() || catalog.visionModels.none { it.id == currentVisionModel }) {
+                    picked.vision?.let { currentVisionModel = it }
+                    picked.thinking?.let { currentThinkingModel = it }
                     autoFallbacks = picked.fallbacks
                 } else if (autoFallbacks.isEmpty()) {
                     autoFallbacks = picked.fallbacks
                 }
-
-                if (catalog.visionModels.isNotEmpty()) {
-                    visionModelSpinner.adapter = ArrayAdapter(
-                        this@ProviderSettingsActivity,
-                        android.R.layout.simple_spinner_dropdown_item,
-                        catalog.visionModels,
-                    )
-                    val cur = visionModelInput.text.toString().trim()
-                    val idx = catalog.visionModels.indexOfFirst { it.id == cur }.coerceAtLeast(0)
-                    visionModelSpinner.setSelection(idx)
-                    visionModelSpinner.visibility = View.VISIBLE
+                if (catalog.liveModels.isNotEmpty() && (autoPick || catalog.liveModels.none { it.id == currentLiveModel })) {
+                    picked.live?.let { currentLiveModel = it }
                 }
-                if (catalog.liveModels.isNotEmpty()) {
-                    liveModelSpinner.adapter = ArrayAdapter(
-                        this@ProviderSettingsActivity,
-                        android.R.layout.simple_spinner_dropdown_item,
-                        catalog.liveModels,
-                    )
-                    val curLive = liveModelInput.text.toString().trim()
-                    if (autoPick || catalog.liveModels.none { it.id == curLive }) {
-                        picked.live?.let { liveModelInput.setText(it) }
-                    }
-                    val idxLive = catalog.liveModels.indexOfFirst { it.id == liveModelInput.text.toString().trim() }.coerceAtLeast(0)
-                    liveModelSpinner.setSelection(idxLive)
-                    liveModelSpinner.visibility = View.VISIBLE
+
+                // Persist valid key immediately after model discovery succeeds so multi-provider switching feels instant.
+                if (draft.providerType.requiresApiKey && draft.apiKey.isNotBlank()) {
+                    store.save(buildFormConfig())
+                    editingKey = false
                 }
 
                 autoStatus.setTextColor(UiKit.GREEN)
                 val liveInfo = if (catalog.liveModels.isNotEmpty()) " · ${catalog.liveModels.size} live voice" else ""
-                autoStatus.text = "Ready — ${catalog.visionModels.size} vision models$liveInfo found. Best fast models auto-selected."
-                updateSummary()
+                autoStatus.text = "Ready — ${catalog.visionModels.size} models$liveInfo loaded. Fastest models selected."
+                renderAll()
             }.onFailure { err ->
                 autoStatus.setTextColor(UiKit.DANGER)
                 autoStatus.text = err.message ?: "Could not fetch models"
@@ -584,27 +854,22 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun updateSummary() {
-        val v = visionModelInput.text.toString().trim().ifBlank { selectedType.defaultVisionModel }
-        val t = thinkingModelInput.text.toString().trim().ifBlank { "Same as vision" }
-        val l = liveModelInput.text.toString().trim().ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL }
-        val fb = if (autoFallbacks.isNotEmpty()) "\nFallback: ${autoFallbacks.joinToString(", ")}" else ""
-        summaryText.text = "Vision: $v\nThinking: $t\nLive voice: $l$fb"
-    }
-
     private fun buildFormConfig(): ProviderConfig {
         val steps = maxStepsInput.text.toString().toIntOrNull()?.coerceIn(3, 40) ?: 15
         val key = apiKeyInput.text.toString().trim()
-        val liveKey = geminiLiveKeyInput.text.toString().trim().ifBlank {
-            if (selectedType == ProviderType.GEMINI) key else ""
+        val liveKey = if (selectedType == ProviderType.GEMINI && key.isNotBlank()) {
+            key
+        } else {
+            store.loadKeyFor(ProviderType.GEMINI)
         }
         return currentConfig.copy(
+            mode = SessionMode.GEMINI_LIVE,
             providerType = selectedType,
             baseUrl = baseUrlInput.text.toString().trim(),
-            visionModel = visionModelInput.text.toString().trim(),
-            thinkingModel = thinkingModelInput.text.toString().trim(),
+            visionModel = currentVisionModel.trim().ifBlank { selectedType.defaultVisionModel },
+            thinkingModel = currentThinkingModel.trim(),
             fallbackModels = autoFallbacks,
-            geminiLiveModel = liveModelInput.text.toString().trim().ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL },
+            geminiLiveModel = currentLiveModel.trim().ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL },
             apiKey = key,
             geminiApiKey = liveKey,
             confirmationsEnabled = confirmSwitch.isChecked,
@@ -623,7 +888,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             return
         }
         testStatus.setTextColor(UiKit.CYAN)
-        testStatus.text = "Testing ${draft.providerType.displayName}…"
+        testStatus.text = "Verifying ${draft.providerType.displayName.substringBefore(" (")}…"
         uiScope.launch {
             val result = withContext(Dispatchers.IO) {
                 VisionProviderFactory.createResilient(draft).testConnection()
@@ -647,8 +912,35 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
         store.save(draft)
         setResult(RESULT_OK)
-        Toast.makeText(this, "Saved (${draft.providerType.displayName})", Toast.LENGTH_SHORT).show()
+        if (!isOnboarding) {
+            Toast.makeText(this, "Saved (${draft.providerType.displayName.substringBefore(" (")})", Toast.LENGTH_SHORT).show()
+        }
         finish()
+    }
+
+    private fun miniAction(label: String, color: Int, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(color)
+        textSize = 13f
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        setPadding(UiKit.dp(this@ProviderSettingsActivity, 10), UiKit.dp(this@ProviderSettingsActivity, 6), UiKit.dp(this@ProviderSettingsActivity, 4), UiKit.dp(this@ProviderSettingsActivity, 6))
+        setOnClickListener { onClick() }
+    }
+
+    private fun monogramFor(type: ProviderType): String = when (type) {
+        ProviderType.GEMINI -> "G"
+        ProviderType.OPENROUTER -> "OR"
+        ProviderType.GROQ -> "Q"
+        ProviderType.OLLAMA -> "O"
+        ProviderType.OPENAI_COMPATIBLE -> "C"
+    }
+
+    private fun accentFor(type: ProviderType): Int = when (type) {
+        ProviderType.GEMINI -> UiKit.CYAN
+        ProviderType.OPENROUTER -> 0xffa78bfa.toInt()
+        ProviderType.GROQ -> UiKit.AMBER
+        ProviderType.OLLAMA -> UiKit.GREEN
+        ProviderType.OPENAI_COMPATIBLE -> UiKit.ACCENT
     }
 
     override fun onDestroy() {
