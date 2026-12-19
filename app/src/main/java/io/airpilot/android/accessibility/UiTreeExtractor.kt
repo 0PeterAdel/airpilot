@@ -35,8 +35,8 @@ object CoordinateMapper {
         require(screenWidth > 0 && screenHeight > 0) { "Screen dimensions must be positive" }
         val cx = normX.coerceIn(0.0, GRID_SIZE.toDouble())
         val cy = normY.coerceIn(0.0, GRID_SIZE.toDouble())
-        val px = ((cx / GRID_SIZE.0) * (screenWidth - 1)).toFloat()
-        val py = ((cy / GRID_SIZE.0) * (screenHeight - 1)).toFloat()
+        val px = ((cx / GRID_SIZE.toDouble()) * (screenWidth - 1)).toFloat()
+        val py = ((cy / GRID_SIZE.toDouble()) * (screenHeight - 1)).toFloat()
         return px to py
     }
 
