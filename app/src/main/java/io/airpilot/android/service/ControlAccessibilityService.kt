@@ -11,7 +11,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
 import io.airpilot.android.input.SystemGuards
 
 /**
@@ -83,7 +82,7 @@ class ControlAccessibilityService : AccessibilityService() {
     }
 
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
-        override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
             focusedInputInfo = attribute
         }
@@ -101,7 +100,7 @@ class ControlAccessibilityService : AccessibilityService() {
         return info
     }
 
-    fun activeInputConnection(target: TargetWindow): InputConnection? {
+    fun activeInputConnection(target: TargetWindow): InputMethod.AccessibilityInputConnection? {
         if (activeEditorInfo(target) == null) return null
         return inputBridge?.currentInputConnection
     }

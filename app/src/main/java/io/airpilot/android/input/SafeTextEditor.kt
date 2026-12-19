@@ -1,5 +1,6 @@
 package io.airpilot.android.input
 
+import android.accessibilityservice.InputMethod
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -33,20 +34,24 @@ object SafeTextEditor {
         inserted
     }
 
-    suspend fun pressKey(
+    fun pressKey(
         service: ControlAccessibilityService,
         target: ControlAccessibilityService.TargetWindow,
         rawKey: String,
-    ): Boolean = withContext(Dispatchers.Main) {
-        if (SystemGuards.isBlockedPackage(target.appPackage)) return@withContext false
-        val conn = service.activeInputConnection(target) ?: return@withContext false
-        when (rawKey.trim().lowercase()) {
+    ): Boolean {
+        if (SystemGuards.isBlockedPackage(target.appPackage)) return false
+        val conn = service.activeInputConnection(target) ?: return false
+        return when (rawKey.trim().lowercase()) {
             "enter", "return", "submit", "search" -> dispatchEnter(service, target)
             "backspace", "delete" -> {
                 conn.deleteSurroundingText(1, 0)
+                true
             }
             "tab" -> sendKeyPair(conn, KeyEvent.KEYCODE_TAB)
-            "space" -> conn.commitText(" ", 1)
+            "space" -> {
+                conn.commitText(" ", 1, null)
+                true
+            }
             else -> false
         }
     }
@@ -70,8 +75,8 @@ object SafeTextEditor {
         val editor = service.activeEditorInfo(target) ?: return false
         if (SystemGuards.isSensitiveInputType(editor.inputType)) return false
         val conn = service.activeInputConnection(target) ?: return false
-        val ok = conn.commitText(text, 1)
-        if (ok && pressEnter) {
+        conn.commitText(text, 1, null)
+        if (pressEnter) {
             val action = editor.imeOptions and EditorInfo.IME_MASK_ACTION
             if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
                 conn.performEditorAction(action)
@@ -79,7 +84,7 @@ object SafeTextEditor {
                 sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
             }
         }
-        return ok
+        return true
     }
 
     private fun setViaAccessibilityAction(node: AccessibilityNodeInfo, text: String): Boolean {
@@ -100,17 +105,18 @@ object SafeTextEditor {
         val editor = service.activeEditorInfo(target)
         val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_SEND) {
-            return conn.performEditorAction(action)
+            conn.performEditorAction(action)
+            return true
         }
         return sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
     }
 
     private fun sendKeyPair(
-        conn: android.view.inputmethod.InputConnection,
+        conn: InputMethod.AccessibilityInputConnection,
         keyCode: Int,
     ): Boolean {
-        val down = conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        val up = conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        return down && up
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return true
     }
 }
