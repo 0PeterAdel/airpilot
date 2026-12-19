@@ -1,10 +1,8 @@
 package io.airpilot.android.ui
 
-import android.app.AlertDialog
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -294,30 +292,30 @@ class MemoryActivity : ComponentActivity() {
     }
 
     private fun promptAddFact() {
-        val input = UiKit.field(this, "e.g. Always reply in Egyptian Arabic")
-        AlertDialog.Builder(this)
-            .setTitle("Add preference")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val saved = memory.addFact(input.text.toString(), source = FactSource.USER, pinned = false)
-                if (saved == null) {
-                    Toast.makeText(this, "Skipped (empty or looks sensitive)", Toast.LENGTH_SHORT).show()
-                }
-                render()
+        DarkSheets.showInputSheet(
+            context = this,
+            title = "Add preference",
+            hint = "e.g. Always reply in Egyptian Arabic",
+            saveLabel = "Save",
+        ) { raw ->
+            val saved = memory.addFact(raw, source = FactSource.USER, pinned = false)
+            if (saved == null) {
+                Toast.makeText(this, "Skipped (empty or looks sensitive)", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            render()
+        }
     }
 
     private fun confirmClearAll() {
-        AlertDialog.Builder(this)
-            .setTitle("Clear all memory?")
-            .setMessage("This removes all saved preferences, learned app playbooks, and recent task history from this phone.")
-            .setPositiveButton("Clear") { _, _ ->
-                memory.clearAll()
-                render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        DarkSheets.showConfirmSheet(
+            context = this,
+            title = "Clear all memory?",
+            message = "This removes all saved preferences, learned app playbooks, and recent task history from this phone.",
+            confirmLabel = "Clear all",
+            destructive = true,
+        ) {
+            memory.clearAll()
+            render()
+        }
     }
 }

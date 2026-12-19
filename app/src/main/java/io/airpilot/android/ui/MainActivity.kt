@@ -1,26 +1,25 @@
 package io.airpilot.android.ui
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -28,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
+import io.airpilot.android.providers.ProviderType
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
@@ -35,10 +35,10 @@ import io.airpilot.android.widget.AirPilotWidget
 
 /**
  * AirPilot v2 main activity:
- * - Joyride-caliber pure OLED 4-step tactile onboarding (Welcome -> Provider -> Access -> Home)
- * - Home Launchpad with centered glowing 204dp AirPilot Start Orb, mode toggle pill,
- *   free voice/text prompt bar for Smart Vision, minimal `•••` overflow menu, and widget prompt.
- * - Full edge-to-edge WindowInsets & RTL support.
+ * - Joyride-caliber pure OLED onboarding (Welcome -> Provider -> Access -> Home)
+ * - Clean Home Launchpad launching Gemini Live Voice + Screen directly from the 204dp Orb
+ * - Sleek Dark OLED connected-provider switcher pill when more than one provider key is linked
+ * - Dark OLED bottom sheets for overflow options and dialogs (zero stock light popups)
  */
 class MainActivity : ComponentActivity() {
     companion object {
@@ -54,18 +54,15 @@ class MainActivity : ComponentActivity() {
 
     private var currentStage = Stage.HOME
     private var triedAccessibility = false
-    private var pendingMode = SessionMode.SMART_VISION
-    private var pendingTask = ""
 
     // Home view references
     private var homeOrb: AirPilotOrbView? = null
     private var homeOrbLabel: TextView? = null
     private var homeStatus: TextView? = null
+    private var homeProviderPill: LinearLayout? = null
+    private var homeProviderDot: View? = null
+    private var homeProviderText: TextView? = null
     private var homeWidgetOffer: TextView? = null
-    private var homeModeVision: TextView? = null
-    private var homeModeLive: TextView? = null
-    private var homeComposer: LinearLayout? = null
-    private var homeTaskInput: EditText? = null
     private var homeMoreBtn: ImageButton? = null
 
     private val providerSetupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -76,21 +73,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
-            if (spoken.isNotEmpty()) {
-                homeTaskInput?.setText(spoken)
-                beginStartFlow(SessionMode.SMART_VISION, spoken)
-            }
-        }
-    }
-
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             requestScreenCapture()
         } else {
-            Toast.makeText(this, "Microphone permission is required for Gemini Live mode", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Microphone permission is required for Gemini Live voice", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -99,8 +86,8 @@ class MainActivity : ComponentActivity() {
         if (res.resultCode == RESULT_OK && data != null) {
             val svc = Intent(this, AgentForegroundService::class.java)
                 .putExtra(AgentForegroundService.EXTRA_PROJECTION, data)
-                .putExtra(AgentForegroundService.EXTRA_MODE, pendingMode.id)
-                .putExtra(AgentForegroundService.EXTRA_TASK, pendingTask)
+                .putExtra(AgentForegroundService.EXTRA_MODE, SessionMode.GEMINI_LIVE.id)
+                .putExtra(AgentForegroundService.EXTRA_TASK, "")
             startForegroundService(svc)
             refreshHome()
         } else {
@@ -132,16 +119,14 @@ class MainActivity : ComponentActivity() {
         }
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
-            val cfg = store.load()
-            if (cfg.mode == SessionMode.GEMINI_LIVE) beginStartFlow(SessionMode.GEMINI_LIVE, "")
+            beginLiveSession()
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && currentStage == Stage.HOME) {
-            val cfg = store.load()
-            if (cfg.mode == SessionMode.GEMINI_LIVE) beginStartFlow(SessionMode.GEMINI_LIVE, "")
+            beginLiveSession()
         }
     }
 
@@ -151,7 +136,6 @@ class MainActivity : ComponentActivity() {
             if (ControlAccessibilityService.instance != null) {
                 showStage(finishOnboarding())
             } else if (triedAccessibility) {
-                // Re-render access stage with animated Restricted Settings guide.
                 showStage(Stage.ACCESS)
             }
         } else if (currentStage == Stage.HOME) {
@@ -191,27 +175,28 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(UiKit.dp(this@MainActivity, 6), 0, UiKit.dp(this@MainActivity, 6), 0)
         }
-        val spacerTop = View(this)
-        col.addView(spacerTop, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        col.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        val orb = AirPilotOrbView(this)
-        col.addView(orb, LinearLayout.LayoutParams(UiKit.dp(this, 220), UiKit.dp(this, 220)))
+        col.addView(AirPilotOrbView(this), LinearLayout.LayoutParams(UiKit.dp(this, 220), UiKit.dp(this, 220)))
 
-        val title = UiKit.pageTitle(this, getString(R.string.welcome_title)).apply {
-            gravity = Gravity.CENTER
-            textSize = 30f
-            setPadding(0, UiKit.dp(this@MainActivity, 20), 0, UiKit.dp(this@MainActivity, 10))
-        }
-        val body = UiKit.caption(this, getString(R.string.welcome_body)).apply {
-            gravity = Gravity.CENTER
-            textSize = 15.5f
-            setPadding(UiKit.dp(this@MainActivity, 12), 0, UiKit.dp(this@MainActivity, 12), 0)
-        }
-        col.addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(
+            UiKit.pageTitle(this, getString(R.string.welcome_title)).apply {
+                gravity = Gravity.CENTER
+                textSize = 30f
+                setPadding(0, UiKit.dp(this@MainActivity, 20), 0, UiKit.dp(this@MainActivity, 10))
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        col.addView(
+            UiKit.caption(this, getString(R.string.welcome_body)).apply {
+                gravity = Gravity.CENTER
+                textSize = 15.5f
+                setPadding(UiKit.dp(this@MainActivity, 12), 0, UiKit.dp(this@MainActivity, 12), 0)
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
 
-        val spacerMid = View(this)
-        col.addView(spacerMid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.2f))
+        col.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.2f))
 
         val startBtn = UiKit.pillButton(this, getString(R.string.get_started), primary = true).apply {
             setOnClickListener {
@@ -240,11 +225,8 @@ class MainActivity : ComponentActivity() {
 
     private fun buildAccessView(): View {
         val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // Top back button
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -262,12 +244,7 @@ class MainActivity : ComponentActivity() {
             },
         )
 
-        // Stage art: Orbiting real apps first, animated Restricted Settings guide if user returned blocked
-        val stageArt: View = if (triedAccessibility) {
-            RestrictedSettingsGuideView(this)
-        } else {
-            AppOrbitView(this)
-        }
+        val stageArt: View = if (triedAccessibility) RestrictedSettingsGuideView(this) else AppOrbitView(this)
         col.addView(
             stageArt,
             LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
@@ -330,13 +307,12 @@ class MainActivity : ComponentActivity() {
     private fun buildHomeView(): View {
         val frame = FrameLayout(this)
 
-        // Top bar: brand label + overflow ••• button
         val more = ImageButton(this).apply {
             setImageResource(R.drawable.ic_more)
             contentDescription = getString(R.string.more_options)
             background = UiKit.roundedBg(this@MainActivity, UiKit.SURFACE_ALT, 999, UiKit.BORDER)
             setPadding(UiKit.dp(this@MainActivity, 10), UiKit.dp(this@MainActivity, 10), UiKit.dp(this@MainActivity, 10), UiKit.dp(this@MainActivity, 10))
-            setOnClickListener { showOverflowMenu(it) }
+            setOnClickListener { showOverflowMenu() }
         }
         homeMoreBtn = more
         frame.addView(more, FrameLayout.LayoutParams(UiKit.dp(this, 44), UiKit.dp(this, 44), Gravity.TOP or Gravity.END))
@@ -345,12 +321,11 @@ class MainActivity : ComponentActivity() {
             text = getString(R.string.app_name)
             setTextColor(UiKit.TEXT)
             textSize = 18f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
         }
         frame.addView(brand, FrameLayout.LayoutParams(WRAP_CONTENT, UiKit.dp(this, 44), Gravity.TOP or Gravity.START))
 
-        // Center column: Orb + status + segmented mode switcher + widget offer
         val centerCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -370,7 +345,7 @@ class MainActivity : ComponentActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { handleOrbTap() }
-            setOnLongClickListener { showOverflowMenu(more); true }
+            setOnLongClickListener { showOverflowMenu(); true }
         }
 
         val orbView = AirPilotOrbView(this).apply { configureGlider(visible = true, offsetYFraction = -0.14f) }
@@ -378,9 +353,9 @@ class MainActivity : ComponentActivity() {
         val orbText = TextView(this).apply {
             text = getString(R.string.start)
             setTextColor(0xffffffff.toInt())
-            textSize = 21f
+            textSize = 22f
             letterSpacing = -0.015f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
             setPadding(0, 0, 0, UiKit.dp(this@MainActivity, 38))
         }
@@ -392,31 +367,51 @@ class MainActivity : ComponentActivity() {
         val status = UiKit.caption(this, "").apply {
             gravity = Gravity.CENTER
             textSize = 14f
-            setPadding(UiKit.dp(this@MainActivity, 12), UiKit.dp(this@MainActivity, 12), UiKit.dp(this@MainActivity, 12), 0)
+            setPadding(UiKit.dp(this@MainActivity, 12), UiKit.dp(this@MainActivity, 16), UiKit.dp(this@MainActivity, 12), 0)
         }
         homeStatus = status
         centerCol.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        // Segmented mode toggle pill
-        val modePill = LinearLayout(this).apply {
+        // Connected multi-provider switcher pill (visible when 2+ provider keys are linked)
+        val provPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
             background = UiKit.roundedBg(this@MainActivity, UiKit.SURFACE, 999, UiKit.BORDER)
-            setPadding(UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 4))
+            setPadding(UiKit.dp(this@MainActivity, 14), UiKit.dp(this@MainActivity, 9), UiKit.dp(this@MainActivity, 10), UiKit.dp(this@MainActivity, 9))
+            setOnClickListener { showConnectedProvidersSheet() }
         }
-        homeModeVision = modeSegment(getString(R.string.mode_vision)) {
-            store.save(store.load().copy(mode = SessionMode.SMART_VISION))
-            refreshHome()
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(UiKit.GREEN)
+            }
         }
-        homeModeLive = modeSegment(getString(R.string.mode_live)) {
-            store.save(store.load().copy(mode = SessionMode.GEMINI_LIVE))
-            refreshHome()
+        homeProviderDot = dot
+        val provLabel = TextView(this).apply {
+            setTextColor(UiKit.TEXT)
+            textSize = 13.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        modePill.addView(homeModeVision, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        modePill.addView(homeModeLive, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        homeProviderText = provLabel
+        provPill.addView(dot, LinearLayout.LayoutParams(UiKit.dp(this, 8), UiKit.dp(this, 8)).apply {
+            marginEnd = UiKit.dp(this@MainActivity, 8)
+        })
+        provPill.addView(provLabel)
+        provPill.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_chevron_down)
+                contentDescription = "Switch provider"
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18)).apply {
+                marginStart = UiKit.dp(this@MainActivity, 6)
+            },
+        )
+        homeProviderPill = provPill
         centerCol.addView(
-            modePill,
+            provPill,
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                topMargin = UiKit.dp(this@MainActivity, 20)
+                topMargin = UiKit.dp(this@MainActivity, 16)
             },
         )
 
@@ -425,7 +420,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(UiKit.CYAN)
             textSize = 13.5f
             visibility = View.GONE
-            setPadding(0, UiKit.dp(this@MainActivity, 14), 0, 0)
+            setPadding(0, UiKit.dp(this@MainActivity, 16), 0, 0)
             setOnClickListener {
                 AirPilotWidget.requestPin(this@MainActivity)
                 visibility = View.GONE
@@ -436,97 +431,95 @@ class MainActivity : ComponentActivity() {
 
         frame.addView(
             centerCol,
-            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply {
-                bottomMargin = UiKit.dp(this@MainActivity, 32)
-            },
+            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER),
         )
 
-        // Bottom area: Smart Vision quick composer + subtle footer credit
-        val bottomCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-
-        val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = UiKit.roundedBg(this@MainActivity, UiKit.SURFACE, 999, UiKit.BORDER)
-            setPadding(UiKit.dp(this@MainActivity, 14), UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 6), UiKit.dp(this@MainActivity, 4))
-        }
-        val taskInput = EditText(this).apply {
-            hint = getString(R.string.task_hint)
-            setHintTextColor(0xff6b7280.toInt())
-            setTextColor(UiKit.TEXT)
-            textSize = 14.5f
-            background = null
-            isSingleLine = true
-            setPadding(UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 10), UiKit.dp(this@MainActivity, 4), UiKit.dp(this@MainActivity, 10))
-        }
-        homeTaskInput = taskInput
-        val micBtn = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_mic)
-            contentDescription = getString(R.string.speak_task)
-            background = UiKit.roundedBg(this@MainActivity, UiKit.SURFACE_ALT, 999, 0)
-            setPadding(UiKit.dp(this@MainActivity, 9), UiKit.dp(this@MainActivity, 9), UiKit.dp(this@MainActivity, 9), UiKit.dp(this@MainActivity, 9))
-            setOnClickListener { launchFreeSpeechRecognizer() }
-        }
-        composer.addView(taskInput, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        composer.addView(micBtn, LinearLayout.LayoutParams(UiKit.dp(this, 40), UiKit.dp(this, 40)).apply {
-            marginStart = UiKit.dp(this@MainActivity, 6)
-        })
-        homeComposer = composer
-        bottomCol.addView(composer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            bottomMargin = UiKit.dp(this@MainActivity, 12)
-        })
-
-        bottomCol.addView(
+        frame.addView(
             UiKit.caption(this, getString(R.string.home_credit)).apply {
                 textSize = 12.5f
                 gravity = Gravity.CENTER
             },
+            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM),
         )
-        frame.addView(bottomCol, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         return frame
-    }
-
-    private fun modeSegment(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
-        text = label
-        textSize = 13.5f
-        gravity = Gravity.CENTER
-        setPadding(UiKit.dp(this@MainActivity, 16), UiKit.dp(this@MainActivity, 8), UiKit.dp(this@MainActivity, 16), UiKit.dp(this@MainActivity, 8))
-        setOnClickListener { onClick() }
     }
 
     private fun refreshHome() {
         val cfg = store.load()
         val running = AgentForegroundService.active != null
         val axOk = ControlAccessibilityService.instance != null
+        val hasLiveKey = cfg.effectiveGeminiLiveKey().isNotBlank()
+        val connected = store.connectedProviders()
 
         homeOrb?.setLive(running)
         homeOrbLabel?.text = getString(if (running) R.string.stop else R.string.start)
 
-        val visionActive = cfg.mode == SessionMode.SMART_VISION
-        homeModeVision?.setTextColor(if (visionActive) UiKit.CTA_INK else UiKit.MUTED)
-        homeModeVision?.background = if (visionActive) UiKit.roundedBg(this, UiKit.CTA_FILL, 999, 0) else null
-        homeModeLive?.setTextColor(if (!visionActive) UiKit.CTA_INK else UiKit.MUTED)
-        homeModeLive?.background = if (!visionActive) UiKit.roundedBg(this, UiKit.CTA_FILL, 999, 0) else null
-
-        homeComposer?.visibility = if (visionActive && !running) View.VISIBLE else View.GONE
-
         homeStatus?.text = when {
             running -> AgentForegroundService.status.value
-            !axOk -> "Tap Start or enable Accessibility in Settings"
-            visionActive -> "${cfg.providerType.displayName.substringBefore(" (")} · ${cfg.visionModel}"
+            !axOk -> "Enable AirPilot Controls in Accessibility to start"
+            !hasLiveKey -> "Connect a Google AI Studio key to start live voice"
             else -> "Gemini Live · ${cfg.geminiLiveModel}"
         }
         homeStatus?.setTextColor(
             when {
                 running -> UiKit.CYAN
-                !axOk -> UiKit.AMBER
+                !axOk || !hasLiveKey -> UiKit.AMBER
                 else -> UiKit.MUTED
             },
         )
+
+        if (!running && connected.size > 1) {
+            val activeShort = shortProviderName(cfg.providerType)
+            homeProviderText?.text = "$activeShort · ${connected.size} keys"
+            (homeProviderDot?.background as? GradientDrawable)?.setColor(providerColor(cfg.providerType))
+            homeProviderPill?.visibility = View.VISIBLE
+        } else {
+            homeProviderPill?.visibility = View.GONE
+        }
+
         homeWidgetOffer?.visibility = if (!running && AirPilotWidget.shouldOfferWidget(this)) View.VISIBLE else View.GONE
+    }
+
+    private fun showConnectedProvidersSheet() {
+        val connected = store.connectedProviders()
+        val active = store.load().providerType
+        val options = connected.map { type ->
+            val masked = store.maskedKeyFor(type)
+            val model = store.loadModelFor(type)
+            val role = if (type == ProviderType.GEMINI) "Live Voice" else "Saved key"
+            val sub = buildString {
+                if (masked.isNotEmpty()) append(masked) else append("Local endpoint")
+                if (model.isNotBlank()) append(" · $model")
+            }
+            DarkSheets.SheetOption(
+                id = type.id,
+                title = type.displayName.substringBefore(" ("),
+                subtitle = sub,
+                badge = role,
+                badgeColor = if (type == ProviderType.GEMINI) UiKit.CYAN else UiKit.GREEN,
+                badgeBg = if (type == ProviderType.GEMINI) 0x2622d3ee else 0x2622c55e,
+            )
+        } + DarkSheets.SheetOption(
+            id = "__manage__",
+            title = "Manage providers & keys",
+            subtitle = "Connect, replace, or remove API keys",
+        )
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = "Connected providers",
+            subtitle = "Gemini Live uses your Google AI Studio key by default.",
+            options = options,
+            selectedId = active.id,
+            searchable = false,
+        ) { chosen ->
+            if (chosen.id == "__manage__") {
+                startActivity(Intent(this, ProviderSettingsActivity::class.java))
+            } else {
+                store.setActiveProvider(ProviderType.fromId(chosen.id))
+                refreshHome()
+                Toast.makeText(this, "Active provider: ${chosen.title}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun handleOrbTap() {
@@ -536,44 +529,33 @@ class MainActivity : ComponentActivity() {
             refreshHome()
             return
         }
-        val cfg = store.load()
-        if (cfg.mode == SessionMode.GEMINI_LIVE) {
-            beginStartFlow(SessionMode.GEMINI_LIVE, "")
-        } else {
-            val typed = homeTaskInput?.text?.toString()?.trim().orEmpty()
-            if (typed.isNotEmpty()) {
-                beginStartFlow(SessionMode.SMART_VISION, typed)
-            } else {
-                launchFreeSpeechRecognizer()
-            }
-        }
+        beginLiveSession()
     }
 
-    private fun showOverflowMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, getString(R.string.menu_providers))
-        popup.menu.add(0, 2, 1, getString(R.string.menu_memory))
-        popup.menu.add(0, 3, 2, getString(R.string.menu_widget))
-        popup.menu.add(0, 4, 3, getString(R.string.menu_replay_setup))
-        popup.menu.add(0, 5, 4, getString(R.string.menu_github))
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> startActivity(Intent(this, ProviderSettingsActivity::class.java))
-                2 -> startActivity(Intent(this, MemoryActivity::class.java))
-                3 -> {
+    private fun showOverflowMenu() {
+        val items = listOf(
+            DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
+            DarkSheets.SheetOption("memory", getString(R.string.menu_memory), "Preferences, playbooks & history"),
+            DarkSheets.SheetOption("widget", getString(R.string.menu_widget), "1×1 home screen quick launcher"),
+            DarkSheets.SheetOption("replay", getString(R.string.menu_replay_setup), "Run welcome & permission guide"),
+            DarkSheets.SheetOption("github", getString(R.string.menu_github), "Source code & releases"),
+        )
+        DarkSheets.showMenuSheet(this, getString(R.string.app_name), items) { opt ->
+            when (opt.id) {
+                "providers" -> startActivity(Intent(this, ProviderSettingsActivity::class.java))
+                "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
+                "widget" -> {
                     if (!AirPilotWidget.requestPin(this)) {
                         Toast.makeText(this, "Pin widgets from your launcher's widget drawer", Toast.LENGTH_SHORT).show()
                     }
                 }
-                4 -> {
+                "replay" -> {
                     triedAccessibility = false
                     showStage(Stage.WELCOME)
                 }
-                5 -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
+                "github" -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
             }
-            true
         }
-        popup.show()
     }
 
     private fun openAppInfo() {
@@ -582,47 +564,28 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
-    private fun launchFreeSpeechRecognizer() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.task_hint))
-        }
-        runCatching { speechLauncher.launch(intent) }.onFailure {
-            Toast.makeText(this, "No speech recognizer found; type your task below", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun beginStartFlow(mode: SessionMode, task: String) {
+    private fun beginLiveSession() {
         if (ControlAccessibilityService.instance == null) {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.setup_access_title))
-                .setMessage(getString(R.string.setup_access_body))
-                .setPositiveButton(getString(R.string.open_accessibility)) { _, _ ->
-                    triedAccessibility = true
-                    showStage(Stage.ACCESS)
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            DarkSheets.showConfirmSheet(
+                context = this,
+                title = getString(R.string.setup_access_title),
+                message = getString(R.string.setup_access_body),
+                confirmLabel = getString(R.string.open_accessibility),
+            ) {
+                triedAccessibility = true
+                showStage(Stage.ACCESS)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
             return
         }
         val cfg: ProviderConfig = store.load()
-        val error = cfg.validateForMode(mode)
+        val error = cfg.validateForMode(SessionMode.GEMINI_LIVE)
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
             startActivity(Intent(this, ProviderSettingsActivity::class.java))
             return
         }
-        if (mode == SessionMode.SMART_VISION && task.isBlank()) {
-            Toast.makeText(this, "Speak or type a task first", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        pendingMode = mode
-        pendingTask = task
-        if (mode == SessionMode.GEMINI_LIVE &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
@@ -632,5 +595,21 @@ class MainActivity : ComponentActivity() {
     private fun requestScreenCapture() {
         val mgr = getSystemService(MediaProjectionManager::class.java)
         screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+    }
+
+    private fun shortProviderName(type: ProviderType): String = when (type) {
+        ProviderType.GEMINI -> "Gemini"
+        ProviderType.OPENROUTER -> "OpenRouter"
+        ProviderType.GROQ -> "Groq"
+        ProviderType.OLLAMA -> "Ollama"
+        ProviderType.OPENAI_COMPATIBLE -> "Custom"
+    }
+
+    private fun providerColor(type: ProviderType): Int = when (type) {
+        ProviderType.GEMINI -> UiKit.CYAN
+        ProviderType.OPENROUTER -> 0xffa78bfa.toInt()
+        ProviderType.GROQ -> UiKit.AMBER
+        ProviderType.OLLAMA -> UiKit.GREEN
+        ProviderType.OPENAI_COMPATIBLE -> UiKit.ACCENT
     }
 }

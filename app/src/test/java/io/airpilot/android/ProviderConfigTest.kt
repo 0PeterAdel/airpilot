@@ -46,4 +46,20 @@ class ProviderConfigTest {
         )
         assertNotNull(geminiMissingKey.validateForMode(SessionMode.GEMINI_LIVE))
     }
+
+    @Test
+    fun defaultsToGeminiLiveAndSharesAiStudioKeyWithMasking() {
+        val defaultCfg = ProviderConfig()
+        org.junit.Assert.assertEquals(SessionMode.GEMINI_LIVE, defaultCfg.mode)
+
+        val shared = ProviderConfig(
+            providerType = ProviderType.OPENROUTER,
+            apiKey = "sk-or-test-123456",
+            geminiApiKey = "AIzaSyAbcdef1234567890",
+        )
+        org.junit.Assert.assertEquals("AIzaSyAbcdef1234567890", shared.effectiveGeminiLiveKey())
+        org.junit.Assert.assertEquals("AIzaS••••7890", ProviderConfig.maskKey("AIzaSyAbcdef1234567890"))
+        org.junit.Assert.assertEquals("••••", ProviderConfig.maskKey("short"))
+        org.junit.Assert.assertEquals("", ProviderConfig.maskKey("  "))
+    }
 }

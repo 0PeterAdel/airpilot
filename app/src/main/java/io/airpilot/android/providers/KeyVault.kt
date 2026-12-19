@@ -70,8 +70,10 @@ class ProviderStore(context: Context) {
 
     fun load(): ProviderConfig {
         val type = ProviderType.fromId(prefs.getString("provider_type", ProviderType.GEMINI.id))
-        val modeId = prefs.getString("session_mode", SessionMode.SMART_VISION.id)
-        val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: SessionMode.SMART_VISION
+        val modeId = prefs.getString("session_mode", SessionMode.GEMINI_LIVE.id)
+        val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: SessionMode.GEMINI_LIVE
+        val activeKey = vault.getKey("key_${type.id}")
+        val geminiKey = vault.getKey("key_${ProviderType.GEMINI.id}")
         return ProviderConfig(
             mode = mode,
             providerType = type,
@@ -81,8 +83,8 @@ class ProviderStore(context: Context) {
             fallbackModels = prefs.getString("fallback_models_${type.id}", null).orEmpty()
                 .split('\n').map { it.trim() }.filter { it.isNotEmpty() },
             geminiLiveModel = prefs.getString("gemini_live_model", null) ?: ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL,
-            apiKey = vault.getKey("key_${type.id}"),
-            geminiApiKey = vault.getKey("key_${ProviderType.GEMINI.id}"),
+            apiKey = activeKey,
+            geminiApiKey = geminiKey,
             confirmationsEnabled = prefs.getBoolean("confirmations_enabled", true),
             speakReplies = prefs.getBoolean("speak_replies", true),
             maxSteps = prefs.getInt("max_steps", 15).coerceIn(3, 40),
@@ -92,7 +94,8 @@ class ProviderStore(context: Context) {
 
     fun save(config: ProviderConfig) {
         val type = config.providerType
-        prefs.edit()
+        val trimmedKey = config.apiKey.trim()
+        val editor = prefs.edit()
             .putString("session_mode", config.mode.id)
             .putString("provider_type", type.id)
             .putString("base_url_${type.id}", config.baseUrl.trim())
@@ -104,12 +107,47 @@ class ProviderStore(context: Context) {
             .putBoolean("speak_replies", config.speakReplies)
             .putInt("max_steps", config.maxSteps.coerceIn(3, 40))
             .putBoolean("memory_enabled", config.memoryEnabled)
-            .apply()
-        vault.putKey("key_${type.id}", config.apiKey)
-        if (config.geminiApiKey.isNotBlank() || type == ProviderType.GEMINI) {
-            vault.putKey("key_${ProviderType.GEMINI.id}", config.geminiApiKey.ifBlank { config.apiKey })
+        if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
+            editor.putBoolean("configured_${type.id}", true)
+        }
+        editor.apply()
+
+        vault.putKey("key_${type.id}", trimmedKey)
+        if (type == ProviderType.GEMINI) {
+            // Gemini Live Voice always shares the canonical Google AI Studio key by default.
+            if (config.geminiApiKey.isNotBlank() && trimmedKey.isBlank()) {
+                vault.putKey("key_${ProviderType.GEMINI.id}", config.geminiApiKey)
+            }
+        } else if (config.geminiApiKey.isNotBlank()) {
+            vault.putKey("key_${ProviderType.GEMINI.id}", config.geminiApiKey)
         }
     }
+
+    /** Switches the active provider immediately without overwriting other saved keys. */
+    fun setActiveProvider(type: ProviderType) {
+        prefs.edit().putString("provider_type", type.id).apply()
+    }
+
+    /** Removes a provider's stored API key and configured marker cleanly. */
+    fun disconnect(type: ProviderType) {
+        vault.putKey("key_${type.id}", "")
+        prefs.edit()
+            .remove("configured_${type.id}")
+            .apply()
+    }
+
+    fun isConnected(type: ProviderType): Boolean =
+        if (type.requiresApiKey) {
+            vault.getKey("key_${type.id}").isNotBlank()
+        } else {
+            prefs.getBoolean("configured_${type.id}", false) || vault.getKey("key_${type.id}").isNotBlank()
+        }
+
+    fun connectedProviders(): List<ProviderType> =
+        ProviderType.entries.filter { isConnected(it) }
+
+    fun maskedKeyFor(type: ProviderType): String =
+        ProviderConfig.maskKey(vault.getKey("key_${type.id}"))
 
     fun isSetupComplete(): Boolean = prefs.getBoolean("setup_complete", false)
 

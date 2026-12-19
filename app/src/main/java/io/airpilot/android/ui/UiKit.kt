@@ -175,4 +175,52 @@ internal object UiKit {
         background = roundedBg(ctx, bg, 999, 0)
         setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
     }
+
+    /** Dark OLED dropdown trigger row matching AirPilot's inputs, with trailing chevron. */
+    fun selectorRow(
+        ctx: Context,
+        valueText: String,
+        badgeLabel: String? = null,
+        badgeBg: Int = 0x2622d3ee,
+        badgeColor: Int = CYAN,
+        onClick: () -> Unit,
+    ): LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        isFocusable = true
+        background = roundedBg(ctx, SURFACE_ALT, 12, BORDER)
+        setPadding(dp(ctx, 14), dp(ctx, 13), dp(ctx, 12), dp(ctx, 13))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = dp(ctx, 6)
+            bottomMargin = dp(ctx, 10)
+        }
+        val label = TextView(ctx).apply {
+            tag = "value"
+            text = valueText
+            setTextColor(TEXT)
+            textSize = 14.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (!badgeLabel.isNullOrBlank()) {
+            addView(
+                badge(ctx, badgeLabel, badgeBg, badgeColor).apply { tag = "badge" },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    marginStart = dp(ctx, 8)
+                },
+            )
+        }
+        addView(
+            android.widget.ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_chevron_down)
+                contentDescription = "Choose"
+            },
+            LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20)).apply {
+                marginStart = dp(ctx, 8)
+            },
+        )
+        setOnClickListener { onClick() }
+    }
 }
