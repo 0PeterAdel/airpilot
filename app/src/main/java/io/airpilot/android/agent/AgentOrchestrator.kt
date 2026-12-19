@@ -11,6 +11,9 @@ import io.airpilot.android.accessibility.UiTreeExtractor
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.input.SafeTextEditor
+import io.airpilot.android.memory.FactSource
+import io.airpilot.android.memory.MemoryEngine
+import io.airpilot.android.memory.MemoryText
 import io.airpilot.android.overlay.OverlayManager
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.VisionProvider
@@ -34,6 +37,7 @@ class AgentOrchestrator(
     private val config: ProviderConfig,
     private val onSpeak: (String) -> Unit,
     private val onStatus: (String) -> Unit,
+    private val memory: MemoryEngine? = null,
 ) {
     data class ActionOutcome(
         val ok: Boolean,
@@ -59,7 +63,20 @@ class AgentOrchestrator(
         return extracted
     }
 
-    suspend fun runSmartVisionTask(task: String, provider: VisionProvider): String {
+    suspend fun runSmartVisionTask(
+        task: String,
+        provider: VisionProvider,
+        thinkingProvider: VisionProvider? = null,
+    ): String {
+        val rememberBody = MemoryText.parseRememberCommand(task)
+        if (rememberBody != null && memory != null) {
+            val saved = memory.addFact(rememberBody, source = FactSource.USER, pinned = false)
+            val msg = if (saved != null) "Remembered: ${saved.text}" else "Skipped sensitive note for safety"
+            announce(msg)
+            if (config.speakReplies) onSpeak(msg)
+            return msg
+        }
+
         val instant = InstantCommands.match(task)
         if (instant != null) {
             onStatus("Instant command…")
@@ -70,12 +87,27 @@ class AgentOrchestrator(
             return "Done"
         }
 
+        val initialApp = service.currentTarget()?.appPackage
+        val recalled = if (config.memoryEnabled) memory?.recall(task, initialApp) else null
+        val memoryBlock = recalled?.toFencedBlock().orEmpty()
+        val matchedPlaybooks = recalled?.playbooks?.map { it.id }.orEmpty()
+
         val history = mutableListOf<String>()
+        val learnedSteps = mutableListOf<String>()
+        var lastApp = initialApp
+        var consecutiveFailures = 0
+
         for (step in 1..config.maxSteps) {
-            if (cancelled.get()) return "Stopped"
-            onStatus("Step $step/${config.maxSteps}…")
+            if (cancelled.get()) {
+                recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
+                return "Stopped"
+            }
+            val useThinking = thinkingProvider != null && consecutiveFailures >= 2
+            onStatus(if (useThinking) "Thinking deeply ($step/${config.maxSteps})…" else "Step $step/${config.maxSteps}…")
 
             val target = service.currentTarget()
+            val pkg = target?.appPackage ?: "unknown"
+            if (pkg != "unknown") lastApp = pkg
             val elements = refreshUiElements()
             val uiTable = UiTreeExtractor.formatTable(elements, screenBounds.width(), screenBounds.height())
             val frame = waitForFrame()
@@ -83,33 +115,88 @@ class AgentOrchestrator(
                 task = task,
                 step = step,
                 maxSteps = config.maxSteps,
-                activeApp = target?.appPackage ?: "unknown",
+                activeApp = pkg,
                 uiTable = uiTable,
                 history = history,
+                memoryBlock = memoryBlock,
             )
 
+            val activeProvider = if (useThinking) thinkingProvider!! else provider
             val plan = try {
-                provider.planStep(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, prompt, frame?.jpeg)
+                activeProvider.planStep(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, prompt, frame?.jpeg)
             } catch (e: Exception) {
-                return "Provider error: ${e.message ?: e.javaClass.simpleName}"
+                val msg = "Provider error: ${e.message ?: e.javaClass.simpleName}"
+                recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
+                return msg
             }
 
-            if (cancelled.get()) return "Stopped"
+            if (cancelled.get()) {
+                recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
+                return "Stopped"
+            }
             if (plan.actions.isEmpty()) {
-                return plan.thought.ifBlank { "Model returned no actions" }
+                val msg = plan.thought.ifBlank { "Model returned no actions" }
+                recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
+                return msg
             }
 
+            var turnHadFailure = false
             for (action in plan.actions) {
-                if (cancelled.get()) return "Stopped"
+                if (cancelled.get()) {
+                    recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
+                    return "Stopped"
+                }
                 val outcome = executeAction(action)
                 history += "${action.typeName} -> ${if (outcome.ok) "ok" else "failed"} (${outcome.detail})"
-                if (outcome.terminal) return outcome.detail
-                if (!outcome.ok) break
+                if (outcome.ok && action !is AgentAction.Wait && action !is AgentAction.Done && action !is AgentAction.Say) {
+                    learnedSteps += summarizeStep(action, outcome.detail)
+                }
+                if (outcome.terminal) {
+                    recordMemory(task, outcome.detail, lastApp, learnedSteps, success = outcome.ok, matchedPlaybooks)
+                    return outcome.detail
+                }
+                if (!outcome.ok) {
+                    turnHadFailure = true
+                    break
+                }
                 delay(280L)
             }
+            consecutiveFailures = if (turnHadFailure) consecutiveFailures + 1 else 0
             delay(450L)
         }
-        return "Reached max steps (${config.maxSteps})"
+        val msg = "Reached max steps (${config.maxSteps})"
+        recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
+        return msg
+    }
+
+    private fun summarizeStep(action: AgentAction, detail: String): String = when (action) {
+        is AgentAction.TapElement -> detail.take(60)
+        is AgentAction.TypeText -> "type_text"
+        is AgentAction.Swipe -> "swipe"
+        is AgentAction.PressKey -> action.typeName
+        else -> action.typeName
+    }
+
+    private fun recordMemory(
+        task: String,
+        outcome: String,
+        appPackage: String?,
+        steps: List<String>,
+        success: Boolean,
+        matchedPlaybookIds: List<String>,
+    ) {
+        val mem = if (config.memoryEnabled) memory else null
+        if (mem == null) return
+        runCatching {
+            mem.recordTask(
+                task = task,
+                outcome = outcome,
+                appPackage = appPackage,
+                steps = steps,
+                success = success,
+                matchedPlaybookIds = matchedPlaybookIds,
+            )
+        }
     }
 
     suspend fun executeLiveToolCall(name: String, args: JSONObject): JSONObject {

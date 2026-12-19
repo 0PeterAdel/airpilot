@@ -40,6 +40,25 @@ object VisionProviderFactory {
         }
     }
 
+    /** Primary model plus automatic fallbacks for 429/5xx/empty replies on free tiers. */
+    fun createResilient(
+        config: ProviderConfig,
+        client: OkHttpClient = defaultHttpClient(),
+        onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
+    ): ResilientVisionProvider {
+        val chain = config.visionModelChain().map { model -> create(config.copy(visionModel = model), client) }
+        return ResilientVisionProvider(chain.ifEmpty { listOf(create(config, client)) }, onFallback)
+    }
+
+    /** Stronger reasoning model used to recover after repeated failed steps, or null when not configured. */
+    fun createThinking(config: ProviderConfig, client: OkHttpClient = defaultHttpClient()): VisionProvider? {
+        val model = config.thinkingModel.trim()
+        if (model.isEmpty() || model == config.visionModel.trim()) return null
+        return ResilientVisionProvider(
+            listOf(create(config.copy(visionModel = model), client), create(config, client)),
+        )
+    }
+
     fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)

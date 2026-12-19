@@ -1,0 +1,8 @@
+AirPilot is a privacy-first, open-source Android voice and screen agent that works with your own free or paid AI providers — no proprietary subscription required.
+
+Highlights:
+• Gemini Live Mode: real-time bidirectional voice + screen control over WebSocket.
+• Smart Vision Mode: works with OpenRouter (:free vision models with 1-tap OAuth PKCE sign-in), Google Gemini Free Tier, Groq, local Ollama, or any OpenAI-compatible server.
+• Smart Auto-Model Discovery: automatically fetches live models on sign-in or paste and picks fast Vision, Thinking, and Live Voice models with automatic 429/503 failover.
+• On-Device Memory & Learning: remembers preferences and learns faster app shortcuts privately in local SQLite with automatic password/OTP/banking exclusion.
+• Clean OLED Interface: animated orb, floating Dynamic-Island voice bars with 1-tap Stop, Arabic & English UI, Quick Settings tile, and Home Screen widget.

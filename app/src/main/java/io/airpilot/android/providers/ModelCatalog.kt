@@ -21,6 +21,7 @@ object ModelCatalog {
     data class ModelItem(
         val id: String,
         val displayLabel: String = id,
+        val free: Boolean = false,
     ) {
         override fun toString(): String = displayLabel
     }
@@ -147,7 +148,7 @@ object ModelCatalog {
                 id == "openrouter/free" ||
                 (pricing?.optString("prompt") == "0" && pricing.optString("completion") == "0")
             if (isFree) {
-                freeVision += ModelItem(id, "[FREE] $id")
+                freeVision += ModelItem(id, "[FREE] $id", free = true)
             } else {
                 paidVision += ModelItem(id, id)
             }

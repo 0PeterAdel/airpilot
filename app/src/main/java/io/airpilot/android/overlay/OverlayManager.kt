@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 class OverlayManager(
     private val service: ControlAccessibilityService,
     announcementMs: Long = 3500L,
+    private val onStopRequested: () -> Unit = {},
 ) : AutoCloseable {
     private val wm = service.getSystemService(WindowManager::class.java)!!
     private fun dp(v: Int) = (v * service.resources.displayMetrics.density).roundToInt()
@@ -48,6 +49,7 @@ class OverlayManager(
     private val banner = BannerView(service, announcementMs)
     private val ink = InkView(service)
     private val pointer = PointerView(service)
+    private val hudPill = FloatingHudPill(service, onStopRequested)
     val confirm = ConfirmOverlay(service)
 
     private val layer = FrameLayout(service).apply {
@@ -58,7 +60,7 @@ class OverlayManager(
         addView(
             banner,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                setMargins(dp(16), topInset + dp(8), dp(16), dp(48))
+                setMargins(dp(16), topInset + dp(56), dp(16), dp(48))
             },
         )
     }
@@ -66,6 +68,18 @@ class OverlayManager(
     init {
         pointer.connecting()
         wm.addView(layer, layoutParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
+        // Interactive floating pill stays touchable so the red Stop button always works over any app.
+        wm.addView(
+            hudPill,
+            layoutParams(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = topInset + dp(8)
+            },
+        )
+    }
+
+    fun setPillState(label: String, accentColor: Int = 0xff22d3ee.toInt()) {
+        hudPill.setState(label, accentColor)
     }
 
     fun connected(voice: Boolean) {
@@ -127,7 +141,11 @@ class OverlayManager(
 
     override fun close() {
         confirm.dismiss()
+        VoiceLevels.reset()
         targetChanged(false)
+        if (hudPill.parent != null) {
+            runCatching { wm.removeViewImmediate(hudPill) }
+        }
         if (layer.parent != null) {
             runCatching { wm.removeViewImmediate(layer) }
         }

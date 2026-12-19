@@ -1,42 +1,88 @@
 # AirPilot
 
-**Open-source, free-first, multi-provider voice & screen agent for Android (No Root, No ChatGPT Pro Subscription Required).**
+[![Android CI](https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-AirPilot lets an AI assistant see your Android screen, understand interactive UI elements (`#1..#N`), and safely tap, swipe, and type on your behalf — powered by **Google Gemini (Free Tier)**, **OpenRouter (`:free` models)**, **Groq**, **local Ollama / LM Studio**, or any **OpenAI-compatible API**.
+**Open-source, free-tier-friendly Android voice & vision agent.** Control apps on your phone using your own AI keys — **no paid proxy subscription required.**
 
-## Dual-Mode Architecture (Mode 1 + Mode 2 in One APK)
+[Download Latest APK](https://github.com/0PeterAdel/airpilot/releases) · [English](#quick-start) · [العربية](#البدء-السريع-بالعربية) · [Providers Guide](docs/providers-guide.md)
 
-| Mode | How It Works | Supported Providers | Voice |
+---
+
+## Highlights
+
+- **Dual Execution Modes**
+  - **Gemini Live** — Real-time bidirectional voice + screen WebSocket with barge-in audio flushing and tool calling.
+  - **Smart Vision** — Multi-provider HTTPS + Android Accessibility UI tree (`#N`) for accurate taps and low token usage.
+- **Frictionless Provider Setup**
+  - **1-tap OpenRouter OAuth PKCE sign-in** (zero backend, zero client secret).
+  - Instant live model discovery the moment you sign in or paste an API key.
+  - **Smart Auto-Selection** picks fast Vision, deep Thinking, and Live Voice models automatically — with transparent `429`/`503` failover and manual override dropdowns.
+- **On-Device Memory & Learning**
+  - Private local SQLite database (`airpilot_memory.db`) storing user preferences, distilled **App Playbooks**, and rolling 14-day task history.
+  - Say *"Remember that …"* or *"افتكر إن …"* to save preferences locally with zero tokens.
+  - Prompt-injection fencing + automatic redaction of passwords, OTPs, API keys, and banking/wallet apps.
+- **Clean OLED Interface**
+  - Pure `#000000` canvas, animated AirPilot Orb, 3D orbiting installed apps, device-aware Samsung/Android Restricted Settings walkthrough, Dynamic-Island floating `VoiceBars` pill with 1-tap red Stop, 1×1 Home Screen widget, Quick Settings tile, and full English + Arabic (RTL) UI.
+
+---
+
+## Supported Providers
+
+| Provider | Sign-In / Connect | Free Tier? | Notes |
 |---|---|---|---|
-| **Mode 1: Gemini Live** | Real-time bidirectional WebSocket (`BidiGenerateContent`) streaming 16 kHz mic audio + 1 FPS JPEG screen frames + tool calls | Google Gemini Live API (Free Tier key) | Full-duplex voice in & 24 kHz audio out with barge-in |
-| **Mode 2: Smart Vision** | On-device agent loop combining JPEG screenshots **+ Android Accessibility UI Tree (`#1..#N`)** | Gemini Flash Free Tier, OpenRouter (`:free`), Groq, Ollama / LM Studio (local), Custom OpenAI-Compatible | Free Android `SpeechRecognizer` + optional Android TTS + instant Arabic/English commands (0 tokens) |
+| **OpenRouter** | 1-tap **Sign in with OpenRouter** (OAuth PKCE) or paste key | Yes (`:free` vision models) | Auto-picks top free multimodal models |
+| **Google Gemini** | Paste free AI Studio key | Yes (+ **Gemini Live** voice) | Supports real-time voice + screen WebSocket |
+| **Groq** | Paste free GroqCloud key | Yes | Ultra-fast OpenAI-compatible inference |
+| **Ollama (Local)** | LAN / Tailscale URL | 100% Free & Private | No API key needed |
+| **Custom OpenAI-Compatible** | Base URL + optional key | Depends on host | LM Studio, vLLM, LiteLLM, DeepSeek, etc. |
 
-## Built-In Safety & Privacy
-- **Rootless Android Accessibility Engine:** Works on Android 13+ (`minSdk 33`) across all ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) without heavy WebRTC native libraries.
-- **Hard Security Guards:** Automatically blocks password fields (`isPassword` / sensitive `InputType`), permission dialogs (`permissioncontroller`), package installers, and lock screens.
-- **Arabic + English On-Device Safety Gate:** Shows an interactive floating **Allow / Cancel** confirmation card before irreversible actions (`Send`, `Delete`, `Pay`, `Submit`, `إرسال`, `حذف`, `دفع`, `شراء`, multiline text).
-- **Encrypted Key Vault:** API keys are encrypted at rest with AES-256-GCM inside `AndroidKeyStore`.
-- **Instant Human Takeover:** Touching the screen or locking the phone immediately interrupts the agent.
+---
 
-## Getting an APK via GitHub Actions
+## Quick Start
 
-1. Push this repository to GitHub (or open a Pull Request).
-2. Open the **Actions** tab → **Android CI & Debug APK** → download **`AirPilot-debug-apk`**.
-3. For signed release builds, configure these GitHub Repository Secrets and push a tag `v0.1.0`:
-   - `AIRPILOT_KEYSTORE_BASE64`
-   - `AIRPILOT_KEYSTORE_PASSWORD`
-   - `AIRPILOT_KEY_ALIAS`
-   - `AIRPILOT_KEY_PASSWORD`
+1. Download and install the latest APK from [Releases](https://github.com/0PeterAdel/airpilot/releases) (or Actions artifacts).
+2. Open **AirPilot** → tap **Get started**.
+3. Sign in with **OpenRouter** (1 tap) or paste a free **Gemini** / **Groq** key — models load and auto-select automatically.
+4. Enable **AirPilot Controls** in **Accessibility Settings**:
+   - *Android 13–16 / Samsung Galaxy (sideloaded APK)*: open **App info → ⋮ → Allow restricted settings**, then enable **Accessibility → Installed apps → AirPilot Controls**.
+5. Tap the glowing **Start** orb!
 
-## Provider Setup Guide
-See [docs/providers-guide.md](docs/providers-guide.md) for free setup instructions for Google AI Studio (Gemini), OpenRouter `:free`, Groq, and local Ollama.
+---
 
-## Building Locally
-Requires JDK 21 and Android SDK 36 (`ANDROID_HOME`):
+## البدء السريع بالعربية
+
+1. حمّل وثبّت أحدث نسخة APK من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases).
+2. افتح تطبيق **AirPilot** واضغط **ابدأ الآن**.
+3. سجّل الدخول عبر **OpenRouter** بضغطة واحدة، أو الصق مفتاح **Gemini** / **Groq** المجاني (أو رابط **Ollama** المحلي) — سيتم جلب أفضل وأسرع الموديلات واختيارها تلقائياً.
+4. فعّل **تحكم AirPilot** من **إعدادات إمكانية الوصول**:
+   - *لأجهزة Samsung Galaxy وأندرويد 13–16*: افتح **معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة**، ثم **إمكانية الوصول ← التطبيقات المثبّتة ← تحكم AirPilot**.
+5. اضغط زر **ابدأ** الدائري المضيء للبدء!
+
+---
+
+## Building & Signing Release APKs
+
+CI builds and tests every push/PR automatically using GitHub Actions (JDK 21 + Android SDK 36).
+
+To enable signed Release APKs in `.github/workflows/release.yml`, generate a private keystore locally (never commit it!) and upload it to **Settings → Secrets and variables → Actions**:
 
 ```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
+keytool -genkeypair -v -keystore airpilot-release.jks -alias airpilot \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 airpilot-release.jks
 ```
 
-## License & Attribution
-MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Add these 4 repository secrets:
+- `AIRPILOT_KEYSTORE_BASE64`
+- `AIRPILOT_KEYSTORE_PASSWORD`
+- `AIRPILOT_KEY_ALIAS`
+- `AIRPILOT_KEY_PASSWORD`
+
+Tag a version (`git tag v0.2.0 && git push origin v0.2.0`) to produce a draft GitHub Release with `AirPilot.apk` and `SHA256SUMS`.
+
+---
+
+## Security & Attribution
+
+See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under [MIT](LICENSE).
