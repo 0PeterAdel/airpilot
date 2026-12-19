@@ -196,71 +196,73 @@ class MemoryEngine(
         steps: List<String>,
         success: Boolean,
         matchedPlaybookIds: List<String> = emptyList(),
-    ) = synchronized(lock) {
-        if (MemoryText.isSensitivePackage(appPackage)) return
-        val cleanTask = MemoryText.sanitize(task, MAX_TASK_LEN)
-        if (cleanTask.length < 3 || MemoryText.isSensitiveText(cleanTask)) return
-        val safeTask = MemoryText.redact(cleanTask)
-        val safeOutcome = MemoryText.redact(MemoryText.sanitize(outcome, MAX_OUTCOME_LEN))
-        val now = clock()
-        val snap = pruneLocked(storage.load())
+    ) {
+        synchronized(lock) {
+            if (MemoryText.isSensitivePackage(appPackage)) return
+            val cleanTask = MemoryText.sanitize(task, MAX_TASK_LEN)
+            if (cleanTask.length < 3 || MemoryText.isSensitiveText(cleanTask)) return
+            val safeTask = MemoryText.redact(cleanTask)
+            val safeOutcome = MemoryText.redact(MemoryText.sanitize(outcome, MAX_OUTCOME_LEN))
+            val now = clock()
+            val snap = pruneLocked(storage.load())
 
-        val episode = TaskEpisode(
-            id = MemoryText.newId(),
-            task = safeTask,
-            outcome = safeOutcome,
-            appPackage = appPackage?.takeIf { it.isNotBlank() && it != "unknown" },
-            success = success,
-            at = now,
-        )
-        val nextEpisodes = (listOf(episode) + snap.episodes).take(MAX_EPISODES)
+            val episode = TaskEpisode(
+                id = MemoryText.newId(),
+                task = safeTask,
+                outcome = safeOutcome,
+                appPackage = appPackage?.takeIf { it.isNotBlank() && it != "unknown" },
+                success = success,
+                at = now,
+            )
+            val nextEpisodes = (listOf(episode) + snap.episodes).take(MAX_EPISODES)
 
-        val pkg = appPackage?.takeIf { it.isNotBlank() && it != "unknown" } ?: "unknown"
-        val cleanSteps = steps
-            .map { MemoryText.redact(MemoryText.sanitize(it, 60)) }
-            .filter { it.isNotEmpty() && !MemoryText.isSensitiveText(it) }
-            .take(MAX_PLAYBOOK_STEPS)
+            val pkg = appPackage?.takeIf { it.isNotBlank() && it != "unknown" } ?: "unknown"
+            val cleanSteps = steps
+                .map { MemoryText.redact(MemoryText.sanitize(it, 60)) }
+                .filter { it.isNotEmpty() && !MemoryText.isSensitiveText(it) }
+                .take(MAX_PLAYBOOK_STEPS)
 
-        var nextPlaybooks = snap.playbooks
-        if (!success && matchedPlaybookIds.isNotEmpty()) {
-            nextPlaybooks = nextPlaybooks.map { p ->
-                if (p.id in matchedPlaybookIds) p.copy(failures = p.failures + 1, lastUsedAt = now) else p
+            var nextPlaybooks = snap.playbooks
+            if (!success && matchedPlaybookIds.isNotEmpty()) {
+                nextPlaybooks = nextPlaybooks.map { p ->
+                    if (p.id in matchedPlaybookIds) p.copy(failures = p.failures + 1, lastUsedAt = now) else p
+                }
+            } else if (success && cleanSteps.isNotEmpty()) {
+                val kw = MemoryText.tokens(safeTask).toList().take(12)
+                val existing = nextPlaybooks.firstOrNull { p ->
+                    (p.appPackage == pkg || p.appPackage == "unknown" || pkg == "unknown") &&
+                        MemoryText.similarity(p.keywords.toSet(), kw.toSet()) >= 0.72
+                }
+                nextPlaybooks = if (existing != null) {
+                    val updated = existing.copy(
+                        appPackage = if (pkg != "unknown") pkg else existing.appPackage,
+                        steps = cleanSteps,
+                        successes = existing.successes + 1,
+                        lastUsedAt = now,
+                    )
+                    nextPlaybooks.map { if (it.id == existing.id) updated else it }
+                } else if (kw.isNotEmpty()) {
+                    val created = AppPlaybook(
+                        id = MemoryText.newId(),
+                        appPackage = pkg,
+                        taskExample = safeTask,
+                        keywords = kw,
+                        steps = cleanSteps,
+                        successes = 1,
+                        failures = 0,
+                        createdAt = now,
+                        lastUsedAt = now,
+                    )
+                    (listOf(created) + nextPlaybooks)
+                        .sortedWith(compareByDescending<AppPlaybook> { it.confidence }.thenByDescending { it.lastUsedAt })
+                        .take(MAX_PLAYBOOKS)
+                } else {
+                    nextPlaybooks
+                }
             }
-        } else if (success && cleanSteps.isNotEmpty()) {
-            val kw = MemoryText.tokens(safeTask).toList().take(12)
-            val existing = nextPlaybooks.firstOrNull { p ->
-                (p.appPackage == pkg || p.appPackage == "unknown" || pkg == "unknown") &&
-                    MemoryText.similarity(p.keywords.toSet(), kw.toSet()) >= 0.72
-            }
-            nextPlaybooks = if (existing != null) {
-                val updated = existing.copy(
-                    appPackage = if (pkg != "unknown") pkg else existing.appPackage,
-                    steps = cleanSteps,
-                    successes = existing.successes + 1,
-                    lastUsedAt = now,
-                )
-                nextPlaybooks.map { if (it.id == existing.id) updated else it }
-            } else if (kw.isNotEmpty()) {
-                val created = AppPlaybook(
-                    id = MemoryText.newId(),
-                    appPackage = pkg,
-                    taskExample = safeTask,
-                    keywords = kw,
-                    steps = cleanSteps,
-                    successes = 1,
-                    failures = 0,
-                    createdAt = now,
-                    lastUsedAt = now,
-                )
-                (listOf(created) + nextPlaybooks)
-                    .sortedWith(compareByDescending<AppPlaybook> { it.confidence }.thenByDescending { it.lastUsedAt })
-                    .take(MAX_PLAYBOOKS)
-            } else {
-                nextPlaybooks
-            }
+
+            storage.save(snap.copy(playbooks = nextPlaybooks, episodes = nextEpisodes))
         }
-
-        storage.save(snap.copy(playbooks = nextPlaybooks, episodes = nextEpisodes))
     }
 
     private fun pruneLocked(snap: MemorySnapshot): MemorySnapshot {
