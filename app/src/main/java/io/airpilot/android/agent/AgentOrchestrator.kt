@@ -185,9 +185,10 @@ class AgentOrchestrator(
         success: Boolean,
         matchedPlaybookIds: List<String>,
     ) {
-        if (!config.memoryEnabled || memory == null) return
+        val mem = if (config.memoryEnabled) memory else null
+        if (mem == null) return
         runCatching {
-            memory.recordTask(
+            mem.recordTask(
                 task = task,
                 outcome = outcome,
                 appPackage = appPackage,
