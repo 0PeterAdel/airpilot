@@ -1,0 +1,84 @@
+package io.airpilot.android.input
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.StrokeDescription
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import io.airpilot.android.overlay.OverlayManager
+import io.airpilot.android.service.ControlAccessibilityService
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+/**
+ * Dispatches rootless Android touch gestures (tap, long press, swipe, drag)
+ * synchronized with AirPilot's floating cursor overlay.
+ */
+class GestureDispatcher(
+    private val service: ControlAccessibilityService,
+    private val screenBounds: Rect,
+    private val overlay: OverlayManager,
+) {
+    private val main = Handler(Looper.getMainLooper())
+
+    suspend fun tap(x: Float, y: Float, longPress: Boolean = false): Boolean {
+        val clampedX = x.coerceIn(1f, (screenBounds.width() - 2).coerceAtLeast(1).toFloat())
+        val clampedY = y.coerceIn(1f, (screenBounds.height() - 2).coerceAtLeast(1).toFloat())
+        val duration = if (longPress) 600L else 55L
+        main.post { overlay.point(clampedX, clampedY, press = true) }
+        val stroke = StrokeDescription(pathAt(clampedX, clampedY), 0L, duration)
+        return dispatchStroke(stroke)
+    }
+
+    suspend fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 260L): Boolean {
+        val maxX = (screenBounds.width() - 2).coerceAtLeast(1).toFloat()
+        val maxY = (screenBounds.height() - 2).coerceAtLeast(1).toFloat()
+        val sx = fromX.coerceIn(1f, maxX)
+        val sy = fromY.coerceIn(1f, maxY)
+        val ex = toX.coerceIn(1f, maxX)
+        val ey = toY.coerceIn(1f, maxY)
+        val clampedDuration = durationMs.coerceIn(80L, 1200L)
+        main.post {
+            overlay.point(sx, sy, press = true, travelMs = 80L)
+            overlay.point(ex, ey, press = false, travelMs = clampedDuration)
+        }
+        val path = pathAt(sx, sy).apply { lineTo(ex, ey) }
+        return dispatchStroke(StrokeDescription(path, 0L, clampedDuration))
+    }
+
+    fun moveCursorOnly(x: Float, y: Float) {
+        val cx = x.coerceIn(1f, (screenBounds.width() - 2).coerceAtLeast(1).toFloat())
+        val cy = y.coerceIn(1f, (screenBounds.height() - 2).coerceAtLeast(1).toFloat())
+        main.post { overlay.point(cx, cy, press = false) }
+    }
+
+    private fun pathAt(x: Float, y: Float) = Path().apply { moveTo(x, y) }
+
+    private suspend fun dispatchStroke(stroke: StrokeDescription): Boolean =
+        suspendCancellableCoroutine { cont ->
+            main.post {
+                val gesture = GestureDescription.Builder().addStroke(stroke).build()
+                val callback = object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(description: GestureDescription) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+
+                    override fun onCancelled(description: GestureDescription) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                }
+                val accepted = try {
+                    service.dispatchGesture(gesture, callback, main)
+                } catch (e: RuntimeException) {
+                    Log.w("AirPilot", "Gesture dispatch failed", e)
+                    false
+                }
+                if (!accepted && cont.isActive) {
+                    cont.resume(false)
+                }
+            }
+        }
+}

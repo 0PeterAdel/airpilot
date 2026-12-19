@@ -1,0 +1,120 @@
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional existing release tag to update/create draft for (e.g. v1.0.0)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-apk:
+    name: Build & Publish Draft APK Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Validate release tag input
+        id: release_meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_FULL: ${{ github.ref }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            if ! printf '%s' "$INPUT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$'; then
+              echo "::error::Invalid tag format: $INPUT_TAG (expected semver like v1.0.0)"
+              exit 1
+            fi
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$REF_FULL" | grep -q '^refs/tags/v'; then
+            echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.release_meta.outputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Configure JDK 21 and Android SDK 36
+        run: |
+          if [ -n "${JAVA_HOME_21_X64:-}" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+
+      - name: Decode optional release keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.AIRPILOT_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "AIRPILOT_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No AIRPILOT_KEYSTORE_BASE64 secret configured; building debug-signed APK instead of release-signed APK."
+          fi
+
+      - name: Run tests and build APK
+        env:
+          AIRPILOT_KEYSTORE_PASSWORD: ${{ secrets.AIRPILOT_KEYSTORE_PASSWORD }}
+          AIRPILOT_KEY_ALIAS: ${{ secrets.AIRPILOT_KEY_ALIAS }}
+          AIRPILOT_KEY_PASSWORD: ${{ secrets.AIRPILOT_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+          mkdir -p dist
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew --no-daemon lintRelease assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk dist/AirPilot.apk
+          else
+            ./gradlew --no-daemon lintDebug assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk dist/AirPilot-debug.apk
+          fi
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: AirPilot-release-artifacts
+          path: dist/
+          retention-days: 30
+
+      - name: Create or update draft GitHub Release
+        if: steps.release_meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release_meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --draft \
+              --title "AirPilot $TAG" \
+              --generate-notes
+          fi

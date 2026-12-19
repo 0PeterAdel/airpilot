@@ -1,0 +1,58 @@
+package io.airpilot.android
+
+import io.airpilot.android.agent.ActionParser
+import io.airpilot.android.agent.AgentAction
+import io.airpilot.android.agent.InstantCommands
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActionParserAndInstantTest {
+    @Test
+    fun parsesStructuredJsonAndMarkdownFencedPlans() {
+        val raw = """
+            ```json
+            {
+              "thought": "Tap search and type query",
+              "actions": [
+                {"action": "tap_element", "element_id": 4},
+                {"action": "type_text", "text": "Wi-Fi", "press_enter": true}
+              ]
+            }
+            ```
+        """.trimIndent()
+        val plan = ActionParser.parsePlanJson(raw)
+        assertEquals(2, plan.actions.size)
+        assertEquals(AgentAction.TapElement(4), plan.actions[0])
+        assertEquals(AgentAction.TypeText("Wi-Fi", pressEnter = true), plan.actions[1])
+    }
+
+    @Test
+    fun parsesGeminiLiveToolCall() {
+        val action = ActionParser.parseToolCall(
+            "tap",
+            JSONObject().put("x", 500).put("y", 250).put("long_press", true),
+        )
+        assertEquals(AgentAction.TapPoint(500.0, 250.0, longPress = true), action)
+    }
+
+    @Test
+    fun matchesArabicAndEnglishInstantCommands() {
+        assertNotNull(InstantCommands.match("انزل لتحت"))
+        assertNotNull(InstantCommands.match("scroll down"))
+        assertEquals(listOf(AgentAction.PressKey("back")), InstantCommands.match("ارجع"))
+        assertEquals(listOf(AgentAction.PressKey("home")), InstantCommands.match("الصفحة الرئيسية"))
+        assertEquals(listOf(AgentAction.PressKey("app_drawer")), InstantCommands.match("افتح التطبيقات"))
+        assertNull(InstantCommands.match("افتح الإعدادات وغير اللغة"))
+    }
+
+    @Test
+    fun liveToolDeclarationsIncludeCoreTools() {
+        val tools = ActionParser.liveToolDeclarations()
+        val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }.toSet()
+        assertTrue(names.containsAll(setOf("tap_element", "tap", "swipe", "type_text", "press_back", "press_home")))
+    }
+}

@@ -1,0 +1,42 @@
+name: Feature or provider request
+description: Suggest a new feature, UI improvement, or AI provider integration
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - New AI Provider / Model Support
+        - Gemini Live / Voice Experience
+        - On-Device Memory & Learning
+        - UI / UX / Arabic RTL
+        - Accessibility / Device Controls
+        - Documentation / Developer Experience
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the use case or pain point.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should AirPilot behave? If requesting an AI provider, include a link to its official API documentation and free-tier details.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to help implement this in a Pull Request.
+          required: false

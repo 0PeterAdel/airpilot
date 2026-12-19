@@ -1,0 +1,8 @@
+# Default owner for all files in AirPilot
+* @0PeterAdel
+
+# Security, CI/CD, and release workflows
+/.github/ @0PeterAdel
+/SECURITY.md @0PeterAdel
+/app/src/main/java/io/airpilot/android/safety/ @0PeterAdel
+/app/src/main/java/io/airpilot/android/memory/ @0PeterAdel

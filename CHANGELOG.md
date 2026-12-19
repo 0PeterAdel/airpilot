@@ -1,0 +1,38 @@
+# Changelog
+
+## v1.0.0 (First Public Release — Apache License 2.0)
+- **License Upgrade**: Switched AirPilot to **Apache License 2.0** (`LICENSE`, `NOTICE`) with full clean-room implementations across every source file in `app/src/main/`.
+- **Clean-Room Rewrites**: Rewrote `SystemGuards`, `SafeTextEditor`, `ControlAccessibilityService`, `BannerView`, `PointerView`, `InkView`, and `OverlayManager` from scratch using AirPilot's own OLED capsule/glider design and removed legacy unused helpers (`CursorIdle`, `InkMarks`, `BubbleDrawable`).
+- **Ready for Public Release**: Updated bilingual strings (`Apache 2.0`), `THIRD_PARTY_NOTICES.md`, `PRODUCT.md`, and `README.md` (`airpilot-release.p12` PKCS12 keystore command matching `release.yml`).
+
+## v0.2.3 (Public Release Readiness & Real-Device QA)
+- **Home & Live Voice Simplification**: Hidden Smart Vision switcher and bottom composer from Home so launching goes directly into **Gemini Live Voice + Screen**; Google AI Studio key powers Live Voice automatically by default.
+- **Dark OLED Bottom Sheets (`DarkSheets.kt`)**: Replaced every stock Android `Spinner`, `PopupMenu`, and white `AlertDialog` with full-width (`100%`) searchable Dark OLED sheets, `[FREE]` / `[LIVE]` / `Connected` badges, and full edge-to-edge bottom navigation/IME insets.
+- **Connected Multi-Provider Switcher**: Shows active provider pill on Home when 2+ provider keys are linked and masked key cards (`AIzaS••••7890`) in Settings with Replace/Disconnect actions.
+- **Live Model Filtering & Scroll Clipping**: Fixed `SmartModelSelector` and `ModelCatalog` to auto-select `gemini-4-live` (excluding translate/transcribe/robotics models) and remove image-only models (`nano-banana-*`, `*-image`) from Vision/Thinking sheets; clipped `ScrollView` content strictly below the status bar clock.
+- **License & IP Compliance**: Audited all source files and assets and removed legacy references prior to the Apache License 2.0 clean-room release (`v1.0.0`).
+- **Real-Device Verification**: 14/14 automated + visual checks passed via `uiautomator2` on `Xiaomi 24115RA8EG` (Android 15) with `0` crashes.
+
+## v0.2.0 (v2 Experience & Intelligence Upgrade)
+- **Frictionless Provider Setup**:
+  - Added 1-tap **Sign in with OpenRouter** using official OAuth 2.0 PKCE (`S256`) loopback flow (zero backend, zero client secret).
+  - Added automatic live model discovery the moment an API key is pasted or OAuth sign-in finishes.
+  - Added `SmartModelSelector` to automatically pick the fastest Vision, Deep Thinking, and Gemini Live Voice models — with manual override dropdowns.
+  - Added `ResilientVisionProvider` for automatic failover on HTTP `429`/`5xx`, timeouts, or empty replies.
+- **On-Device Memory & Learning (`io.airpilot.android.memory`)**:
+  - Added local SQLite store (`airpilot_memory.db`) for user preferences, distilled app playbooks, and rolling 14-day task history.
+  - Added `"Remember that ..."` / `"افتكر إن ..."` instant zero-token commands.
+  - Added prompt-injection fencing and automatic redaction for passwords, OTPs, API keys, and banking/wallet apps.
+  - Added `MemoryActivity` UI to browse, add, pin, delete, pause, or clear memory.
+- **OLED Redesign & Animations**:
+  - Added 4-step tactile onboarding: animated `AirPilotOrbView`, provider connect, `AppOrbitView` with real installed app icons, and device-aware `RestrictedSettingsGuideView`.
+  - Added glowing `204dp` Start/Stop orb launchpad, segmented mode toggle, free voice/text composer bar, and minimal `•••` menu.
+  - Added Dynamic-Island `FloatingHudPill` with live 5-band Goertzel FFT `VoiceBarsView` and 1-tap red Stop button.
+  - Added 1×1 `AirPilotWidget` Home Screen widget and post-session pin prompt.
+  - Added full Arabic (`values-ar`) localization, RTL mirroring, and complete Android 15/16 edge-to-edge `WindowInsets` padding.
+- **Public Release Readiness**:
+  - Added `PRODUCT.md`, `DESIGN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates, and F-Droid `fastlane/metadata` scaffolding.
+
+## v0.1.0 (Initial MVP)
+- Standalone Android voice & vision agent supporting Gemini Live WebSocket and multi-provider Smart Vision (`Gemini`, `OpenRouter`, `Groq`, `Ollama`, custom OpenAI-compatible).
+- Android Accessibility UI tree (`#N`) extraction, safe text editing, `OnDeviceSafetyGate`, `AndroidKeyStore` vault, Quick Settings tile, live model catalog dropdown, Gemini thinking-token headroom, and GitHub Actions CI/Release APK workflows.

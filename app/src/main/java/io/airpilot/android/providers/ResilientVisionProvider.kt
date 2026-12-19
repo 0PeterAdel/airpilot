@@ -1,0 +1,75 @@
+package io.airpilot.android.providers
+
+import io.airpilot.android.agent.AgentPlan
+import kotlinx.coroutines.CancellationException
+import org.json.JSONException
+import java.io.IOException
+import java.net.SocketTimeoutException
+
+/**
+ * Tries the primary model first and transparently fails over to the next ranked model
+ * when a free tier is temporarily saturated (HTTP 429/5xx), times out, or returns an
+ * empty/unparseable reply. Non-transient errors (bad key, 400, 404) surface immediately.
+ */
+class ResilientVisionProvider(
+    private val chain: List<VisionProvider>,
+    private val onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
+) : VisionProvider {
+    init {
+        require(chain.isNotEmpty()) { "At least one provider is required" }
+    }
+
+    override val name: String get() = chain.first().name
+
+    val size: Int get() = chain.size
+
+    override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?): AgentPlan {
+        var last: Exception? = null
+        for ((index, provider) in chain.withIndex()) {
+            try {
+                return provider.planStep(systemPrompt, userPrompt, screenshotJpeg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (!isTransient(e) || index == chain.lastIndex) throw e
+                onFallback(provider.name, chain[index + 1].name, e.message.orEmpty().take(80))
+            }
+        }
+        throw last ?: IOException("No provider available")
+    }
+
+    override suspend fun testConnection(): Result<String> {
+        var firstError: Throwable? = null
+        for ((index, provider) in chain.withIndex()) {
+            val result = provider.testConnection()
+            if (result.isSuccess) {
+                return if (index == 0) {
+                    result
+                } else {
+                    Result.success("${result.getOrThrow()} · primary busy, fallback works")
+                }
+            }
+            val err = result.exceptionOrNull()
+            if (firstError == null) firstError = err
+            if (err == null || !isTransient(err)) break
+        }
+        return Result.failure(firstError ?: IOException("Connection failed"))
+    }
+
+    companion object {
+        private val TRANSIENT_HTTP = Regex("HTTP (408|429|500|502|503|504|529)")
+
+        fun isTransient(e: Throwable): Boolean {
+            if (e is SocketTimeoutException || e is JSONException) return true
+            val msg = e.message.orEmpty()
+            return TRANSIENT_HTTP.containsMatchIn(msg) ||
+                "empty text" in msg ||
+                "no candidates" in msg ||
+                "no choices" in msg ||
+                "did not return a JSON" in msg ||
+                "UNAVAILABLE" in msg ||
+                "RESOURCE_EXHAUSTED" in msg
+        }
+    }
+}

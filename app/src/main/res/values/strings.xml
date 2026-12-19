@@ -1,0 +1,62 @@
+<resources>
+    <string name="app_name">AirPilot</string>
+    <string name="controls_name">AirPilot Controls</string>
+    <string name="settings_title">AI Provider &amp; Models</string>
+    <string name="memory_title">Memory &amp; Learning</string>
+    <string name="widget_name">Start AirPilot</string>
+    <string name="accessibility_description">Lets AirPilot read non-sensitive UI controls and perform taps, swipes, and safe text entry during an active session. Password fields, permission dialogs, and package installers are always blocked.</string>
+    <string name="session_active">AirPilot is active</string>
+    <string name="session_tap_stop">Tap to stop screen sharing and control</string>
+    <string name="connecting">Connecting…</string>
+    <string name="listening">Listening…</string>
+    <string name="working">Working…</string>
+    <string name="voice_greeting">How can I help?</string>
+    <string name="pill_timeout">Session ended after time limit</string>
+
+    <!-- Onboarding -->
+    <string name="welcome_title">Meet AirPilot</string>
+    <string name="welcome_body">Voice and vision control for Android — open source, free-tier friendly, and private on your phone.</string>
+    <string name="get_started">Get started</string>
+    <string name="skip_for_now">Skip for now</string>
+    <string name="continue_label">Continue</string>
+    <string name="back">Back</string>
+    <string name="more_options">More options</string>
+
+    <string name="setup_provider_title">Connect your AI brain</string>
+    <string name="setup_provider_body">Sign in with OpenRouter or paste a free Gemini, Groq, or local Ollama setup. Models are picked automatically.</string>
+
+    <string name="setup_access_title">Allow phone control</string>
+    <string name="setup_access_body">Turn on AirPilot Controls in Accessibility so it can tap and type for you. You can stop it at any moment.</string>
+    <string name="open_accessibility">Open Accessibility</string>
+    <string name="open_app_info">Open App info</string>
+    <string name="setup_restricted_title">Unlock restricted setting</string>
+    <string name="setup_restricted_body">Android protects sideloaded apps. In App info, tap ⋮ and choose Allow restricted settings, then enable %1$s.</string>
+    <string name="setup_galaxy_body">On Samsung Galaxy, open App info → ⋮ → Allow restricted settings, then return to Accessibility → Installed apps → %1$s.</string>
+
+    <!-- Home -->
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="mode_vision">Smart Vision</string>
+    <string name="mode_live">Gemini Live</string>
+    <string name="add_widget">Add Widget to Home</string>
+    <string name="home_credit">Apache 2.0 · Open source · BYO free keys</string>
+    <string name="task_hint">Ask AirPilot to do something…</string>
+    <string name="speak_task">Speak task</string>
+    <string name="run_task">Run task</string>
+
+    <!-- Menu -->
+    <string name="menu_providers">AI Provider &amp; Models</string>
+    <string name="menu_memory">Memory &amp; Learning</string>
+    <string name="menu_widget">Add Widget to Home</string>
+    <string name="menu_replay_setup">Replay setup</string>
+    <string name="menu_github">GitHub repository</string>
+
+    <!-- Guide labels -->
+    <string name="guide_app_info">App info</string>
+    <string name="guide_allow_restricted">Allow restricted settings</string>
+    <string name="guide_accessibility">Accessibility</string>
+    <string name="guide_installed_apps">Installed apps</string>
+    <string name="guide_off">Off</string>
+    <string name="guide_step_info">If toggle is blocked</string>
+    <string name="guide_step_access">Then enable AirPilot</string>
+</resources>
