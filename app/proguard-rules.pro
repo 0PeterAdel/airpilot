@@ -1,0 +1,4 @@
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keep class io.airpilot.android.service.** { *; }
+-dontwarn okio.**
+-dontwarn javax.annotation.**
