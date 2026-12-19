@@ -1,31 +1,33 @@
 # Free & Open-Source Provider Setup Guide
 
-AirPilot works with zero paid subscriptions. Pick any provider below inside **AirPilot → Providers**:
+AirPilot works with zero paid subscriptions. Open **AirPilot → ••• → AI Provider & Models** to connect any provider below:
 
-## 1. Google Gemini (Free Tier — Works for Both Mode 1 Live & Mode 2 Smart Vision)
+## 1. Google Gemini (Free Tier — Default for Live Voice)
 1. Get a free API key from `https://aistudio.google.com/apikey`.
-2. In AirPilot → **Providers**, select **Google Gemini (Free Tier)**.
-3. Default Smart Vision model: `gemini-2.5-flash` (or `gemini-2.5-flash-lite` for even faster replies).
-4. Default Live Voice model: `gemini-2.5-flash-native-audio-preview-12-2025` (update to the latest Gemini Live model ID listed in Google AI Studio if Google rotates preview tags).
-5. Paste your key, tap **Test Provider Connection**, then **Save Settings**.
+2. Select **Google Gemini**.
+3. Tap **Paste Google AI Studio key** (or paste into the encrypted API key field).
+4. AirPilot automatically fetches your active models and selects the best conversational Live Voice model (e.g. `gemini-4-live`), fast Vision model (`gemini-3.5-flash-lite`), and Thinking recovery model (`gemini-3.8-flash`).
+5. Tap **Verify connection**, then **Save settings**.
 
-## 2. OpenRouter (`:free` Models — Free Tier)
-1. Create a key at `https://openrouter.ai/keys`.
-2. Select **OpenRouter (Free & Paid Models)**.
-3. Set any vision-capable `:free` model (for example `qwen/qwen2.5-vl-72b-instruct:free` or another currently active free vision model from OpenRouter's catalog).
+> Your Google AI Studio key is stored encrypted inside `AndroidKeyStore` and shared automatically with **Gemini Live Voice**.
+
+## 2. OpenRouter (`:free` Vision & Reasoning Models)
+1. Select **OpenRouter**.
+2. Tap **Sign in with OpenRouter** (official OAuth 2.0 PKCE loopback flow — no backend or client secret), *or* create a key at `https://openrouter.ai/keys` and paste it.
+3. AirPilot automatically loads the live catalog and prioritizes currently active `:free` vision models.
 
 ## 3. Groq (Fast Free Tier)
 1. Create a free key at `https://console.groq.com/keys`.
-2. Select **Groq (Fast Free Tier)** and use a vision model such as `meta-llama/llama-4-scout-17b-16e-instruct`.
+2. Select **Groq**, paste your key, and AirPilot fetches available models automatically.
 
-## 4. Ollama / LM Studio (100% Free, Local, & Private — No API Key)
+## 4. Ollama / LM Studio (100% Free, Local & Private — No API Key)
 1. Run Ollama on your computer on the same Wi-Fi (or over Tailscale):
    ```bash
    OLLAMA_HOST=0.0.0.0:11434 ollama serve
    ollama pull qwen2.5vl:7b
    ```
-2. Select **Ollama / Local Server (100% Free)** in AirPilot.
-3. Set Base URL to `http://<YOUR_PC_LAN_IP>:11434/v1` (leave API Key blank).
-4. Tap **Test Provider Connection** and **Save Settings**.
+2. Select **Ollama / Local Server** in AirPilot.
+3. Set Server URL to `http://<YOUR_PC_LAN_IP>:11434/v1` (no API key required).
+4. Tap **Verify connection** and **Save settings**.
 
-> Note: AirPilot enforces `https://` for all public internet endpoints and only permits cleartext `http://` for loopback (`localhost`, `127.0.0.1`) and private LAN/Tailscale ranges (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `100.x.x.x`).
+> Note: AirPilot enforces `https://` (`wss://` for Gemini Live) on all public internet endpoints and only allows cleartext `http://` for loopback (`localhost`, `127.0.0.1`) and private LAN/Tailscale ranges (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `100.x.x.x`).
