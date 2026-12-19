@@ -1,0 +1,82 @@
+name: Bug report
+description: Report a crash, UI issue, accessibility bug, or AI provider problem
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **Never paste API keys, OAuth tokens, or private screenshots.**
+
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      description: Manufacturer, model, and OS version.
+      placeholder: "e.g. Xiaomi 14 / HyperOS (Android 15), Samsung S24 Ultra (Android 15)"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: AirPilot version / APK build
+      description: Release tag or CI artifact build.
+      placeholder: "e.g. v1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: AI Provider
+      options:
+        - Google Gemini (AI Studio / Gemini Live)
+        - OpenRouter (OAuth PKCE / API Key)
+        - Groq
+        - Ollama (Local)
+        - Custom OpenAI-Compatible
+        - N/A (UI / Permissions / Setup)
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model ID (if applicable)
+      placeholder: "e.g. gemini-live-2.5-flash, qwen/qwen2.5-vl-72b-instruct:free"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps to trigger the issue.
+      placeholder: |
+        1. Open AirPilot
+        2. Tap '...'
+        3. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. actual behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (optional, redacted)
+      description: Paste relevant redacted logcat output or drag-and-drop screenshots.
+      render: shell
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I confirm this report contains no API keys, passwords, or private chat screenshots.
+          required: true
