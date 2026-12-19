@@ -1,5 +1,6 @@
 package io.airpilot.android.service
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -12,6 +13,7 @@ class StartTileService : TileService() {
         updateTile()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val running = AgentForegroundService.active
