@@ -15,6 +15,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import io.airpilot.android.providers.ModelCatalog
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
@@ -28,8 +29,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Configures multi-provider credentials and models (Gemini Free Tier, OpenRouter,
- * Groq, Ollama, Custom OpenAI-Compatible) with encrypted AndroidKeyStore storage
- * and a live "Test Connection" check.
+ * Groq, Ollama, Custom OpenAI-Compatible) with encrypted AndroidKeyStore storage,
+ * live model catalog fetching (dropdown picker), and a Test Connection check.
  */
 class ProviderSettingsActivity : ComponentActivity() {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -39,14 +40,19 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var providerSpinner: Spinner
     private lateinit var providerHint: TextView
     private lateinit var baseUrlInput: EditText
+    private lateinit var visionModelSpinner: Spinner
     private lateinit var visionModelInput: EditText
     private lateinit var apiKeyInput: EditText
+    private lateinit var liveModelSpinner: Spinner
     private lateinit var liveModelInput: EditText
     private lateinit var geminiLiveKeyInput: EditText
     private lateinit var confirmSwitch: Switch
     private lateinit var speakSwitch: Switch
     private lateinit var maxStepsInput: EditText
     private lateinit var testStatus: TextView
+
+    private var fetchedVisionModels: List<ModelCatalog.ModelItem> = emptyList()
+    private var fetchedLiveModels: List<ModelCatalog.ModelItem> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,10 +65,9 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiKit.dp(this@ProviderSettingsActivity, 18)
-            setPadding(pad, pad, pad, pad * 2)
         }
         root.addView(content, MATCH_PARENT, WRAP_CONTENT)
+        UiKit.applySystemBarPadding(root, content, basePadDp = 18)
 
         val title = TextView(this).apply {
             text = "AI Provider & Safety Settings"
@@ -97,17 +102,43 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
         visionCard.addView(baseUrlInput)
 
-        visionCard.addView(UiKit.caption(this, "Vision Model ID"))
-        visionModelInput = UiKit.field(this, "e.g. gemini-2.5-flash or qwen2.5vl:7b").apply {
-            setText(currentConfig.visionModel)
-        }
-        visionCard.addView(visionModelInput)
-
         visionCard.addView(UiKit.caption(this, "API Key (encrypted via AndroidKeyStore; leave blank for local Ollama)"))
         apiKeyInput = UiKit.field(this, "Paste API key", password = true).apply {
             setText(currentConfig.apiKey)
         }
         visionCard.addView(apiKeyInput)
+
+        val fetchBtn = UiKit.actionButton(this, "Fetch Available Models (Dropdown)", UiKit.SURFACE_ALT, UiKit.GREEN)
+        fetchBtn.setOnClickListener { runFetchModels() }
+        visionCard.addView(
+            fetchBtn,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 10)
+            },
+        )
+
+        visionModelSpinner = Spinner(this).apply {
+            visibility = View.GONE
+            background = UiKit.roundedBg(this@ProviderSettingsActivity, UiKit.SURFACE_ALT, 10)
+            setPadding(
+                UiKit.dp(this@ProviderSettingsActivity, 8),
+                UiKit.dp(this@ProviderSettingsActivity, 4),
+                UiKit.dp(this@ProviderSettingsActivity, 8),
+                UiKit.dp(this@ProviderSettingsActivity, 4),
+            )
+        }
+        visionCard.addView(
+            visionModelSpinner,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 8)
+            },
+        )
+
+        visionCard.addView(UiKit.caption(this, "Vision Model ID (pick from dropdown above or type manually)"))
+        visionModelInput = UiKit.field(this, "e.g. gemini-3.5-flash-lite or google/gemma-4-26b-a4b-it:free").apply {
+            setText(currentConfig.visionModel)
+        }
+        visionCard.addView(visionModelInput)
 
         testStatus = UiKit.caption(this, "").apply {
             setPadding(0, 0, 0, UiKit.dp(this@ProviderSettingsActivity, 8))
@@ -123,6 +154,18 @@ class ProviderSettingsActivity : ComponentActivity() {
         val liveCard = UiKit.card(this)
         liveCard.addView(UiKit.sectionTitle(this, "Gemini Live Voice Mode (Mode 1)"))
         liveCard.addView(UiKit.caption(this, "Used when starting Live Voice + Screen over WebSocket."))
+
+        liveModelSpinner = Spinner(this).apply {
+            visibility = View.GONE
+            background = UiKit.roundedBg(this@ProviderSettingsActivity, UiKit.SURFACE_ALT, 10)
+        }
+        liveCard.addView(
+            liveModelSpinner,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
+                bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 6)
+            },
+        )
 
         liveCard.addView(UiKit.caption(this, "Gemini Live Model ID"))
         liveModelInput = UiKit.field(this, ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL).apply {
@@ -180,7 +223,38 @@ class ProviderSettingsActivity : ComponentActivity() {
                 baseUrlInput.setText(store.loadBaseUrlFor(chosen))
                 visionModelInput.setText(store.loadModelFor(chosen))
                 apiKeyInput.setText(store.loadKeyFor(chosen))
+                visionModelSpinner.visibility = View.GONE
                 testStatus.text = ""
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        visionModelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            var ignoreFirst = true
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (ignoreFirst) {
+                    ignoreFirst = false
+                    return
+                }
+                fetchedVisionModels.getOrNull(position)?.let { item ->
+                    visionModelInput.setText(item.id)
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        liveModelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            var ignoreFirst = true
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (ignoreFirst) {
+                    ignoreFirst = false
+                    return
+                }
+                fetchedLiveModels.getOrNull(position)?.let { item ->
+                    liveModelInput.setText(item.id)
+                }
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -207,6 +281,64 @@ class ProviderSettingsActivity : ComponentActivity() {
             speakReplies = speakSwitch.isChecked,
             maxSteps = steps,
         )
+    }
+
+    private fun runFetchModels() {
+        val draft = buildFormConfig()
+        val urlErr = runCatching { ProviderConfig.validateBaseUrl(draft.baseUrl) }.exceptionOrNull()?.message
+        if (urlErr != null) {
+            testStatus.setTextColor(UiKit.DANGER)
+            testStatus.text = urlErr
+            return
+        }
+        testStatus.setTextColor(UiKit.ACCENT)
+        testStatus.text = "Fetching available models from ${draft.providerType.displayName}…"
+
+        uiScope.launch {
+            val result = withContext(Dispatchers.IO) { ModelCatalog.fetch(draft) }
+            result.onSuccess { catalog ->
+                fetchedVisionModels = catalog.visionModels
+                if (catalog.visionModels.isNotEmpty()) {
+                    visionModelSpinner.adapter = ArrayAdapter(
+                        this@ProviderSettingsActivity,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        catalog.visionModels,
+                    )
+                    val cur = visionModelInput.text.toString().trim()
+                    val idx = catalog.visionModels.indexOfFirst { it.id == cur }.takeIf { it >= 0 } ?: 0
+                    visionModelSpinner.setSelection(idx)
+                    if (cur.isBlank() || catalog.visionModels.none { it.id == cur }) {
+                        visionModelInput.setText(catalog.visionModels[idx].id)
+                    }
+                    visionModelSpinner.visibility = View.VISIBLE
+                } else {
+                    visionModelSpinner.visibility = View.GONE
+                }
+
+                if (catalog.liveModels.isNotEmpty()) {
+                    fetchedLiveModels = catalog.liveModels
+                    liveModelSpinner.adapter = ArrayAdapter(
+                        this@ProviderSettingsActivity,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        catalog.liveModels,
+                    )
+                    val curLive = liveModelInput.text.toString().trim()
+                    val idxLive = catalog.liveModels.indexOfFirst { it.id == curLive }.takeIf { it >= 0 } ?: 0
+                    liveModelSpinner.setSelection(idxLive)
+                    if (catalog.liveModels.none { it.id == curLive }) {
+                        liveModelInput.setText(catalog.liveModels[idxLive].id)
+                    }
+                    liveModelSpinner.visibility = View.VISIBLE
+                }
+
+                testStatus.setTextColor(UiKit.GREEN)
+                val liveMsg = if (catalog.liveModels.isNotEmpty()) " · ${catalog.liveModels.size} Live models" else ""
+                testStatus.text = "Loaded ${catalog.visionModels.size} vision models$liveMsg. Pick from the dropdown above."
+            }.onFailure { err ->
+                testStatus.setTextColor(UiKit.DANGER)
+                testStatus.text = err.message ?: "Could not fetch models"
+            }
+        }
     }
 
     private fun runConnectionTest() {

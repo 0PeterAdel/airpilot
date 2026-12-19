@@ -27,6 +27,24 @@ internal object UiKit {
     fun dp(ctx: Context, value: Int): Int =
         (value * ctx.resources.displayMetrics.density).roundToInt()
 
+    fun applySystemBarPadding(scrollView: android.view.View, content: android.view.View, basePadDp: Int = 18) {
+        val base = dp(scrollView.context, basePadDp)
+        scrollView.setOnApplyWindowInsetsListener { _, insets ->
+            val bars = insets.getInsets(
+                android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout() or
+                    android.view.WindowInsets.Type.ime(),
+            )
+            content.setPadding(
+                base + bars.left,
+                base + bars.top,
+                base + bars.right,
+                base * 2 + bars.bottom,
+            )
+            insets
+        }
+    }
+
     fun roundedBg(ctx: Context, fill: Int, radiusDp: Int = 14, strokeColor: Int = BORDER): GradientDrawable =
         GradientDrawable().apply {
             setColor(fill)

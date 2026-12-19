@@ -19,17 +19,17 @@ enum class ProviderType(
         id = "gemini",
         displayName = "Google Gemini (Free Tier)",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
-        defaultVisionModel = "gemini-2.5-flash",
+        defaultVisionModel = "gemini-3.5-flash-lite",
         requiresApiKey = true,
-        keyHint = "Free key at aistudio.google.com/apikey",
+        keyHint = "Free key at aistudio.google.com/apikey (tap Fetch Models to list active models)",
     ),
     OPENROUTER(
         id = "openrouter",
         displayName = "OpenRouter (Free & Paid Models)",
         defaultBaseUrl = "https://openrouter.ai/api/v1",
-        defaultVisionModel = "qwen/qwen2.5-vl-72b-instruct:free",
+        defaultVisionModel = "google/gemma-4-26b-a4b-it:free",
         requiresApiKey = true,
-        keyHint = "Free models (:free) at openrouter.ai/keys",
+        keyHint = "Free vision models (:free) at openrouter.ai/keys",
     ),
     GROQ(
         id = "groq",
@@ -75,7 +75,7 @@ data class ProviderConfig(
     val maxSteps: Int = 15,
 ) {
     companion object {
-        const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
+        const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
 
         fun isPrivateOrLoopbackHost(host: String): Boolean {
             val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")

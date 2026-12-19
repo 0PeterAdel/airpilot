@@ -107,10 +107,9 @@ class MainActivity : ComponentActivity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = UiKit.dp(this@MainActivity, 18)
-            setPadding(pad, pad, pad, pad * 2)
         }
         scroll.addView(root, MATCH_PARENT, WRAP_CONTENT)
+        UiKit.applySystemBarPadding(scroll, root, basePadDp = 18)
 
         // Header
         val header = LinearLayout(this).apply {

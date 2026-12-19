@@ -3,6 +3,7 @@ package io.airpilot.android
 import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.providers.GeminiLiveTransport
 import io.airpilot.android.providers.GeminiVisionProvider
+import io.airpilot.android.providers.ModelCatalog
 import io.airpilot.android.providers.OpenAICompatibleVisionProvider
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -129,5 +130,54 @@ class VisionProvidersTest {
         )
         assertEquals("c1:press_home", calledTool)
         transport.close()
+    }
+
+    @Test
+    fun geminiThinkingBudgetGivesHeadroomForThinkingModels() {
+        val t4 = GeminiVisionProvider.defaultThinking("gemini-4-hydrogen")
+        assertEquals("low", t4?.optString("thinkingLevel"))
+        assertTrue(GeminiVisionProvider.outputBudget(64, t4) >= 2048)
+
+        val t38 = GeminiVisionProvider.defaultThinking("gemini-3.8-flash")
+        assertEquals("low", t38?.optString("thinkingLevel"))
+        assertTrue(GeminiVisionProvider.outputBudget(64, t38) >= 2048)
+
+        val t35 = GeminiVisionProvider.defaultThinking("gemini-3.5-flash-lite")
+        assertEquals("minimal", t35?.optString("thinkingLevel"))
+        assertEquals(64, GeminiVisionProvider.outputBudget(64, t35))
+    }
+
+    @Test
+    fun modelCatalogSplitsGeminiVisionAndLiveAndPrioritizesOpenRouterFree() {
+        val geminiJson = JSONObject(
+            """
+            {
+              "models": [
+                {"name": "models/gemini-4-hydrogen", "displayName": "Gemini 4 Hydrogen", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-live-1", "displayName": "Gemini Live 1", "supportedGenerationMethods": ["bidiGenerateContent"]},
+                {"name": "models/text-embedding-004", "displayName": "Embed", "supportedGenerationMethods": ["embedContent"]}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val gRes = ModelCatalog.parseGeminiModels(geminiJson)
+        assertEquals(listOf("gemini-4-hydrogen"), gRes.visionModels.map { it.id })
+        assertEquals(listOf("gemini-live-1"), gRes.liveModels.map { it.id })
+
+        val orJson = JSONObject(
+            """
+            {
+              "data": [
+                {"id": "anthropic/claude-haiku-5.5", "architecture": {"input_modalities": ["text", "image"]}, "pricing": {"prompt": "0.0001", "completion": "0.0002"}},
+                {"id": "google/gemma-4-26b-a4b-it:free", "architecture": {"input_modalities": ["text", "image"]}, "pricing": {"prompt": "0", "completion": "0"}},
+                {"id": "text-only/model:free", "architecture": {"input_modalities": ["text"]}, "pricing": {"prompt": "0", "completion": "0"}}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val orRes = ModelCatalog.parseOpenRouterModels(orJson)
+        assertEquals(2, orRes.visionModels.size)
+        assertEquals("google/gemma-4-26b-a4b-it:free", orRes.visionModels[0].id)
+        assertTrue(orRes.visionModels[0].displayLabel.startsWith("[FREE]"))
     }
 }

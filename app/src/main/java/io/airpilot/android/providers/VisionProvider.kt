@@ -83,55 +83,98 @@ class GeminiVisionProvider(
         }
         parts.put(JSONObject().put("text", userPrompt))
 
+        val thinking = defaultThinking(cleanModel)
+        val genConfig = JSONObject()
+            .put("temperature", 0.15)
+            .put("maxOutputTokens", outputBudget(768, thinking))
+            .put("responseMimeType", "application/json")
+        if (thinking != null) genConfig.put("thinkingConfig", thinking)
+
         val payload = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("temperature", 0.15)
-                    .put("maxOutputTokens", 768)
-                    .put("responseMimeType", "application/json"),
-            )
+            .put("generationConfig", genConfig)
 
-        val request = Request.Builder()
-            .url(url)
-            .header("x-goog-api-key", apiKey)
-            .post(payload.toString().toRequestBody(JSON_MEDIA))
-            .build()
-
-        client.newCall(request).execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                throw IOException("Gemini HTTP ${resp.code}: ${sanitizeError(body, apiKey)}")
-            }
-            val text = extractGeminiText(JSONObject(body))
-            ActionParser.parsePlanJson(text)
-        }
+        val text = executeGenerate(url, payload)
+        ActionParser.parsePlanJson(text)
     }
 
     override suspend fun testConnection(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (apiKey.isBlank()) throw IOException("Gemini API key is empty")
             val cleanModel = model.removePrefix("models/")
+            val thinking = defaultThinking(cleanModel)
+            val genConfig = JSONObject().put("maxOutputTokens", outputBudget(64, thinking))
+            if (thinking != null) genConfig.put("thinkingConfig", thinking)
             val payload = JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Reply with OK")))))
-                .put("generationConfig", JSONObject().put("maxOutputTokens", 16))
-            val req = Request.Builder()
-                .url("$baseUrl/models/$cleanModel:generateContent")
-                .header("x-goog-api-key", apiKey)
-                .post(payload.toString().toRequestBody(JSON_MEDIA))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}: ${sanitizeError(body, apiKey)}")
-                val reply = extractGeminiText(JSONObject(body)).trim()
-                "Connected ($cleanModel): ${reply.take(40)}"
+                .put("generationConfig", genConfig)
+            val reply = executeGenerate("$baseUrl/models/$cleanModel:generateContent", payload).trim()
+            "Connected ($cleanModel): ${reply.take(40)}"
+        }
+    }
+
+    private fun executeGenerate(url: String, payload: JSONObject): String {
+        val first = postOnce(url, payload)
+        if (first.first == 400 && payload.optJSONObject("generationConfig")?.has("thinkingConfig") == true) {
+            // Retry once without thinkingConfig if a specific model rejects the parameter.
+            payload.getJSONObject("generationConfig").remove("thinkingConfig")
+            val retry = postOnce(url, payload)
+            if (retry.first !in 200..299) {
+                throw IOException("Gemini HTTP ${retry.first}: ${sanitizeError(retry.second, apiKey)}")
             }
+            return extractGeminiText(JSONObject(retry.second))
+        }
+        if (first.first !in 200..299) {
+            throw IOException("Gemini HTTP ${first.first}: ${sanitizeError(first.second, apiKey)}")
+        }
+        return extractGeminiText(JSONObject(first.second))
+    }
+
+    private fun postOnce(url: String, payload: JSONObject): Pair<Int, String> {
+        val req = Request.Builder()
+            .url(url)
+            .header("x-goog-api-key", apiKey)
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        client.newCall(req).execute().use { resp ->
+            return resp.code to resp.body?.string().orEmpty()
         }
     }
 
     companion object {
+        private const val THINKING_HEADROOM = 2048
+        private const val MAX_OUTPUT_CAP = 32768
+        private val VERSION_RE = Regex("gemini-(\\d+)(?:\\.(\\d+))?")
+
+        /**
+         * Lowest-latency thinking setting per Gemini generation so thinking models
+         * (e.g. gemini-4-hydrogen, gemini-3.8-flash) answer fast without starving
+         * maxOutputTokens.
+         */
+        fun defaultThinking(model: String): JSONObject? {
+            val lower = model.lowercase()
+            val m = VERSION_RE.find(lower)
+            val major = m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 2
+            val minor = m?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+            if (major >= 4) {
+                if (listOf("live", "image", "tts", "embedding", "decision").any { it in lower }) return null
+                return JSONObject().put("thinkingLevel", "low")
+            }
+            if ("flash" !in lower) return null
+            if (major < 3) return JSONObject().put("thinkingBudget", 0)
+            if (major == 3 && minor >= 8) return JSONObject().put("thinkingLevel", "low")
+            return JSONObject().put("thinkingLevel", "minimal")
+        }
+
+        /** Adds token headroom when thinking is active so thought tokens never consume all output tokens. */
+        fun outputBudget(visibleTokens: Int, thinking: JSONObject?): Int {
+            if (thinking != null && (thinking.optInt("thinkingBudget", -1) == 0 || thinking.optString("thinkingLevel") == "minimal")) {
+                return visibleTokens
+            }
+            return maxOf(visibleTokens, minOf(visibleTokens + THINKING_HEADROOM, MAX_OUTPUT_CAP))
+        }
+
         fun extractGeminiText(root: JSONObject): String {
             val candidates = root.optJSONArray("candidates") ?: throw IOException("Gemini returned no candidates")
             val out = StringBuilder()
@@ -214,7 +257,7 @@ class OpenAICompatibleVisionProvider(
             val payload = JSONObject()
                 .put("model", model)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with OK")))
-                .put("max_tokens", 16)
+                .put("max_tokens", 256)
             val builder = Request.Builder()
                 .url("$baseUrl/chat/completions")
                 .post(payload.toString().toRequestBody(JSON_MEDIA))
