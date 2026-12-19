@@ -55,7 +55,12 @@ Respond briefly in the user's spoken language (Arabic, English, etc.) and immedi
         activeApp: String,
         uiTable: String,
         history: List<String>,
+        memoryBlock: String = "",
     ): String = buildString {
+        if (memoryBlock.isNotBlank()) {
+            appendLine(memoryBlock)
+            appendLine()
+        }
         appendLine("User task: $task")
         appendLine("Step: $step / $maxSteps")
         appendLine("Foreground app package: $activeApp")
