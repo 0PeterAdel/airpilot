@@ -1,7 +1,7 @@
 # AirPilot
 
 [![Android CI](https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 **Open-source, free-tier-friendly Android voice & vision agent.** Control apps on your phone using your own AI keys — **no paid proxy subscription required.**
 
@@ -68,9 +68,9 @@ CI builds and tests every push/PR automatically using GitHub Actions (JDK 21 + A
 To enable signed Release APKs in `.github/workflows/release.yml`, generate a private keystore locally (never commit it!) and upload it to **Settings → Secrets and variables → Actions**:
 
 ```bash
-keytool -genkeypair -v -keystore airpilot-release.jks -alias airpilot \
+keytool -genkeypair -v -storetype PKCS12 -keystore airpilot-release.p12 -alias airpilot \
   -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 airpilot-release.jks
+base64 -w0 airpilot-release.p12
 ```
 
 Add these 4 repository secrets:
@@ -85,6 +85,6 @@ Tag a version (`git tag v0.2.0 && git push origin v0.2.0`) to produce a draft Gi
 
 ## Security & Attribution
 
-See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under [MIT](LICENSE).
+See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under the [Apache License 2.0](LICENSE).
 
-AirPilot is an independent open-source project and is not affiliated with Fun, Inc. (Joyride), OpenAI, Google, OpenRouter, or Groq.
+AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, Groq, or Fun, Inc.

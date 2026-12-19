@@ -15,7 +15,7 @@ import kotlin.coroutines.resume
 
 /**
  * Dispatches rootless Android touch gestures (tap, long press, swipe, drag)
- * synchronized with the floating pointer overlay. Adapted from Joyride (MIT License).
+ * synchronized with AirPilot's floating cursor overlay.
  */
 class GestureDispatcher(
     private val service: ControlAccessibilityService,

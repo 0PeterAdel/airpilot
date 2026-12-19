@@ -39,7 +39,7 @@
     <string name="mode_vision">Smart Vision</string>
     <string name="mode_live">Gemini Live</string>
     <string name="add_widget">Add Widget to Home</string>
-    <string name="home_credit">Open source (MIT) · BYO free keys</string>
+    <string name="home_credit">Apache 2.0 · Open source · BYO free keys</string>
     <string name="task_hint">Ask AirPilot to do something…</string>
     <string name="speak_task">Speak task</string>
     <string name="run_task">Run task</string>

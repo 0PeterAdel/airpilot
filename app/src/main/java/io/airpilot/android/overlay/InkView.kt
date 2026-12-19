@@ -4,110 +4,117 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
-import android.os.SystemClock
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.TextUtils
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.view.View
-import kotlin.math.ceil
-import kotlin.math.roundToInt
 
-/** Transparent annotation canvas for highlighting targets, arrows, or labels on screen. */
 /**
- * Renders animated highlight rings and short on-screen captions over target elements.
- * Adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ * AirPilot's visual highlight ring and caption renderer for pointing out screen controls.
  */
-internal class InkView(
-    context: Context,
-    supersededMs: Long = InkMarks.DEFAULT_SUPERSEDED_MS,
-    private val clock: () -> Long = SystemClock::uptimeMillis,
-) : View(context) {
-    private val marks = InkMarks<(Canvas) -> Unit>(supersededMs)
-    private val d = resources.displayMetrics.density
-    private val safeTop = 40 * d
-    private val expiry = Runnable { prune() }
+internal class InkView(context: Context) : View(context) {
+    private data class RingMark(
+        val x: Float,
+        val y: Float,
+        val radiusPx: Float,
+        val label: String,
+        val color: Int,
+        val expiresAtMs: Long,
+    )
 
-    fun clear() {
-        removeCallbacks(expiry)
-        if (!marks.clear()) return
+    private val density = resources.displayMetrics.density
+    private val marks = mutableListOf<RingMark>()
+    private val handler = Handler(Looper.getMainLooper())
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 13f * density
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    }
+    private val pillRect = RectF()
+    private val sweepTask = Runnable { pruneExpired() }
+
+    fun addHighlight(
+        x: Float,
+        y: Float,
+        radiusDp: Float = 36f,
+        label: String = "",
+        colorHex: String = "#22D3EE",
+    ): Boolean {
+        val color = runCatching { Color.parseColor(colorHex) }.getOrDefault(0xff22d3ee.toInt())
+        val radiusPx = radiusDp.coerceIn(16f, 120f) * density
+        if (marks.size >= MAX_MARKS) marks.removeAt(0)
+        marks += RingMark(
+            x = x,
+            y = y,
+            radiusPx = radiusPx,
+            label = label.trim().take(48),
+            color = color,
+            expiresAtMs = System.currentTimeMillis() + MARK_TTL_MS,
+        )
         invalidate()
-    }
-
-    private fun prune() {
-        val removed = marks.prune(clock())
-        scheduleExpiry()
-        if (removed) invalidate()
-    }
-
-    private fun scheduleExpiry() {
-        removeCallbacks(expiry)
-        val next = marks.nextExpiry() ?: return
-        postDelayed(expiry, (next - clock()).coerceAtLeast(1L))
-    }
-
-    fun addHighlight(x: Float, y: Float, radius: Float = 36f, label: String = "", colorHex: String = "#38BDF8"): Boolean {
-        if (width <= 0 || height <= safeTop) return false
-        val tint = runCatching { Color.parseColor(colorHex) }.getOrDefault(0xff38bdf8.toInt())
-        val cx = x.coerceIn(0f, width.toFloat())
-        val cy = y.coerceIn(safeTop, height.toFloat())
-        val r = (radius * d).coerceIn(16 * d, 140 * d)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f * d
-            color = tint
-        }
-        val path = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
-        val now = clock()
-        marks.addStroke({ canvas -> canvas.drawPath(path, paint) }, now)
-        if (label.isNotBlank()) {
-            val (box, drawCaption) = caption(label.take(120), cx, cy - r - 8 * d, Color.WHITE)
-            marks.addCaption(drawCaption, box, now)
-        }
-        scheduleExpiry()
-        invalidate()
+        handler.removeCallbacks(sweepTask)
+        handler.postDelayed(sweepTask, MARK_TTL_MS + 50L)
         return true
     }
 
-    private fun caption(text: String, x: Float, y: Float, tint: Int): Pair<InkMarks.Box, (Canvas) -> Unit> {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 15 * d
-            typeface = BubbleDrawable.typeface
-            color = tint
+    fun clear() {
+        handler.removeCallbacks(sweepTask)
+        if (marks.isNotEmpty()) {
+            marks.clear()
+            invalidate()
         }
-        val bubble = BubbleDrawable(d, paint)
-        val margin = (8 * d).roundToInt()
-        val maxWidth = (width - 2 * (bubble.side + margin)).coerceAtLeast(1)
-        val wrap = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceIn(1, maxWidth)
-        val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, wrap)
-            .setIncludePad(false)
-            .setLineSpacing(bubble.lineGap.toFloat(), 1f)
-            .setMaxLines(4)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .build()
-        val w = wrap + 2 * bubble.side
-        val h = lines.height + bubble.top + bubble.bottom
-        val left = (x.roundToInt() - w / 2).coerceIn(margin, (width - w - margin).coerceAtLeast(margin))
-        val top = (y.roundToInt() - h).coerceIn(ceil(safeTop).toInt(), (height - h - margin).coerceAtLeast(margin))
-        bubble.fit(lines.lineCount, h)
-        bubble.setBounds(left, top, left + w, top + h)
-        return InkMarks.Box(left, top, left + w, top + h) to { canvas ->
-            bubble.draw(canvas)
-            canvas.save()
-            canvas.translate((left + bubble.side).toFloat(), (top + bubble.top).toFloat())
-            lines.draw(canvas)
-            canvas.restore()
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        clear()
-        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.clipRect(0f, safeTop, width.toFloat(), height.toFloat())
-        marks.forEach { it(canvas) }
+        val now = System.currentTimeMillis()
+        for (m in marks) {
+            if (m.expiresAtMs <= now) continue
+            ringPaint.color = m.color
+            ringPaint.strokeWidth = 3f * density
+            canvas.drawCircle(m.x, m.y, m.radiusPx, ringPaint)
+
+            fillPaint.color = Color.argb(40, Color.red(m.color), Color.green(m.color), Color.blue(m.color))
+            canvas.drawCircle(m.x, m.y, m.radiusPx, fillPaint)
+
+            if (m.label.isNotEmpty()) {
+                val tw = textPaint.measureText(m.label)
+                val padH = 10f * density
+                val padV = 6f * density
+                val h = textPaint.fontSpacing + padV * 2f
+                val left = (m.x - tw / 2f - padH).coerceIn(8f * density, (width - tw - padH * 2f - 8f * density).coerceAtLeast(8f * density))
+                val top = (m.y - m.radiusPx - h - 8f * density).coerceAtLeast(16f * density)
+                pillRect.set(left, top, left + tw + padH * 2f, top + h)
+
+                fillPaint.color = 0xe60c1017.toInt()
+                canvas.drawRoundRect(pillRect, h / 2f, h / 2f, fillPaint)
+                ringPaint.strokeWidth = 1f * density
+                canvas.drawRoundRect(pillRect, h / 2f, h / 2f, ringPaint)
+
+                val baseline = pillRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
+                canvas.drawText(m.label, pillRect.left + padH, baseline, textPaint)
+            }
+        }
+    }
+
+    private fun pruneExpired() {
+        val now = System.currentTimeMillis()
+        val before = marks.size
+        marks.removeAll { it.expiresAtMs <= now }
+        if (marks.size != before) invalidate()
+        val nextExpiry = marks.minOfOrNull { it.expiresAtMs } ?: return
+        handler.postDelayed(sweepTask, (nextExpiry - now).coerceAtLeast(100L))
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(sweepTask)
+        super.onDetachedFromWindow()
+    }
+
+    companion object {
+        private const val MAX_MARKS = 5
+        private const val MARK_TTL_MS = 3800L
     }
 }
