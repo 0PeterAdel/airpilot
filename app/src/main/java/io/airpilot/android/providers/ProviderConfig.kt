@@ -67,12 +67,15 @@ data class ProviderConfig(
     val providerType: ProviderType = ProviderType.GEMINI,
     val baseUrl: String = ProviderType.GEMINI.defaultBaseUrl,
     val visionModel: String = ProviderType.GEMINI.defaultVisionModel,
+    val thinkingModel: String = "",
+    val fallbackModels: List<String> = emptyList(),
     val geminiLiveModel: String = DEFAULT_GEMINI_LIVE_MODEL,
     val apiKey: String = "",
     val geminiApiKey: String = "",
     val confirmationsEnabled: Boolean = true,
     val speakReplies: Boolean = true,
     val maxSteps: Int = 15,
+    val memoryEnabled: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
@@ -111,6 +114,10 @@ data class ProviderConfig(
             return trimmed
         }
     }
+
+    /** Primary vision model first, then distinct automatic fallbacks (max 3). */
+    fun visionModelChain(): List<String> =
+        (listOf(visionModel) + fallbackModels).map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4)
 
     fun effectiveVisionKey(): String =
         if (providerType == ProviderType.GEMINI) apiKey.ifBlank { geminiApiKey } else apiKey

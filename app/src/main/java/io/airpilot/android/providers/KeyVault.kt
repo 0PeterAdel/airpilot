@@ -77,12 +77,16 @@ class ProviderStore(context: Context) {
             providerType = type,
             baseUrl = prefs.getString("base_url_${type.id}", null) ?: type.defaultBaseUrl,
             visionModel = prefs.getString("model_${type.id}", null) ?: type.defaultVisionModel,
+            thinkingModel = prefs.getString("thinking_model_${type.id}", null).orEmpty(),
+            fallbackModels = prefs.getString("fallback_models_${type.id}", null).orEmpty()
+                .split('\n').map { it.trim() }.filter { it.isNotEmpty() },
             geminiLiveModel = prefs.getString("gemini_live_model", null) ?: ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL,
             apiKey = vault.getKey("key_${type.id}"),
             geminiApiKey = vault.getKey("key_${ProviderType.GEMINI.id}"),
             confirmationsEnabled = prefs.getBoolean("confirmations_enabled", true),
             speakReplies = prefs.getBoolean("speak_replies", true),
             maxSteps = prefs.getInt("max_steps", 15).coerceIn(3, 40),
+            memoryEnabled = prefs.getBoolean("memory_enabled", true),
         )
     }
 
@@ -93,16 +97,32 @@ class ProviderStore(context: Context) {
             .putString("provider_type", type.id)
             .putString("base_url_${type.id}", config.baseUrl.trim())
             .putString("model_${type.id}", config.visionModel.trim())
+            .putString("thinking_model_${type.id}", config.thinkingModel.trim())
+            .putString("fallback_models_${type.id}", config.fallbackModels.joinToString("\n") { it.trim() })
             .putString("gemini_live_model", config.geminiLiveModel.trim())
             .putBoolean("confirmations_enabled", config.confirmationsEnabled)
             .putBoolean("speak_replies", config.speakReplies)
             .putInt("max_steps", config.maxSteps.coerceIn(3, 40))
+            .putBoolean("memory_enabled", config.memoryEnabled)
             .apply()
         vault.putKey("key_${type.id}", config.apiKey)
         if (config.geminiApiKey.isNotBlank() || type == ProviderType.GEMINI) {
             vault.putKey("key_${ProviderType.GEMINI.id}", config.geminiApiKey.ifBlank { config.apiKey })
         }
     }
+
+    fun isSetupComplete(): Boolean = prefs.getBoolean("setup_complete", false)
+
+    fun setSetupComplete(done: Boolean) {
+        prefs.edit().putBoolean("setup_complete", done).apply()
+    }
+
+    fun loadThinkingModelFor(type: ProviderType): String =
+        prefs.getString("thinking_model_${type.id}", null).orEmpty()
+
+    fun loadFallbacksFor(type: ProviderType): List<String> =
+        prefs.getString("fallback_models_${type.id}", null).orEmpty()
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
 
     fun loadKeyFor(type: ProviderType): String = vault.getKey("key_${type.id}")
 

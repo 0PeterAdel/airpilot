@@ -31,6 +31,7 @@ class GeminiLiveTransport(
     private val baseUrl: String = ProviderType.GEMINI.defaultBaseUrl,
     private val callbacks: Callbacks,
     private val client: OkHttpClient = defaultWsClient(),
+    private val memoryBlock: String = "",
 ) : AutoCloseable {
 
     interface Callbacks {
@@ -112,7 +113,12 @@ class GeminiLiveTransport(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    val setup = buildSetupPayload(model = model, resumptionHandle = resumptionHandle)
+                    val sysPrompt = if (memoryBlock.isNotBlank()) {
+                        "${PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT}\n\n$memoryBlock"
+                    } else {
+                        PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT
+                    }
+                    val setup = buildSetupPayload(model = model, systemInstruction = sysPrompt, resumptionHandle = resumptionHandle)
                     webSocket.send(setup.toString())
                 }
 
