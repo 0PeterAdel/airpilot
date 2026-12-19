@@ -15,6 +15,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Transparent annotation canvas for highlighting targets, arrows, or labels on screen. */
+/**
+ * Renders animated highlight rings and short on-screen captions over target elements.
+ * Adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ */
 internal class InkView(
     context: Context,
     supersededMs: Long = InkMarks.DEFAULT_SUPERSEDED_MS,

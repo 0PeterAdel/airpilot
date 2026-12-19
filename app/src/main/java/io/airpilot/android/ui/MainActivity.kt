@@ -35,7 +35,7 @@ import io.airpilot.android.widget.AirPilotWidget
 
 /**
  * AirPilot v2 main activity:
- * - Joyride-caliber pure OLED onboarding (Welcome -> Provider -> Access -> Home)
+ * - Pure OLED onboarding (Welcome -> Provider -> Access -> Home)
  * - Clean Home Launchpad launching Gemini Live Voice + Screen directly from the 204dp Orb
  * - Sleek Dark OLED connected-provider switcher pill when more than one provider key is linked
  * - Dark OLED bottom sheets for overflow options and dialogs (zero stock light popups)

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.3 (Public Release Readiness & Real-Device QA)
+- **Home & Live Voice Simplification**: Hidden Smart Vision switcher and bottom composer from Home so launching goes directly into **Gemini Live Voice + Screen**; Google AI Studio key powers Live Voice automatically by default.
+- **Dark OLED Bottom Sheets (`DarkSheets.kt`)**: Replaced every stock Android `Spinner`, `PopupMenu`, and white `AlertDialog` with full-width (`100%`) searchable Dark OLED sheets, `[FREE]` / `[LIVE]` / `Connected` badges, and full edge-to-edge bottom navigation/IME insets.
+- **Connected Multi-Provider Switcher**: Shows active provider pill on Home when 2+ provider keys are linked and masked key cards (`AIzaS••••7890`) in Settings with Replace/Disconnect actions.
+- **Live Model Filtering & Scroll Clipping**: Fixed `SmartModelSelector` and `ModelCatalog` to auto-select `gemini-4-live` (excluding translate/transcribe/robotics models) and remove image-only models (`nano-banana-*`, `*-image`) from Vision/Thinking sheets; clipped `ScrollView` content strictly below the status bar clock.
+- **License & IP Compliance**: Verified zero Joyride Apache-2.0 `art/*` files or binary mascot assets exist in AirPilot; embedded full verbatim MIT License notices for Joyride `kernel/service/` primitives and Freefall architectural inspiration in `THIRD_PARTY_NOTICES.md`; added non-affiliation notice in `README.md`.
+- **Real-Device Verification**: 14/14 automated + visual checks passed via `uiautomator2` on `Xiaomi 24115RA8EG` (Android 15) with `0` crashes.
+
 ## v0.2.0 (v2 Experience & Intelligence Upgrade)
 - **Frictionless Provider Setup**:
   - Added 1-tap **Sign in with OpenRouter** using official OAuth 2.0 PKCE (`S256`) loopback flow (zero backend, zero client secret).

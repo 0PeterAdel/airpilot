@@ -21,7 +21,10 @@ import io.airpilot.android.R
 import io.airpilot.android.service.ControlAccessibilityService
 import kotlin.math.roundToInt
 
-/** Manages all visual overlays (cursor, ink, status banner, confirmation card). */
+/**
+ * Manages all visual overlays (cursor, ink, floating HUD pill, status banner, confirmation card).
+ * Low-level overlay layer pattern adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ */
 class OverlayManager(
     private val service: ControlAccessibilityService,
     announcementMs: Long = 3500L,
