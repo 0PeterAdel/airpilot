@@ -2,9 +2,10 @@ name: Android CI & Debug APK
 
 on:
   push:
-    branches: ["main", "feat/**"]
+    branches: ["main"]
   pull_request:
     branches: ["main"]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,88 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  repo-hygiene:
+    name: Repo & PR Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Conventional Commit PR title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          title = os.environ.get("PR_TITLE", "").strip()
+          pattern = r"^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert|security)(\([a-z0-9._/-]+\))?!?: .{3,}$"
+          if not re.match(pattern, title):
+              print(f"::error::PR title must follow Conventional Commits (e.g. 'feat(providers): add model preset'). Got: {title!r}")
+              sys.exit(1)
+          print(f"PR title valid: {title}")
+          PY
+
+      - name: Scan tracked files for forbidden secret files or leaked credentials
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_patterns = [
+              r"(^|/)\.env$",
+              r"(^|/)\.env\.(?!example$).+",
+              r"\.(jks|keystore|p12)$",
+              r"(^|/)local\.properties$",
+          ]
+          bad_files = [f for f in files if any(re.search(p, f) for p in forbidden_patterns)]
+          if bad_files:
+              print(f"::error::Forbidden secret or local config files tracked in git: {bad_files}")
+              sys.exit(1)
+
+          secret_regexes = [
+              ("OpenRouter key", re.compile(r"sk-or-v1-[A-Za-z0-9]{16,}")),
+              ("Google API key", re.compile(r"AIza[0-9A-Za-z_-]{30,}")),
+              ("GitHub token", re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")),
+              ("Private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+          ]
+          hits = []
+          for path in files:
+              if path.endswith((".png", ".jpg", ".jpeg", ".webp", ".jar", ".apk", ".ico")):
+                  continue
+              try:
+                  text = open(path, "r", encoding="utf-8", errors="ignore").read()
+              except OSError:
+                  continue
+              for label, rx in secret_regexes:
+                  if rx.search(text):
+                      hits.append((path, label))
+          if hits:
+              for path, label in hits:
+                  print(f"::error file={path}::Potential {label} detected in tracked file.")
+              sys.exit(1)
+          print(f"Scanned {len(files)} tracked files: no forbidden files or obvious secret tokens found.")
+          PY
+
+      - name: Validate GitHub YAML files
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          try:
+              import yaml
+          except ImportError:
+              print("PyYAML not installed; skipping YAML syntax parse.")
+              sys.exit(0)
+          checked = 0
+          for path in sorted(pathlib.Path(".github").rglob("*.y*ml")):
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              checked += 1
+          print(f"Validated {checked} YAML files under .github/.")
+          PY
+
   build-and-test:
     name: Unit Tests, Lint & Debug APK
     runs-on: ubuntu-latest
@@ -36,6 +119,9 @@ jobs:
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+
       - name: Run unit tests, lint, and assemble debug APK
         run: |
           chmod +x ./gradlew
@@ -55,3 +141,14 @@ jobs:
             app/build/outputs/apk/debug/AirPilot-debug.apk
             app/build/outputs/apk/debug/AirPilot-debug.apk.sha256
           retention-days: 30
+
+      - name: Upload unit test and lint reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-test-and-lint-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14

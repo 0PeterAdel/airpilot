@@ -85,6 +85,6 @@ Tag a version (`git tag -a v1.0.0 -m "AirPilot v1.0.0" && git push origin v1.0.0
 
 ## Security & Attribution
 
-See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under the [Apache License 2.0](LICENSE).
+See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [DESIGN.md](DESIGN.md), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under the [Apache License 2.0](LICENSE).
 
 AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, or Groq.

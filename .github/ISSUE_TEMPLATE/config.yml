@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/0PeterAdel/airpilot/security/advisories/new
+    about: Please report security issues privately instead of opening a public issue.
+  - name: Questions & Ideas (GitHub Discussions)
+    url: https://github.com/0PeterAdel/airpilot/discussions
+    about: Ask usage questions, share provider tips, or brainstorm ideas with the community.

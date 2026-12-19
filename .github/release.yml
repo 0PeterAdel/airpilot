@@ -1,0 +1,33 @@
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: Features & Providers
+      labels:
+        - enhancement
+        - provider
+        - gemini-live
+        - memory
+    - title: UI & UX Improvements
+      labels:
+        - ui-ux
+        - accessibility
+    - title: Bug Fixes
+      labels:
+        - bug
+    - title: Security & Privacy
+      labels:
+        - security
+    - title: Documentation
+      labels:
+        - documentation
+    - title: CI/CD & Dependencies
+      labels:
+        - ci-cd
+        - dependencies
+    - title: Other Changes
+      labels:
+        - "*"
