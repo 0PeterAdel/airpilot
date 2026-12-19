@@ -156,7 +156,13 @@ class MemoryActivity : ComponentActivity() {
         styleTab(tabEpisodesBtn, activeTab == Tab.EPISODES)
 
         val snap = memory.snapshot()
-        summaryLabel.text = "${snap.facts.size} preferences · ${snap.playbooks.size} learned app playbooks · ${snap.episodes.size} recent tasks. Stored privately on this phone."
+        val fCount = snap.facts.size
+        val pCount = snap.playbooks.size
+        val eCount = snap.episodes.size
+        val fLabel = if (fCount == 1) "preference" else "preferences"
+        val pLabel = if (pCount == 1) "learned app playbook" else "learned app playbooks"
+        val eLabel = if (eCount == 1) "recent task" else "recent tasks"
+        summaryLabel.text = "$fCount $fLabel · $pCount $pLabel · $eCount $eLabel. Stored privately on this phone."
         listContainer.removeAllViews()
 
         when (activeTab) {

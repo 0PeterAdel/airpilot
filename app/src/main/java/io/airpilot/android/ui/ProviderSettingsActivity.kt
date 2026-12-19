@@ -912,7 +912,9 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
         store.save(draft)
         setResult(RESULT_OK)
-        Toast.makeText(this, "Saved (${draft.providerType.displayName.substringBefore(" (")})", Toast.LENGTH_SHORT).show()
+        if (!isOnboarding) {
+            Toast.makeText(this, "Saved (${draft.providerType.displayName.substringBefore(" (")})", Toast.LENGTH_SHORT).show()
+        }
         finish()
     }
 

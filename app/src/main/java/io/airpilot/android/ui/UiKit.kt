@@ -45,6 +45,8 @@ internal object UiKit {
     /**
      * Applies full edge-to-edge padding respecting status bar, display cutout,
      * gesture/navigation bar, and software keyboard (IME).
+     * When [host] is a `ScrollView`, the top status-bar inset is placed on [host]
+     * with `clipToPadding = true` so scrolled content NEVER collides with the status bar clock.
      */
     fun applySystemBarPadding(
         host: View,
@@ -56,14 +58,26 @@ internal object UiKit {
         val h = dp(host.context, horizDp)
         val t = dp(host.context, topExtraDp)
         val b = dp(host.context, bottomExtraDp)
-        target.setPadding(h, t, h, b)
+        val isScroll = host is android.widget.ScrollView
+        if (isScroll) {
+            host.clipToPadding = true
+            host.setPadding(0, t, 0, 0)
+            target.setPadding(h, 0, h, b)
+        } else {
+            target.setPadding(h, t, h, b)
+        }
         host.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(
                 WindowInsets.Type.systemBars() or
                     WindowInsets.Type.displayCutout() or
                     WindowInsets.Type.ime(),
             )
-            target.setPadding(h + bars.left, t + bars.top, h + bars.right, b + bars.bottom)
+            if (isScroll) {
+                host.setPadding(0, bars.top + t, 0, 0)
+                target.setPadding(h + bars.left, 0, h + bars.right, b + bars.bottom)
+            } else {
+                target.setPadding(h + bars.left, t + bars.top, h + bars.right, b + bars.bottom)
+            }
             insets
         }
         host.requestApplyInsets()
