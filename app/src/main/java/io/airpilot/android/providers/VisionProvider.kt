@@ -257,7 +257,7 @@ class OpenAICompatibleVisionProvider(
             builder.header("Authorization", "Bearer $apiKey")
         }
         if (vendorName == ProviderType.OPENROUTER.id) {
-            builder.header("HTTP-Referer", "https://github.com/airpilot-android")
+            builder.header("HTTP-Referer", "https://github.com/0PeterAdel/airpilot")
             builder.header("X-Title", "AirPilot Android")
         }
 

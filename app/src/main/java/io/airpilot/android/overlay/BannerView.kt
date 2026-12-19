@@ -11,7 +11,10 @@ import android.widget.TextView
 import io.airpilot.android.R
 import kotlin.math.roundToInt
 
-/** Transient status/reply banner shown at the top of the screen without stealing touch focus. */
+/**
+ * Transient status/reply banner shown at the top of the screen without stealing touch focus.
+ * Adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ */
 internal class BannerView(
     context: Context,
     private val durationMs: Long = 3500L,

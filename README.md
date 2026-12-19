@@ -86,3 +86,5 @@ Tag a version (`git tag v0.2.0 && git push origin v0.2.0`) to produce a draft Gi
 ## Security & Attribution
 
 See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under [MIT](LICENSE).
+
+AirPilot is an independent open-source project and is not affiliated with Fun, Inc. (Joyride), OpenAI, Google, OpenRouter, or Groq.
