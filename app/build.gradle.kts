@@ -14,8 +14,8 @@ android {
         applicationId = "io.airpilot.android"
         minSdk = 33
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -5,65 +5,63 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
 /**
- * Hard security boundaries enforced on-device before any observation or input.
- * Adapted from Joyride (MIT License).
+ * Policy checks that keep automated gestures and text entry away from
+ * credentials, security dialogs, package installers, and system UI surfaces.
  */
 object SystemGuards {
-    private val BLOCKED_PACKAGES = setOf(
+    private val SENSITIVE_TEXT_VARIATIONS = setOf(
+        InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+    )
+
+    private val BLOCKED_PREFIXES = listOf(
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.android.systemui",
+        "com.android.keyguard",
+        "com.google.android.gms.auth",
         "com.android.vpndialogs",
         "com.android.settings.biometrics",
     )
 
-    private val SYSTEM_NAV_PANEL_IDS = listOf(
-        "notification_stack_scroller",
-        "qs_panel",
-        "quick_settings_panel",
-        "volume_panel_expand_view_contents",
+    private val BLOCKED_SUBSTRINGS = listOf(
+        "credential",
+        "biometric",
+        "lockscreen",
+        "pinentry",
+        "keyguard",
     )
 
-    fun isSensitiveInputType(type: Int): Boolean {
-        val masked = type and (InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION)
-        return when (masked) {
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD -> true
+    fun isSensitiveInputType(rawInputType: Int): Boolean {
+        val klass = rawInputType and InputType.TYPE_MASK_CLASS
+        val variation = rawInputType and InputType.TYPE_MASK_VARIATION
+        return when (klass) {
+            InputType.TYPE_CLASS_TEXT -> variation in SENSITIVE_TEXT_VARIATIONS
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
             else -> false
         }
     }
 
-    fun isBlockedPackage(pkg: String): Boolean = pkg in BLOCKED_PACKAGES
-
-    fun isNavigationAllowed(type: Int, pkg: String, root: AccessibilityNodeInfo?): Boolean {
-        if (type != AccessibilityWindowInfo.TYPE_APPLICATION && type != AccessibilityWindowInfo.TYPE_SYSTEM) {
-            return false
-        }
-        if (isBlockedPackage(pkg)) return false
-        return when (pkg) {
-            "com.android.systemui" -> root?.isNavigationPanel() == true
-            else -> type == AccessibilityWindowInfo.TYPE_APPLICATION
-        }
+    fun isBlockedPackage(pkgName: String?): Boolean {
+        val normalized = pkgName?.trim()?.lowercase() ?: return false
+        if (normalized.isEmpty()) return false
+        return BLOCKED_PREFIXES.any { normalized.startsWith(it) } ||
+            BLOCKED_SUBSTRINGS.any { it in normalized }
     }
 
-    private fun AccessibilityNodeInfo.isNavigationPanel(): Boolean {
-        if (SYSTEM_NAV_PANEL_IDS.any { findAccessibilityNodeInfosByViewId("com.android.systemui:id/$it").isNotEmpty() }) {
-            return true
-        }
-        val pending = ArrayDeque<AccessibilityNodeInfo>()
-        pending.add(this)
-        var remaining = 24
-        while (pending.isNotEmpty()) {
-            val node = pending.removeFirst()
-            if (node.viewIdResourceName == "com.android.systemui:id/VolumePanel") return true
-            for (i in 0 until minOf(node.childCount, remaining)) {
-                remaining--
-                node.getChild(i)?.let(pending::addLast)
-            }
-        }
-        return false
+    fun isNavigationAllowed(
+        windowType: Int,
+        windowPackage: String?,
+        root: AccessibilityNodeInfo?,
+    ): Boolean {
+        if (windowType != AccessibilityWindowInfo.TYPE_APPLICATION) return false
+        if (isBlockedPackage(windowPackage)) return false
+        if (root != null && isBlockedPackage(root.packageName?.toString())) return false
+        return true
     }
 }

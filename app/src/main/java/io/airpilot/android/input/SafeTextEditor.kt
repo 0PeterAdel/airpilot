@@ -1,188 +1,122 @@
 package io.airpilot.android.input
 
+import android.accessibilityservice.InputMethod
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import io.airpilot.android.service.ControlAccessibilityService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Commits text or editing keys directly to the focused non-sensitive editor
- * without touching the device clipboard. Adapted from Joyride (MIT License).
+ * Inserts text and sends basic editing keys through the active Accessibility IME
+ * connection (with `ACTION_SET_TEXT` fallback), never touching the clipboard and
+ * strictly refusing password or sensitive fields.
  */
 object SafeTextEditor {
-    private const val MAX_TEXT_LENGTH = 8192
-
-    fun navigationAction(key: String, imeOptions: Int): Int? {
-        val action = imeOptions and EditorInfo.IME_MASK_ACTION
-        return when (key.lowercase()) {
-            "tab" -> EditorInfo.IME_ACTION_NEXT.takeIf {
-                action == it || (imeOptions and EditorInfo.IME_FLAG_NAVIGATE_NEXT) != 0
-            }
-            "enter", "return" -> action.takeIf {
-                (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0 &&
-                    (it == EditorInfo.IME_ACTION_NEXT || it == EditorInfo.IME_ACTION_PREVIOUS)
-            }
-            else -> null
-        }
-    }
-
-    fun typeText(
+    suspend fun typeText(
         service: ControlAccessibilityService,
         target: ControlAccessibilityService.TargetWindow,
         text: String,
         pressEnter: Boolean = false,
-    ): Boolean {
-        if (text.isEmpty() || text.length > MAX_TEXT_LENGTH) return false
-        val ok = applyEdit(service, target, text = text, key = null)
-        if (ok && pressEnter) {
-            applyEdit(service, target, text = null, key = "enter")
+    ): Boolean = withContext(Dispatchers.Main) {
+        if (text.isEmpty() || SystemGuards.isBlockedPackage(target.appPackage)) return@withContext false
+        val root = service.currentRootNode() ?: return@withContext false
+        val focused = findEditableNode(root) ?: return@withContext false
+        if (isFieldSensitive(focused)) return@withContext false
+
+        val inserted = commitViaIme(service, target, text, pressEnter) ||
+            setViaAccessibilityAction(focused, text)
+        if (inserted && pressEnter) {
+            dispatchEnter(service, target)
         }
-        return ok
+        inserted
     }
 
     fun pressKey(
         service: ControlAccessibilityService,
         target: ControlAccessibilityService.TargetWindow,
-        key: String,
-    ): Boolean = applyEdit(service, target, text = null, key = key)
+        rawKey: String,
+    ): Boolean {
+        if (SystemGuards.isBlockedPackage(target.appPackage)) return false
+        val conn = service.activeInputConnection(target) ?: return false
+        return when (rawKey.trim().lowercase()) {
+            "enter", "return", "submit", "search" -> dispatchEnter(service, target)
+            "backspace", "delete" -> {
+                conn.deleteSurroundingText(1, 0)
+                true
+            }
+            "tab" -> sendKeyPair(conn, KeyEvent.KEYCODE_TAB)
+            "space" -> {
+                conn.commitText(" ", 1, null)
+                true
+            }
+            else -> false
+        }
+    }
 
-    private fun applyEdit(
+    private fun findEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val inputFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (inputFocus != null && inputFocus.isEditable) return inputFocus
+        if (root.isEditable && root.isFocused) return root
+        return null
+    }
+
+    private fun isFieldSensitive(node: AccessibilityNodeInfo): Boolean =
+        node.isPassword || SystemGuards.isSensitiveInputType(node.inputType)
+
+    private fun commitViaIme(
         service: ControlAccessibilityService,
         target: ControlAccessibilityService.TargetWindow,
-        text: String?,
-        key: String?,
+        text: String,
+        pressEnter: Boolean,
     ): Boolean {
-        if (target.inputBinding != null) {
-            val ime = service.inputMethod ?: return false
-            val connection = ime.currentInputConnection ?: return false
-            if (text != null) {
-                connection.commitText(text, 1, null)
-                return true
-            }
-            val info = ime.currentInputEditorInfo ?: return false
-            val k = key ?: return false
-            if (k.equals("enter", true) || k.equals("return", true)) {
-                val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
-                if (action in EditorInfo.IME_ACTION_GO..EditorInfo.IME_ACTION_PREVIOUS) {
-                    connection.performEditorAction(action)
-                    return true
-                }
-                sendKey(connection, KeyEvent.KEYCODE_ENTER, 0)
-                return true
-            }
-            val nav = navigationAction(k, info.imeOptions) ?: return false
-            connection.performEditorAction(nav)
-            return true
-        }
-
-        val node = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!node.refresh() || node.windowId != target.windowId || !node.isEnabled || !node.isFocused ||
-            !node.isEditable || node.isPassword || SystemGuards.isSensitiveInputType(node.inputType)
-        ) {
-            return false
-        }
-
-        val ime = service.inputMethod
-        val info = ime?.currentInputEditorInfo
-        if (info != null && (info.packageName != node.packageName?.toString() ||
-                SystemGuards.isSensitiveInputType(info.inputType))
-        ) {
-            return false
-        }
-        val connection = if (info != null && ime.currentInputStarted) ime.currentInputConnection else null
-        val existing = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
-        val start = minOf(node.textSelectionStart, node.textSelectionEnd)
-        val end = maxOf(node.textSelectionStart, node.textSelectionEnd)
-
-        if (text != null) {
-            if (connection != null) {
-                connection.commitText(text, 1, null)
-                return true
-            }
-            val safeStart = start.coerceIn(0, existing.length)
-            val safeEnd = end.coerceIn(safeStart, existing.length)
-            val updated = existing.replaceRange(safeStart, safeEnd, text)
-            val ok = node.performAction(
-                AccessibilityNodeInfo.ACTION_SET_TEXT,
-                Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-                },
-            )
-            if (ok && safeEnd < existing.length) {
-                val cursor = safeStart + text.length
-                node.performAction(
-                    AccessibilityNodeInfo.ACTION_SET_SELECTION,
-                    Bundle().apply {
-                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
-                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
-                    },
-                )
-            }
-            return ok
-        }
-
-        val chord = key ?: return false
-        if (chord.equals("ctrl+a", ignoreCase = true)) {
-            if (existing.isEmpty()) return false
-            if (connection != null) {
-                connection.performContextMenuAction(android.R.id.selectAll)
-                return true
-            }
-            return node.performAction(
-                AccessibilityNodeInfo.ACTION_SET_SELECTION,
-                Bundle().apply {
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
-                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, existing.length)
-                },
-            )
-        }
-
-        if (connection == null || info == null) return false
-        if (chord.equals("tab", ignoreCase = true)) {
-            val action = navigationAction(chord, info.imeOptions) ?: return false
-            connection.performEditorAction(action)
-            return true
-        }
-
-        val base = chord.substringAfterLast('+').lowercase()
-        val code = when (base) {
-            "backspace" -> KeyEvent.KEYCODE_DEL
-            "delete" -> KeyEvent.KEYCODE_FORWARD_DEL
-            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
-            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "up" -> KeyEvent.KEYCODE_DPAD_UP
-            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "home" -> KeyEvent.KEYCODE_MOVE_HOME
-            "end" -> KeyEvent.KEYCODE_MOVE_END
-            "enter", "return" -> {
-                val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
-                if (action in EditorInfo.IME_ACTION_GO..EditorInfo.IME_ACTION_PREVIOUS) {
-                    connection.performEditorAction(action)
-                    return true
-                }
-                KeyEvent.KEYCODE_ENTER
-            }
-            else -> {
-                if (!chord.matches(Regex("[a-zA-Z0-9]"))) return false
-                connection.commitText(chord, 1, null)
-                return true
+        val editor = service.activeEditorInfo(target) ?: return false
+        if (SystemGuards.isSensitiveInputType(editor.inputType)) return false
+        val conn = service.activeInputConnection(target) ?: return false
+        conn.commitText(text, 1, null)
+        if (pressEnter) {
+            val action = editor.imeOptions and EditorInfo.IME_MASK_ACTION
+            if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                conn.performEditorAction(action)
+            } else {
+                sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
             }
         }
-        val meta = (if ("ctrl+" in chord.lowercase()) KeyEvent.META_CTRL_ON else 0) or
-            (if ("shift+" in chord.lowercase()) KeyEvent.META_SHIFT_ON else 0)
-        sendKey(connection, code, meta)
         return true
     }
 
-    private fun sendKey(
-        connection: android.accessibilityservice.InputMethod.AccessibilityInputConnection,
-        code: Int,
-        meta: Int,
-    ) {
-        val now = SystemClock.uptimeMillis()
-        connection.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
-        connection.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+    private fun setViaAccessibilityAction(node: AccessibilityNodeInfo, text: String): Boolean {
+        val existing = node.text?.toString().orEmpty()
+        val isHint = node.isShowingHintText
+        val combined = if (isHint || existing.isEmpty()) text else "$existing$text"
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, combined)
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun dispatchEnter(
+        service: ControlAccessibilityService,
+        target: ControlAccessibilityService.TargetWindow,
+    ): Boolean {
+        val conn = service.activeInputConnection(target) ?: return false
+        val editor = service.activeEditorInfo(target)
+        val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_SEND) {
+            conn.performEditorAction(action)
+            return true
+        }
+        return sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
+    }
+
+    private fun sendKeyPair(
+        conn: InputMethod.AccessibilityInputConnection,
+        keyCode: Int,
+    ): Boolean {
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return true
     }
 }

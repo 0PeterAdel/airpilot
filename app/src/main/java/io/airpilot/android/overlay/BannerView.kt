@@ -2,8 +2,13 @@ package io.airpilot.android.overlay
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -12,92 +17,83 @@ import io.airpilot.android.R
 import kotlin.math.roundToInt
 
 /**
- * Transient status/reply banner shown at the top of the screen without stealing touch focus.
- * Adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ * AirPilot's OLED status/reply toast capsule rendered over apps without stealing focus.
  */
 internal class BannerView(
     context: Context,
-    private val durationMs: Long = 3500L,
-    private val besideCursor: Boolean = false,
+    private val displayDurationMs: Long = 3500L,
+    private val compact: Boolean = false,
 ) : LinearLayout(context) {
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
+    private val density = resources.displayMetrics.density
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val hideTask = Runnable { fadeAway() }
 
-    private val words = TextView(context).apply {
-        maxLines = 4
-        ellipsize = TextUtils.TruncateAt.END
-        textSize = BubbleDrawable.TEXT_SIZE
-        typeface = BubbleDrawable.typeface
+    private val messageView = TextView(context).apply {
         setTextColor(Color.WHITE)
+        textSize = if (compact) 13f else 13.5f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        maxLines = 3
+        ellipsize = TextUtils.TruncateAt.END
+        maxWidth = px(260)
         includeFontPadding = false
     }
 
-    private val bubble = BubbleDrawable(resources.displayMetrics.density, words.paint)
-    private var fading = false
-    private val expiry = Runnable { if (besideCursor) fadeOut() else dismiss() }
-
     init {
-        visibility = INVISIBLE
+        orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = bubble
-        words.setLineSpacing(bubble.lineGap.toFloat(), 1f)
-        if (!besideCursor) {
+        visibility = View.GONE
+        alpha = 0f
+        background = GradientDrawable().apply {
+            setColor(0xe60c1017.toInt())
+            cornerRadius = px(999).toFloat()
+            setStroke(maxOf(1, px(1)), 0x3322d3ee)
+        }
+        setPadding(px(12), px(8), px(14), px(8))
+
+        if (!compact) {
             addView(
                 ImageView(context).apply {
                     setImageResource(R.drawable.ic_cursor)
                     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
-                dp(20),
-                dp(20),
+                LayoutParams(px(18), px(18)).apply { marginEnd = px(8) },
             )
         }
-        addView(
-            words,
-            LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                if (!besideCursor) marginStart = dp(8)
-            },
-        )
+        addView(messageView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        bubble.fit(words.lineCount, height)
-    }
-
-    fun show(value: String, persistent: Boolean = false): Boolean {
-        if (!isAttachedToWindow || value.isBlank() || value.length > 4096) return false
-        words.text = value.trim()
-        removeCallbacks(expiry)
-        if (visibility != VISIBLE) {
-            visibility = VISIBLE
-            if (!besideCursor) {
-                alpha = 0f
-                translationY = -dp(8).toFloat()
-                animate().alpha(1f).translationY(0f).setDuration(140).start()
-            }
-        }
-        if (!persistent) postDelayed(expiry, durationMs)
+    fun show(rawText: String): Boolean {
+        val cleaned = rawText.trim()
+        if (cleaned.isEmpty()) return false
+        uiHandler.removeCallbacks(hideTask)
+        animate().cancel()
+        messageView.text = cleaned
+        visibility = View.VISIBLE
+        animate().alpha(1f).setDuration(160L).start()
+        uiHandler.postDelayed(hideTask, displayDurationMs)
         return true
     }
 
-    fun fadeOut() {
-        if (visibility != VISIBLE || fading) return
-        fading = true
-        removeCallbacks(expiry)
-        animate().alpha(0f).setDuration(160).withEndAction { dismiss() }.start()
+    fun dismiss() {
+        uiHandler.removeCallbacks(hideTask)
+        animate().cancel()
+        alpha = 0f
+        visibility = View.GONE
     }
 
-    fun dismiss() {
-        if (visibility != VISIBLE) return
-        removeCallbacks(expiry)
-        animate().cancel()
-        visibility = INVISIBLE
-        fading = false
-        alpha = 1f
-        words.text = null
+    private fun fadeAway() {
+        animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction { visibility = View.GONE }
+            .start()
     }
 
     override fun onDetachedFromWindow() {
-        dismiss()
+        uiHandler.removeCallbacks(hideTask)
+        animate().cancel()
         super.onDetachedFromWindow()
     }
+
+    private fun px(dp: Int): Int = (dp * density).roundToInt()
 }

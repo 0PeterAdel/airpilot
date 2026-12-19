@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.0 (First Public Release — Apache License 2.0)
+- **License Upgrade**: Switched AirPilot to **Apache License 2.0** (`LICENSE`, `NOTICE`) with full clean-room implementations across every source file in `app/src/main/`.
+- **Clean-Room Rewrites**: Rewrote `SystemGuards`, `SafeTextEditor`, `ControlAccessibilityService`, `BannerView`, `PointerView`, `InkView`, and `OverlayManager` from scratch using AirPilot's own OLED capsule/glider design and removed legacy unused helpers (`CursorIdle`, `InkMarks`, `BubbleDrawable`).
+- **Ready for Public Release**: Updated bilingual strings (`Apache 2.0`), `THIRD_PARTY_NOTICES.md`, `PRODUCT.md`, and `README.md` (`airpilot-release.p12` PKCS12 keystore command matching `release.yml`).
+
 ## v0.2.3 (Public Release Readiness & Real-Device QA)
 - **Home & Live Voice Simplification**: Hidden Smart Vision switcher and bottom composer from Home so launching goes directly into **Gemini Live Voice + Screen**; Google AI Studio key powers Live Voice automatically by default.
 - **Dark OLED Bottom Sheets (`DarkSheets.kt`)**: Replaced every stock Android `Spinner`, `PopupMenu`, and white `AlertDialog` with full-width (`100%`) searchable Dark OLED sheets, `[FREE]` / `[LIVE]` / `Connected` badges, and full edge-to-edge bottom navigation/IME insets.

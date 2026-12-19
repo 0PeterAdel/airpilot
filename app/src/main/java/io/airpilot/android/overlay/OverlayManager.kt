@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -22,123 +23,116 @@ import io.airpilot.android.service.ControlAccessibilityService
 import kotlin.math.roundToInt
 
 /**
- * Manages all visual overlays (cursor, ink, floating HUD pill, status banner, confirmation card).
- * Low-level overlay layer pattern adapted from Joyride `kernel/service` (MIT License; see THIRD_PARTY_NOTICES.md).
+ * Coordinates AirPilot's Accessibility overlay windows:
+ * floating HUD pill (touchable Stop button), cyan glider cursor, highlight ink rings,
+ * transient reply capsule, and confirmation card.
  */
 class OverlayManager(
     private val service: ControlAccessibilityService,
     announcementMs: Long = 3500L,
     private val onStopRequested: () -> Unit = {},
 ) : AutoCloseable {
-    private val wm = service.getSystemService(WindowManager::class.java)!!
-    private fun dp(v: Int) = (v * service.resources.displayMetrics.density).roundToInt()
+    private val windowMgr = service.getSystemService(WindowManager::class.java)!!
+    private val density = service.resources.displayMetrics.density
+    private fun px(dp: Int): Int = (dp * density).roundToInt()
 
-    private fun layoutParams(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(
-        w,
-        h,
-        TYPE_ACCESSIBILITY_OVERLAY,
-        FLAG_NOT_FOCUSABLE or FLAG_LAYOUT_IN_SCREEN or flags,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        setFitInsetsTypes(0)
-        layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    }
+    private val safeTop = windowMgr.maximumWindowMetrics.windowInsets
+        .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())
+        .top
 
-    private val topInset = wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
-        android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.displayCutout(),
-    ).top
-
-    private val banner = BannerView(service, announcementMs)
-    private val ink = InkView(service)
-    private val pointer = PointerView(service)
-    private val hudPill = FloatingHudPill(service, onStopRequested)
+    private val inkCanvas = InkView(service)
+    private val cursorOverlay = PointerView(service)
+    private val statusBanner = BannerView(service, displayDurationMs = announcementMs)
+    private val floatingPill = FloatingHudPill(service, onStopRequested)
     val confirm = ConfirmOverlay(service)
 
-    private val layer = FrameLayout(service).apply {
+    private val passthroughRoot = FrameLayout(service).apply {
         clipChildren = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        addView(ink, MATCH_PARENT, MATCH_PARENT)
-        addView(pointer, MATCH_PARENT, MATCH_PARENT)
+        addView(inkCanvas, MATCH_PARENT, MATCH_PARENT)
+        addView(cursorOverlay, MATCH_PARENT, MATCH_PARENT)
         addView(
-            banner,
+            statusBanner,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                setMargins(dp(16), topInset + dp(56), dp(16), dp(48))
+                setMargins(px(16), safeTop + px(58), px(16), px(48))
             },
         )
     }
 
     init {
-        pointer.connecting()
-        wm.addView(layer, layoutParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
-        // Interactive floating pill stays touchable so the red Stop button always works over any app.
-        wm.addView(
-            hudPill,
-            layoutParams(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
+        cursorOverlay.connecting()
+        windowMgr.addView(passthroughRoot, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
+        windowMgr.addView(
+            floatingPill,
+            makeParams(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = topInset + dp(8)
+                y = safeTop + px(8)
             },
         )
     }
 
     fun setPillState(label: String, accentColor: Int = 0xff22d3ee.toInt()) {
-        hudPill.setState(label, accentColor)
+        floatingPill.setState(label, accentColor)
     }
 
     fun connected(voice: Boolean) {
-        if (voice) pointer.greet() else pointer.finishConnecting()
+        if (voice) cursorOverlay.greet() else cursorOverlay.finishConnecting()
     }
 
     fun announce(message: String): Boolean =
-        banner.show(message).also { if (it) pointer.dismissGreeting() }
+        statusBanner.show(message).also { shown ->
+            if (shown) cursorOverlay.dismissGreeting()
+        }
 
-    fun highlight(x: Float, y: Float, radius: Float = 36f, label: String = "", colorHex: String = "#38BDF8"): Boolean {
-        if (!layer.isAttachedToWindow) return false
-        return ink.addHighlight(x, y, radius, label, colorHex).also { if (it) pointer.dismissGreeting() }
+    fun highlight(x: Float, y: Float, radius: Float = 36f, label: String = "", colorHex: String = "#22D3EE"): Boolean {
+        if (!passthroughRoot.isAttachedToWindow) return false
+        return inkCanvas.addHighlight(x, y, radius, label, colorHex).also { shown ->
+            if (shown) cursorOverlay.dismissGreeting()
+        }
     }
 
     fun clearInk() {
-        ink.clear()
-        banner.dismiss()
+        inkCanvas.clear()
+        statusBanner.dismiss()
     }
 
-    fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 100L) {
-        pointer.point(x, y, press, travelMs)
+    fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 110L) {
+        cursorOverlay.point(x, y, press, travelMs)
     }
 
     fun targetChanged(available: Boolean) {
-        ink.clear()
-        pointer.targetChanged(available)
-        banner.dismiss()
+        inkCanvas.clear()
+        statusBanner.dismiss()
+        cursorOverlay.targetChanged(available)
     }
 
     fun showEndPill(message: String): Boolean {
-        if (ControlAccessibilityService.instance !== service || layer.parent == null) return false
+        if (ControlAccessibilityService.instance !== service || passthroughRoot.parent == null) return false
         close()
-        val icon = service.getDrawable(R.drawable.ic_cursor)?.apply { setBounds(0, 0, dp(18), dp(18)) }
-        val notice = TextView(service).apply {
-            background = GradientDrawable().apply {
-                setColor(0xff0f172a.toInt())
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x44ffffff)
-            }
+        val glider = service.getDrawable(R.drawable.ic_cursor)?.apply { setBounds(0, 0, px(18), px(18)) }
+        val pill = TextView(service).apply {
             text = message
+            setTextColor(Color.WHITE)
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            if (icon != null) setCompoundDrawables(icon, null, null, null)
-            compoundDrawablePadding = dp(7)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0xe60c1017.toInt())
+                cornerRadius = px(999).toFloat()
+                setStroke(maxOf(1, px(1)), 0x33ffffff)
+            }
+            if (glider != null) setCompoundDrawables(glider, null, null, null)
+            compoundDrawablePadding = px(8)
+            setPadding(px(16), px(9), px(16), px(9))
         }
-        wm.addView(
-            notice,
-            layoutParams(WRAP_CONTENT, WRAP_CONTENT, FLAG_NOT_TOUCHABLE).apply {
+        windowMgr.addView(
+            pill,
+            makeParams(WRAP_CONTENT, WRAP_CONTENT, FLAG_NOT_TOUCHABLE).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = topInset + dp(8)
+                y = safeTop + px(8)
             },
         )
-        service.keepEndPill(notice, 4500L)
+        service.keepEndPill(pill, 4200L)
         return true
     }
 
@@ -146,11 +140,24 @@ class OverlayManager(
         confirm.dismiss()
         VoiceLevels.reset()
         targetChanged(false)
-        if (hudPill.parent != null) {
-            runCatching { wm.removeViewImmediate(hudPill) }
+        if (floatingPill.parent != null) {
+            runCatching { windowMgr.removeViewImmediate(floatingPill) }
         }
-        if (layer.parent != null) {
-            runCatching { wm.removeViewImmediate(layer) }
+        if (passthroughRoot.parent != null) {
+            runCatching { windowMgr.removeViewImmediate(passthroughRoot) }
         }
     }
+
+    private fun makeParams(w: Int, h: Int, extraFlags: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            w,
+            h,
+            TYPE_ACCESSIBILITY_OVERLAY,
+            FLAG_NOT_FOCUSABLE or FLAG_LAYOUT_IN_SCREEN or extraFlags,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            setFitInsetsTypes(0)
+            layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
 }

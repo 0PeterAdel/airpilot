@@ -1,6 +1,6 @@
 # Product — AirPilot
 
-**AirPilot** is an open-source, free-tier-friendly Android voice and vision agent (`io.airpilot.android`, MIT) that operates any non-sensitive app on your phone using your own AI provider credentials — no paid proxy subscription required.
+**AirPilot** is an open-source, free-tier-friendly Android voice and vision agent (`io.airpilot.android`, Apache License 2.0) that operates any non-sensitive app on your phone using your own AI provider credentials — no paid proxy subscription required.
 
 ## Core modes
 - **Gemini Live Mode**: Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing and tool calling.

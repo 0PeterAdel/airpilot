@@ -5,206 +5,169 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PointF
+import android.graphics.Path
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.animation.OvershootInterpolator
-import android.view.animation.PathInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import io.airpilot.android.R
-import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** Animated floating cursor and tap-pulse visual overlay. Adapted from Joyride (MIT). */
+/**
+ * AirPilot's original floating cyan glider cursor with expanding ripple feedback on taps.
+ */
 internal class PointerView(context: Context) : FrameLayout(context) {
-    private val d = resources.displayMetrics.density
-    private val glide = PathInterpolator(0.2f, 0f, 0.15f, 1f)
-    private var destination: PointF? = null
-    private var available = false
-    private var greeting: BannerView? = null
-    private var greetingPending = false
-    private var connecting = false
+    private val density = resources.displayMetrics.density
+    private val cursorCanvas = GliderCanvas(context)
+    private val greetingChip = BannerView(context, displayDurationMs = 4500L, compact = true)
 
-    private val cursor = ImageView(context).apply {
-        setImageResource(R.drawable.ic_cursor)
-        setLayerType(
-            LAYER_TYPE_SOFTWARE,
-            Paint().apply { setShadowLayer(2.5f * d, 0f, 1f * d, 0xaa0f172a.toInt()) },
-        )
-    }
+    private var anchorX = 0f
+    private var anchorY = 0f
+    private var active = false
+    private var positioned = false
+    private var floatPhase = 0f
 
-    private val idle = CursorIdle()
-    private val rocking = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = CursorIdle.PERIOD_MS
+    private val floatAnim = ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
+        duration = 3200L
         repeatCount = ValueAnimator.INFINITE
-        addUpdateListener { cursor.rotation = idle.angle(it.currentPlayTime) }
-    }
-
-    private val pulse = object : View(context) {
-        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        override fun onDraw(canvas: Canvas) {
-            pen.color = 0xbb0f172a.toInt()
-            pen.strokeWidth = 5 * d
-            canvas.drawCircle(width / 2f, height / 2f, 24 * d, pen)
-            pen.color = 0xff38bdf8.toInt()
-            pen.strokeWidth = 3 * d
-            canvas.drawCircle(width / 2f, height / 2f, 24 * d, pen)
+        addUpdateListener {
+            floatPhase = it.animatedValue as Float
+            if (active && positioned) {
+                cursorCanvas.translationY = anchorY + sin(floatPhase.toDouble()).toFloat() * 4f * density
+            }
         }
     }
 
     init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         clipChildren = false
-        layoutDirection = LAYOUT_DIRECTION_LTR
-        addView(pulse, (56 * d).toInt(), (56 * d).toInt())
-        addView(cursor, (38 * d).toInt(), (38 * d).toInt())
-        cursor.pivotX = 4 * d
-        cursor.pivotY = 4 * d
-        targetChanged(false)
-    }
-
-    private fun prepareBubble() {
-        if (greeting != null) return
-        greeting = BannerView(context, GREETING_MS, besideCursor = true).apply {
-            translationZ = -1f
-        }
-        addView(
-            greeting,
-            LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
-                rightMargin = (12 * d).roundToInt()
-            },
-        )
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        addView(cursorCanvas, LayoutParams((72 * density).toInt(), (72 * density).toInt()))
+        addView(greetingChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        cursorCanvas.visibility = View.INVISIBLE
     }
 
     fun connecting() {
-        prepareBubble()
-        connecting = true
-        greetingPending = true
-        showIfReady()
-    }
-
-    fun greet() {
-        prepareBubble()
-        connecting = false
-        greetingPending = true
-        if (!available) targetChanged(false) else showIfReady()
+        active = true
+        centerInParent()
+        cursorCanvas.visibility = View.VISIBLE
+        cursorCanvas.alpha = 0.85f
+        if (ValueAnimator.areAnimatorsEnabled() && !floatAnim.isRunning) floatAnim.start()
     }
 
     fun finishConnecting() {
-        connecting = false
-        dismissGreeting()
-        if (!available) targetChanged(false)
+        cursorCanvas.alpha = 1f
+    }
+
+    fun greet() {
+        finishConnecting()
+        centerInParent()
+        greetingChip.x = (anchorX + 34f * density).coerceAtMost((width - 200 * density).coerceAtLeast(16f))
+        greetingChip.y = (anchorY - 6f * density).coerceAtLeast(24f * density)
+        greetingChip.show(context.getString(R.string.voice_greeting))
     }
 
     fun dismissGreeting() {
-        greetingPending = false
-        greeting?.fadeOut()
+        greetingChip.dismiss()
     }
 
     fun targetChanged(available: Boolean) {
-        this.available = available
-        pulse.animate().cancel()
-        pulse.alpha = 0f
-        if (available || connecting) {
-            showIfReady()
+        active = available
+        if (!available) {
+            floatAnim.cancel()
+            cursorCanvas.visibility = View.INVISIBLE
+            greetingChip.dismiss()
         } else {
-            greeting?.dismiss()
-            cursor.animate().cancel()
-            cursor.alpha = 0f
-            stopIdle()
+            cursorCanvas.visibility = View.VISIBLE
+            if (ValueAnimator.areAnimatorsEnabled() && !floatAnim.isRunning) floatAnim.start()
         }
     }
 
-    private fun stopIdle() {
-        rocking.cancel()
-        cursor.rotation = 0f
-        idle.reset()
+    fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 110L) {
+        dismissGreeting()
+        active = true
+        positioned = true
+        anchorX = x - 12f * density
+        anchorY = y - 12f * density
+        cursorCanvas.visibility = View.VISIBLE
+        cursorCanvas.animate()
+            .x(anchorX)
+            .y(anchorY)
+            .setDuration(travelMs.coerceIn(60L, 600L))
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        if (press) cursorCanvas.triggerRipple()
     }
 
     override fun onDetachedFromWindow() {
-        stopIdle()
+        floatAnim.cancel()
+        cursorCanvas.cancelRipple()
         super.onDetachedFromWindow()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (oldw > 0 && oldh > 0) {
-            cursor.animate().cancel()
-            cursor.alpha = 0f
-            destination = null
-        }
-        showIfReady()
+    private fun centerInParent() {
+        val cx = if (width > 0) width / 2f else resources.displayMetrics.widthPixels / 2f
+        val cy = if (height > 0) height * 0.42f else resources.displayMetrics.heightPixels * 0.42f
+        anchorX = cx - 12f * density
+        anchorY = cy - 12f * density
+        positioned = true
+        cursorCanvas.x = anchorX
+        cursorCanvas.y = anchorY
     }
 
-    private fun showIfReady() {
-        if ((!available && !connecting) || width == 0 || height == 0) return
-        if (cursor.alpha == 0f) {
-            val startX = width * 0.38f
-            val startY = height / 3f
-            move(destination?.x ?: startX, destination?.y ?: startY, press = false, travelMs = 0L)
-        }
-        val bubble = greeting ?: return
-        if (!isAttachedToWindow) return
-        if (!rocking.isStarted && ValueAnimator.areAnimatorsEnabled()) rocking.start()
-        if (!greetingPending) return
-        if (isInLayout) {
-            post { showIfReady() }
-            return
-        }
-        val params = bubble.layoutParams as LayoutParams
-        params.leftMargin = (cursor.x + cursor.width + 8 * d).roundToInt()
-        params.topMargin = cursor.y.roundToInt()
-        val text = if (connecting) R.string.connecting else R.string.voice_greeting
-        greetingPending = !bubble.show(context.getString(text), persistent = connecting)
-    }
+    private inner class GliderCanvas(ctx: Context) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = Path()
+        private var rippleProgress = 1f
+        private var rippleAnim: ValueAnimator? = null
 
-    fun point(x: Float, y: Float, press: Boolean = false, travelMs: Long = 100L) {
-        if (!available) return
-        dismissGreeting()
-        move(x, y, press, travelMs)
-    }
-
-    private fun move(x: Float, y: Float, press: Boolean, travelMs: Long) {
-        val moved = destination?.equals(x, y) != true
-        if (moved) destination = PointF(x, y)
-        if (width == 0 || height == 0) return
-        if (rocking.isStarted && (moved || press)) {
-            idle.move(rocking.currentPlayTime, if (press) maxOf(travelMs, PRESS_MS) else travelMs)
-        }
-        val left = x - cursor.pivotX
-        val top = y - cursor.pivotY
-        val sx = if (x + 38 * d > width) -1f else 1f
-        val sy = if (y + 38 * d > height) -1f else 1f
-        if (moved || cursor.alpha == 0f) {
-            cursor.animate().cancel()
-            cursor.scaleX = sx
-            cursor.scaleY = sy
-            if (cursor.alpha == 0f) {
-                cursor.translationX = left
-                cursor.translationY = top
-                cursor.alpha = 1f
-            } else {
-                cursor.animate().translationX(left).translationY(top)
-                    .setDuration(travelMs).setInterpolator(glide).start()
+        fun triggerRipple() {
+            rippleAnim?.cancel()
+            if (!ValueAnimator.areAnimatorsEnabled()) return
+            rippleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 380L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener {
+                    rippleProgress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
             }
         }
-        if (!press) return
-        pulse.animate().cancel()
-        pulse.translationX = x - 28 * d
-        pulse.translationY = y - 28 * d
-        pulse.alpha = 1f
-        pulse.scaleX = 0.25f
-        pulse.scaleY = 0.25f
-        pulse.animate().scaleX(1f).scaleY(1f).alpha(0f).setDuration(300).start()
-        cursor.scaleX = sx * 0.82f
-        cursor.scaleY = sy * 0.74f
-        cursor.animate().scaleX(sx).scaleY(sy).setDuration(PRESS_MS)
-            .setInterpolator(OvershootInterpolator(2f)).start()
-    }
 
-    private companion object {
-        const val GREETING_MS = 2800L
-        const val PRESS_MS = 180L
+        fun cancelRipple() {
+            rippleAnim?.cancel()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val tipX = 12f * density
+            val tipY = 12f * density
+
+            if (rippleProgress < 1f) {
+                val radius = (6f + rippleProgress * 28f) * density
+                val alpha = ((1f - rippleProgress) * 200).toInt().coerceIn(0, 255)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2.2f * density
+                paint.color = Color.argb(alpha, 34, 211, 238)
+                canvas.drawCircle(tipX, tipY, radius, paint)
+            }
+
+            val s = 22f * density
+            path.reset()
+            path.moveTo(tipX, tipY)
+            path.lineTo(tipX + s * 0.96f, tipY + s * 0.42f)
+            path.lineTo(tipX + s * 0.48f, tipY + s * 0.56f)
+            path.lineTo(tipX + s * 0.34f, tipY + s * 1.0f)
+            path.close()
+
+            paint.style = Paint.Style.FILL
+            paint.color = 0xff22d3ee.toInt()
+            canvas.drawPath(path, paint)
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.6f * density
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.color = Color.WHITE
+            canvas.drawPath(path, paint)
+        }
     }
 }
