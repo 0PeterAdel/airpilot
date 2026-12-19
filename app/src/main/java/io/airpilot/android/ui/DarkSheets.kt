@@ -45,10 +45,33 @@ internal object DarkSheets {
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setGravity(Gravity.BOTTOM)
-            setLayout(MATCH_PARENT, WRAP_CONTENT)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             setDimAmount(0.68f)
         }
+    }
+
+    /**
+     * Must be called AFTER `setContentView()` (and `show()`) so Android's Dialog
+     * window doesn't shrink-wrap the bottom sheet into a narrow center column.
+     */
+    private fun showFullWidthSheet(dialog: Dialog, shell: LinearLayout) {
+        val screenW = shell.context.resources.displayMetrics.widthPixels
+        shell.minimumWidth = screenW
+        dialog.setContentView(shell, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            decorView.setPadding(0, 0, 0, 0)
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            attributes = attributes.apply {
+                width = MATCH_PARENT
+                height = WRAP_CONTENT
+                gravity = Gravity.BOTTOM
+                horizontalMargin = 0f
+            }
+        }
+        shell.requestApplyInsets()
     }
 
     private fun sheetShell(context: Context, title: String, subtitle: String? = null): Pair<LinearLayout, LinearLayout> {
@@ -203,7 +226,7 @@ internal object DarkSheets {
                         },
                     )
                 }
-                textCol.addView(titleRow)
+                textCol.addView(titleRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
                 if (!opt.subtitle.isNullOrBlank()) {
                     textCol.addView(
@@ -213,6 +236,7 @@ internal object DarkSheets {
                             ellipsize = TextUtils.TruncateAt.END
                             setPadding(0, UiKit.dp(context, 2), 0, 0)
                         },
+                        LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
                     )
                 }
                 row.addView(textCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -249,11 +273,9 @@ internal object DarkSheets {
             body.addView(search)
         }
 
-        body.addView(scroll, MATCH_PARENT, WRAP_CONTENT)
+        body.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         renderItems("")
-        dialog.setContentView(shell)
-        dialog.show()
-        shell.requestApplyInsets()
+        showFullWidthSheet(dialog, shell)
     }
 
     /** Displays a sleek Dark OLED action menu sheet (replaces stock Android `PopupMenu`). */
@@ -305,10 +327,8 @@ internal object DarkSheets {
             marginEnd = UiKit.dp(context, 10)
         })
         row.addView(confirmBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        body.addView(row, MATCH_PARENT, WRAP_CONTENT)
-        dialog.setContentView(shell)
-        dialog.show()
-        shell.requestApplyInsets()
+        body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        showFullWidthSheet(dialog, shell)
     }
 
     /** Displays a Dark OLED text input sheet (replaces white `AlertDialog` with `EditText`). */
@@ -337,9 +357,7 @@ internal object DarkSheets {
             marginEnd = UiKit.dp(context, 10)
         })
         row.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        body.addView(row, MATCH_PARENT, WRAP_CONTENT)
-        dialog.setContentView(shell)
-        dialog.show()
-        shell.requestApplyInsets()
+        body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        showFullWidthSheet(dialog, shell)
     }
 }
