@@ -1,0 +1,9 @@
+<network-security-config>
+    <!-- Cleartext HTTP is allowed so users can connect to self-hosted Ollama / LM Studio on LAN.
+         Cloud provider URLs are still enforced as HTTPS inside ProviderConfig.validate(). -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

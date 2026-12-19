@@ -1,0 +1,62 @@
+<resources>
+    <string name="app_name">AirPilot</string>
+    <string name="controls_name">تحكم AirPilot</string>
+    <string name="settings_title">مزوّد الذكاء الاصطناعي والموديلات</string>
+    <string name="memory_title">الذاكرة والتعلّم</string>
+    <string name="widget_name">تشغيل AirPilot</string>
+    <string name="accessibility_description">يسمح لـ AirPilot بقراءة العناصر غير الحساسة وتنفيذ النقر والسحب والكتابة الآمنة أثناء الجلسة النشطة فقط. حقول كلمات المرور وصناديق الأذونات ومثبّتات التطبيقات محظورة دائماً.</string>
+    <string name="session_active">AirPilot يعمل الآن</string>
+    <string name="session_tap_stop">اضغط لإيقاف مشاركة الشاشة والتحكم</string>
+    <string name="connecting">جارٍ الاتصال…</string>
+    <string name="listening">أستمع إليك…</string>
+    <string name="working">جارٍ التنفيذ…</string>
+    <string name="voice_greeting">كيف أقدر أساعدك؟</string>
+    <string name="pill_timeout">انتهت الجلسة بعد المدة المحددة</string>
+
+    <!-- Onboarding -->
+    <string name="welcome_title">أهلاً بك في AirPilot</string>
+    <string name="welcome_body">مساعد صوتي وبصري للتحكم في أندرويد — مفتوح المصدر، مجاني المرونة، وخصوصيتك على جهازك.</string>
+    <string name="get_started">ابدأ الآن</string>
+    <string name="skip_for_now">تخطّي الآن</string>
+    <string name="continue_label">متابعة</string>
+    <string name="back">رجوع</string>
+    <string name="more_options">خيارات أكثر</string>
+
+    <string name="setup_provider_title">اربط مزوّد الذكاء الاصطناعي</string>
+    <string name="setup_provider_body">سجّل الدخول عبر OpenRouter أو الصق مفتاح Gemini / Groq المجاني أو Ollama المحلي، وسيتم اختيار أفضل وأسرع الموديلات تلقائياً.</string>
+
+    <string name="setup_access_title">اسمح بالتحكم في الهاتف</string>
+    <string name="setup_access_body">فعّل «تحكم AirPilot» في إمكانية الوصول ليتمكن من النقر والكتابة نيابة عنك. يمكنك إيقافه في أي لحظة.</string>
+    <string name="open_accessibility">فتح إمكانية الوصول</string>
+    <string name="open_app_info">فتح معلومات التطبيق</string>
+    <string name="setup_restricted_title">تفعيل الإعداد المقيّد</string>
+    <string name="setup_restricted_body">يحمي أندرويد التطبيقات المثبّتة يدوياً. داخل معلومات التطبيق اضغط ⋮ ثم السماح بالإعدادات المقيّدة، وبعدها فعّل %1$s.</string>
+    <string name="setup_galaxy_body">على أجهزة Samsung Galaxy افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة، ثم إمكانية الوصول ← التطبيقات المثبّتة ← %1$s.</string>
+
+    <!-- Home -->
+    <string name="start">ابدأ</string>
+    <string name="stop">إيقاف</string>
+    <string name="mode_vision">الرؤية الذكية</string>
+    <string name="mode_live">Gemini Live</string>
+    <string name="add_widget">أضف الأداة للشاشة الرئيسية</string>
+    <string name="home_credit">مفتوح المصدر (MIT) · بمفاتيحك المجانية</string>
+    <string name="task_hint">اكتب طلبك لـ AirPilot…</string>
+    <string name="speak_task">تحدّث بالمهمة</string>
+    <string name="run_task">نفّذ المهمة</string>
+
+    <!-- Menu -->
+    <string name="menu_providers">مزوّد الذكاء الاصطناعي والموديلات</string>
+    <string name="menu_memory">الذاكرة والتعلّم</string>
+    <string name="menu_widget">إضافة الأداة للشاشة الرئيسية</string>
+    <string name="menu_replay_setup">إعادة الإعداد</string>
+    <string name="menu_github">صفحة المشروع على GitHub</string>
+
+    <!-- Guide labels -->
+    <string name="guide_app_info">معلومات التطبيق</string>
+    <string name="guide_allow_restricted">السماح بالإعدادات المقيّدة</string>
+    <string name="guide_accessibility">إمكانية الوصول</string>
+    <string name="guide_installed_apps">التطبيقات المثبّتة</string>
+    <string name="guide_off">إيقاف</string>
+    <string name="guide_step_info">إذا كان الخيار مقفلاً</string>
+    <string name="guide_step_access">ثم فعّل AirPilot</string>
+</resources>

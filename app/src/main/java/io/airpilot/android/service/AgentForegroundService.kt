@@ -1,0 +1,366 @@
+package io.airpilot.android.service
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.graphics.Rect
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import android.view.WindowManager
+import android.widget.Toast
+import io.airpilot.android.R
+import io.airpilot.android.agent.AgentOrchestrator
+import io.airpilot.android.capture.AudioStreamer
+import io.airpilot.android.capture.ScreenCapturer
+import io.airpilot.android.input.GestureDispatcher
+import io.airpilot.android.memory.MemoryDatabase
+import io.airpilot.android.memory.MemoryEngine
+import io.airpilot.android.overlay.OverlayManager
+import io.airpilot.android.overlay.VoiceLevels
+import io.airpilot.android.providers.GeminiLiveTransport
+import io.airpilot.android.providers.ProviderStore
+import io.airpilot.android.providers.SessionMode
+import io.airpilot.android.providers.VisionProviderFactory
+import io.airpilot.android.widget.AirPilotWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * Foreground service managing the full lifecycle of an AirPilot session
+ * in either Mode 1 (Gemini Live real-time WebSocket) or Mode 2 (Smart Vision multi-provider).
+ */
+class AgentForegroundService : Service() {
+    companion object {
+        const val ACTION_STOP = "io.airpilot.android.ACTION_STOP"
+        const val EXTRA_PROJECTION = "projection"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_TASK = "task"
+        private const val SESSION_MAX_MS = 10 * 60 * 1000L
+
+        private val _status = MutableStateFlow("Idle")
+        val status = _status.asStateFlow()
+
+        @Volatile
+        var active: AgentForegroundService? = null
+            private set
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var ax: ControlAccessibilityService
+    private lateinit var screenBounds: Rect
+
+    private var overlay: OverlayManager? = null
+    private var capturer: ScreenCapturer? = null
+    private var orchestrator: AgentOrchestrator? = null
+    private var audioStreamer: AudioStreamer? = null
+    private var liveTransport: GeminiLiveTransport? = null
+    private var framePumpJob: Job? = null
+    private var tts: TextToSpeech? = null
+    private var receiverRegistered = false
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            stopSession("Screen locked")
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSession("Stopped")
+            return START_NOT_STICKY
+        }
+        if (active != null) return START_NOT_STICKY
+
+        val projection = intent?.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
+        val access = ControlAccessibilityService.instance
+        if (projection == null || access == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val config = ProviderStore(this).load()
+        val modeId = intent.getStringExtra(EXTRA_MODE) ?: config.mode.id
+        val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
+        val task = intent.getStringExtra(EXTRA_TASK).orEmpty().trim()
+
+        val validationError = config.validateForMode(mode)
+        if (validationError != null) {
+            Toast.makeText(this, validationError, Toast.LENGTH_LONG).show()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        ax = access
+        ax.dismissEndAlert()
+        active = this
+        _status.value = getString(R.string.connecting)
+
+        val nm = getSystemService(NotificationManager::class.java)!!
+        nm.createNotificationChannel(
+            NotificationChannel("airpilot_session", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW),
+        )
+        val stopPending = PendingIntent.getService(
+            this,
+            0,
+            Intent(this, javaClass).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val note = Notification.Builder(this, "airpilot_session")
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle(getString(R.string.session_active))
+            .setContentText(getString(R.string.session_tap_stop))
+            .setContentIntent(stopPending)
+            .setOngoing(true)
+            .build()
+
+        val fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+            (if (mode == SessionMode.GEMINI_LIVE) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        startForeground(1, note, fgTypes)
+
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        receiverRegistered = true
+
+        try {
+            val wm = ax.getSystemService(WindowManager::class.java)!!
+            screenBounds = Rect(wm.maximumWindowMetrics.bounds)
+            val density = resources.displayMetrics.densityDpi
+
+            val ov = OverlayManager(ax, onStopRequested = { main.post { stopSession("Stopped") } }).also { overlay = it }
+            val gestures = GestureDispatcher(ax, screenBounds, ov)
+            val memoryEngine = if (config.memoryEnabled) MemoryEngine(MemoryDatabase(this)) else null
+            AirPilotWidget.refresh(this)
+            val cap = ScreenCapturer(
+                context = this,
+                projectionData = projection,
+                screenWidth = screenBounds.width(),
+                screenHeight = screenBounds.height(),
+                densityDpi = density,
+                onStopped = { main.post { stopSession("Screen sharing stopped") } },
+            ).also {
+                capturer = it
+                it.start(minIntervalMs = if (mode == SessionMode.GEMINI_LIVE) 900L else 300L)
+            }
+
+            if (config.speakReplies && mode == SessionMode.SMART_VISION) {
+                tts = TextToSpeech(this) { /* ready on callback */ }
+            }
+
+            val brain = AgentOrchestrator(
+                service = ax,
+                screenBounds = screenBounds,
+                capturer = cap,
+                overlay = ov,
+                gestures = gestures,
+                config = config,
+                onSpeak = { text ->
+                    runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "airpilot_reply") }
+                },
+                onStatus = { statusText ->
+                    _status.value = statusText
+                    main.post {
+                        ov.setPillState(statusText, 0xff22d3ee.toInt())
+                        ov.announce(statusText)
+                    }
+                },
+                memory = memoryEngine,
+            ).also { orchestrator = it }
+
+            ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, SESSION_MAX_MS)
+
+            if (mode == SessionMode.GEMINI_LIVE) {
+                startGeminiLive(config, brain, cap, ov, memoryEngine)
+            } else {
+                startSmartVision(config, task, brain, ov)
+            }
+        } catch (e: Exception) {
+            Log.e("AirPilot", "Failed to start session", e)
+            stopSession("Startup failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+
+        return START_NOT_STICKY
+    }
+
+    private fun startSmartVision(
+        config: io.airpilot.android.providers.ProviderConfig,
+        task: String,
+        brain: AgentOrchestrator,
+        ov: OverlayManager,
+    ) {
+        if (task.isBlank()) {
+            stopSession("Enter or speak a task first")
+            return
+        }
+        ov.connected(voice = false)
+        ov.targetChanged(true)
+        ov.setPillState(getString(R.string.working), 0xff3b82f6.toInt())
+        _status.value = getString(R.string.working)
+
+        val pulseJob = scope.launch {
+            var phase = 0f
+            while (isActive) {
+                VoiceLevels.pulse(0.42f, phase)
+                phase += 0.35f
+                delay(70L)
+            }
+        }
+
+        scope.launch {
+            delay(500L) // Let Home screen settle before first screenshot.
+            val provider = VisionProviderFactory.createResilient(config) { from, to, _ ->
+                main.post { ov.setPillState("Switching to ${to.substringAfter(':')}", 0xfff59e0b.toInt()) }
+                Log.i("AirPilot", "Fallback from $from to $to")
+            }
+            val thinking = VisionProviderFactory.createThinking(config)
+            val result = brain.runSmartVisionTask(task, provider, thinking)
+            pulseJob.cancel()
+            VoiceLevels.reset()
+            main.post { stopSession(result, timedOut = false) }
+        }
+    }
+
+    private fun startGeminiLive(
+        config: io.airpilot.android.providers.ProviderConfig,
+        brain: AgentOrchestrator,
+        cap: ScreenCapturer,
+        ov: OverlayManager,
+        memory: MemoryEngine?,
+    ) {
+        val memBlock = memory?.recall(task = "", activeApp = null)?.toFencedBlock().orEmpty()
+        val transport = GeminiLiveTransport(
+            model = config.geminiLiveModel,
+            apiKey = config.effectiveGeminiLiveKey(),
+            memoryBlock = memBlock,
+            callbacks = object : GeminiLiveTransport.Callbacks {
+                override fun onReady() {
+                    main.post {
+                        ov.connected(voice = true)
+                        ov.targetChanged(true)
+                        ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
+                        _status.value = getString(R.string.listening)
+                    }
+                    audioStreamer = AudioStreamer(scope) { pcm ->
+                        VoiceLevels.pushPcm16(pcm, AudioStreamer.IN_SAMPLE_RATE)
+                        liveTransport?.sendAudioChunk(pcm)
+                    }.also { it.start() }
+
+                    framePumpJob = scope.launch {
+                        while (isActive) {
+                            cap.latestFrame()?.let { frame ->
+                                liveTransport?.sendScreenFrame(frame.jpeg)
+                            }
+                            delay(1000L)
+                        }
+                    }
+                }
+
+                override fun onAudioOut(pcm24k: ByteArray) {
+                    VoiceLevels.pushPcm16(pcm24k, AudioStreamer.OUT_SAMPLE_RATE)
+                    audioStreamer?.playPcm24k(pcm24k)
+                }
+
+                override fun onTranscript(text: String) {
+                    main.post { ov.announce(text) }
+                }
+
+                override fun onInterrupted() {
+                    audioStreamer?.flushPlayback()
+                    VoiceLevels.reset()
+                }
+
+                override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                    main.post { ov.setPillState("Acting…", 0xff22c55e.toInt()) }
+                    scope.launch {
+                        val response = brain.executeLiveToolCall(name, args)
+                        liveTransport?.sendToolResponse(callId, name, response)
+                        main.post { ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt()) }
+                    }
+                }
+
+                override fun onError(message: String) {
+                    main.post { stopSession(message) }
+                }
+
+                override fun onClosed() {
+                    main.post { stopSession("Live session ended") }
+                }
+            },
+        )
+        liveTransport = transport
+        transport.connect()
+    }
+
+    fun onWindowStateChanged() {
+        if (active !== this) return
+        val hasTarget = runCatching { ax.currentTarget() != null }.getOrDefault(false)
+        main.post { overlay?.targetChanged(hasTarget) }
+    }
+
+    fun onHumanTouchTakeover() {
+        if (active !== this) return
+        // Immediately stop assistant audio playback and cancel any pending Smart Vision turn.
+        audioStreamer?.flushPlayback()
+        if (liveTransport == null) {
+            orchestrator?.cancel()
+            main.post { overlay?.announce("Paused: human touch detected") }
+        }
+    }
+
+    fun stopSession(reason: String? = null, timedOut: Boolean = false) {
+        if (active !== this) return
+        active = null
+        main.removeCallbacksAndMessages(null)
+        framePumpJob?.cancel()
+        orchestrator?.cancel()
+        liveTransport?.close()
+        audioStreamer?.close()
+        capturer?.close()
+        runCatching { tts?.stop(); tts?.shutdown() }
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            receiverRegistered = false
+        }
+        ax.clearBinding()
+        val shownPill = if (reason != null && timedOut) overlay?.showEndPill(reason) == true else false
+        if (!shownPill) overlay?.close()
+        overlay = null
+        VoiceLevels.reset()
+        AirPilotWidget.markSessionCompleted(this)
+        AirPilotWidget.refresh(this)
+        _status.value = reason ?: "Idle"
+        if (reason != null && !shownPill) {
+            Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
+        }
+        scope.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopSession()
+        super.onDestroy()
+    }
+}
