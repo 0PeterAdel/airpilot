@@ -208,7 +208,6 @@ class MainActivity : ComponentActivity() {
                 AgentForegroundService.active?.stopSession("Stopped by user")
                 refreshUi()
             } else {
-                val cfg = store.load()
                 val mode = if (radioLive.isChecked) SessionMode.GEMINI_LIVE else SessionMode.SMART_VISION
                 val task = if (mode == SessionMode.SMART_VISION) taskInput.text.toString().trim() else ""
                 beginStartFlow(mode, task)
