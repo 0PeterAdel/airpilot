@@ -2,7 +2,7 @@
 
 AirPilot is an independent, original open-source project licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
 
-AirPilot is **not affiliated with, endorsed by, or sponsored by** Google, OpenAI, OpenRouter, Groq, or Fun, Inc.
+AirPilot is **not affiliated with, endorsed by, or sponsored by** Google, OpenAI, OpenRouter, or Groq.
 
 ## Runtime Dependencies (Apache License 2.0)
 

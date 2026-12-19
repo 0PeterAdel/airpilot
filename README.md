@@ -11,9 +11,9 @@
 
 ## Highlights
 
-- **Dual Execution Modes**
-  - **Gemini Live** — Real-time bidirectional voice + screen WebSocket with barge-in audio flushing and tool calling.
-  - **Smart Vision** — Multi-provider HTTPS + Android Accessibility UI tree (`#N`) for accurate taps and low token usage.
+- **Live Voice First**
+  - **Gemini Live** — Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing, live 5-band FFT voice bars, and Accessibility tool calling.
+  - **Multi-Provider Ready** — Google AI Studio powers Live Voice by default; OpenRouter (`:free` models + OAuth PKCE), Groq, Ollama, and custom OpenAI-compatible endpoints are supported for verification and background vision/thinking models.
 - **Frictionless Provider Setup**
   - **1-tap OpenRouter OAuth PKCE sign-in** (zero backend, zero client secret).
   - Instant live model discovery the moment you sign in or paste an API key.
@@ -79,7 +79,7 @@ Add these 4 repository secrets:
 - `AIRPILOT_KEY_ALIAS`
 - `AIRPILOT_KEY_PASSWORD`
 
-Tag a version (`git tag v0.2.0 && git push origin v0.2.0`) to produce a draft GitHub Release with `AirPilot.apk` and `SHA256SUMS`.
+Tag a version (`git tag -a v1.0.0 -m "AirPilot v1.0.0" && git push origin v1.0.0`) to produce a draft GitHub Release with the APK and `SHA256SUMS`.
 
 ---
 
@@ -87,4 +87,4 @@ Tag a version (`git tag v0.2.0 && git push origin v0.2.0`) to produce a draft Gi
 
 See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licensed under the [Apache License 2.0](LICENSE).
 
-AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, Groq, or Fun, Inc.
+AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, or Groq.
