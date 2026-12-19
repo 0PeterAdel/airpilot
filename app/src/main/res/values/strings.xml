@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">AirPilot</string>
+    <string name="controls_name">AirPilot Controls</string>
+    <string name="settings_title">AI Provider Settings</string>
+    <string name="accessibility_description">Lets AirPilot read non-sensitive UI buttons and perform taps, swipes, and safe text entry when you start a session. Password fields, permission dialogs, and package installers are always blocked.</string>
+    <string name="session_active">AirPilot is active</string>
+    <string name="session_tap_stop">Tap to stop screen sharing and control</string>
+    <string name="connecting">Connecting…</string>
+    <string name="listening">Listening…</string>
+    <string name="working">Working…</string>
+    <string name="voice_greeting">How can I help?</string>
+    <string name="pill_timeout">Session ended after time limit</string>
+</resources>
