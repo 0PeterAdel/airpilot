@@ -48,6 +48,7 @@ import io.airpilot.android.widget.AirPilotWidget
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_AUTO_START = "auto_start"
+        const val EXTRA_STAY_IN_APP = "stay_in_app"
         private const val GITHUB_URL = "https://github.com/0PeterAdel/airpilot"
     }
 
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var axCheckStartedAtMs = 0L
     private var pendingStartAfterReconnect = false
+    private var pendingStayInApp = false
 
     private val reconnectRecheckRunnable = Runnable {
         if (currentStage == Stage.HOME) {
@@ -126,13 +128,20 @@ class MainActivity : ComponentActivity() {
 
     private val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val data = res.data
+        val stayInApp = pendingStayInApp || store.load().stayInCurrentApp
+        pendingStayInApp = false
         if (res.resultCode == RESULT_OK && data != null) {
             val svc = Intent(this, AgentForegroundService::class.java)
                 .putExtra(AgentForegroundService.EXTRA_PROJECTION, data)
                 .putExtra(AgentForegroundService.EXTRA_MODE, SessionMode.GEMINI_LIVE.id)
                 .putExtra(AgentForegroundService.EXTRA_TASK, "")
+                .putExtra(AgentForegroundService.EXTRA_STAY_IN_APP, stayInApp)
             startForegroundService(svc)
-            refreshHome()
+            if (stayInApp) {
+                moveTaskToBack(true)
+            } else {
+                refreshHome()
+            }
         } else {
             Toast.makeText(this, "Screen capture permission is required", Toast.LENGTH_SHORT).show()
         }
@@ -155,6 +164,7 @@ class MainActivity : ComponentActivity() {
         showStage(initial)
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
+            pendingStayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true
             beginLiveSession()
         }
     }
@@ -162,6 +172,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && currentStage == Stage.HOME) {
+            pendingStayInApp = intent.getBooleanExtra(EXTRA_STAY_IN_APP, false)
             beginLiveSession()
         }
     }

@@ -68,4 +68,12 @@
     <string name="guide_off">Off</string>
     <string name="guide_step_info">If toggle is blocked</string>
     <string name="guide_step_access">Then enable AirPilot</string>
+
+    <!-- Answer Card & Assistant opt-in -->
+    <string name="answer_card_copy">Copy</string>
+    <string name="answer_card_copied">Copied to clipboard</string>
+    <string name="answer_card_close">Dismiss answer card</string>
+    <string name="setting_answer_card">Floating OLED Answer Card (replaces compact banner)</string>
+    <string name="setting_stay_in_app">Stay in current app when starting (skip Home)</string>
+    <string name="setting_digital_assistant">Set as Digital Assistant gesture (optional)</string>
 </resources>

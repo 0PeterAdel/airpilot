@@ -59,8 +59,13 @@ object OnDeviceSafetyGate {
             return Verdict(Decision.DENY, "Blocked system security window: $targetPackage")
         }
 
-        // Read-only / visual-only actions never need confirmation.
-        if (actionType in setOf("say", "done", "wait", "highlight", "clear_ink", "press_back", "press_home", "open_app_drawer")) {
+        // Read-only / visual-only / direct navigation shortcuts never need confirmation.
+        if (actionType in setOf(
+                "say", "done", "wait", "highlight", "clear_ink", "show_answer",
+                "press_back", "press_home", "open_app_drawer",
+                "open_app", "list_installed_apps", "open_settings", "web_search", "open_url",
+            )
+        ) {
             return Verdict(Decision.ALLOW)
         }
 

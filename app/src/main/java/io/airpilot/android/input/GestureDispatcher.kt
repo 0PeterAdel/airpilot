@@ -27,8 +27,8 @@ class GestureDispatcher(
     suspend fun tap(x: Float, y: Float, longPress: Boolean = false): Boolean {
         val clampedX = x.coerceIn(1f, (screenBounds.width() - 2).coerceAtLeast(1).toFloat())
         val clampedY = y.coerceIn(1f, (screenBounds.height() - 2).coerceAtLeast(1).toFloat())
-        val duration = if (longPress) 600L else 55L
-        main.post { overlay.point(clampedX, clampedY, press = true) }
+        val duration = if (longPress) 550L else 45L
+        main.post { overlay.point(clampedX, clampedY, press = true, travelMs = 65L) }
         val stroke = StrokeDescription(pathAt(clampedX, clampedY), 0L, duration)
         return dispatchStroke(stroke)
     }

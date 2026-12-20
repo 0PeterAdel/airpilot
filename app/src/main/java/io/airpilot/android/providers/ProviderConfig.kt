@@ -76,6 +76,8 @@ data class ProviderConfig(
     val speakReplies: Boolean = true,
     val maxSteps: Int = 15,
     val memoryEnabled: Boolean = true,
+    val useAnswerCard: Boolean = false,
+    val stayInCurrentApp: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"

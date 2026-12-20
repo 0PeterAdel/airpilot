@@ -68,4 +68,12 @@
     <string name="guide_off">إيقاف</string>
     <string name="guide_step_info">إذا كان الخيار مقفلاً</string>
     <string name="guide_step_access">ثم فعّل AirPilot</string>
+
+    <!-- Answer Card & Assistant opt-in -->
+    <string name="answer_card_copy">نسخ</string>
+    <string name="answer_card_copied">تم النسخ للحافظة</string>
+    <string name="answer_card_close">إغلاق بطاقة الإجابة</string>
+    <string name="setting_answer_card">بطاقة إجابة عائمة قابلة للسحب (بدلاً من الشريط المختصر)</string>
+    <string name="setting_stay_in_app">البقاء في التطبيق الحالي عند البدء (بدون العودة للرئيسية)</string>
+    <string name="setting_digital_assistant">تعيين كمساعد رقمي بإيماءة (اختياري)</string>
 </resources>
