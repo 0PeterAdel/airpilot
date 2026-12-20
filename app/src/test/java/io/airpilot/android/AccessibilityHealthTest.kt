@@ -59,4 +59,16 @@ class AccessibilityHealthTest {
             AccessibilityHealth.resolveState(liveConnected = false, enabledInSettings = false, withinGraceWindow = false),
         )
     }
+
+    @Test
+    fun `isXiaomiFamily detects Xiaomi Redmi POCO and BlackShark case-insensitively`() {
+        assertTrue(AccessibilityHealth.isXiaomiFamily("Xiaomi"))
+        assertTrue(AccessibilityHealth.isXiaomiFamily("redmi"))
+        assertTrue(AccessibilityHealth.isXiaomiFamily("POCO"))
+        assertTrue(AccessibilityHealth.isXiaomiFamily("BlackShark"))
+        assertFalse(AccessibilityHealth.isXiaomiFamily("Google"))
+        assertFalse(AccessibilityHealth.isXiaomiFamily("Samsung"))
+        assertFalse(AccessibilityHealth.isXiaomiFamily("OnePlus"))
+        assertFalse(AccessibilityHealth.isXiaomiFamily(""))
+    }
 }

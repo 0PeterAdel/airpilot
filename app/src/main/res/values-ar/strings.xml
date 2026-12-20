@@ -94,4 +94,21 @@
     <string name="update_check_again">فحص مجدداً</string>
     <string name="update_checking">جارٍ التحقق من التحديثات…</string>
     <string name="update_failed_prefix">فشل التحديث: %1$s</string>
+
+    <!-- HyperOS / MIUI Keep-Alive checklist -->
+    <string name="keep_alive_title">حماية خدمة AirPilot من الإيقاف</string>
+    <string name="keep_alive_subtitle">امنع زر التنظيف (X) وموفّر البطارية من إيقاف تحكم AirPilot.</string>
+    <string name="keep_alive_killed_subtitle">أوقف نظام الهاتف تحكم AirPilot (مثلاً عند ضغط زر التنظيف X). أعد تفعيله أدناه ثم طبّق خطوات الحماية لمنع تكرار المشكلة.</string>
+    <string name="keep_alive_reconnect_title">١. إعادة تنشيط تحكم AirPilot</string>
+    <string name="keep_alive_reconnect_sub">افتح إمكانية الوصول ← أوقف «%1$s» ثم فعّله مجدداً لإزالة رسالة العطل.</string>
+    <string name="keep_alive_battery_title">البطارية: بلا قيود</string>
+    <string name="keep_alive_battery_sub">بضغطة واحدة اسمح لـ AirPilot بالعمل في الخلفية بدون قيود البطارية.</string>
+    <string name="keep_alive_autostart_title">التشغيل التلقائي في الخلفية</string>
+    <string name="keep_alive_autostart_sub">تأكد من تفعيل AirPilot في التشغيل التلقائي لـ Xiaomi / HyperOS.</string>
+    <string name="keep_alive_lock_title">قفل AirPilot في التطبيقات الأخيرة (🔒)</string>
+    <string name="keep_alive_lock_sub">افتح التطبيقات الأخيرة ← اضغط مطولاً على AirPilot ← اضغط القفل 🔒 ليتجاهله زر المسح X. اضغط هنا أيضاً لإيقاف «إيقاف نشاط التطبيق مؤقتاً».</string>
+    <string name="keep_alive_unused_sub">أوقف «إيقاف نشاط التطبيق مؤقتاً» ليبقي أندرويد الصلاحيات نشطة.</string>
+    <string name="badge_fix_now">فعّل الآن</string>
+    <string name="badge_enabled">مفعّل</string>
+    <string name="badge_required">يمنع المسح</string>
 </resources>
