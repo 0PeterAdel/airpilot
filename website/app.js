@@ -1,6 +1,7 @@
 /* ==========================================================================
-   AirPilot Launch Website — Interactive Behavior
-   Zero dependencies, interruptible transitions, EN/AR RTL, reduced motion.
+   AirPilot Launch Website — Interactive Engine
+   Zero dependencies, volumetric orb, real Android 15 phone simulator,
+   interruptible beat choreography, EN/AR RTL, reduced-motion poster frames.
    ========================================================================== */
 
 (() => {
@@ -36,10 +37,16 @@
       orb_caption: "Live voice & screen orb",
       orb_pause: "Pause",
       orb_play: "Play",
+      sat_hud_label: "Listening…",
+      sat_mem_title: "SQLite · On-device",
+      sat_mem_sub: "0 cloud sync",
       demo_title: "Four states, one clear HUD.",
       demo_sub:
         "Switch states below to see how AirPilot listens, acts across apps, recalls local memory, and stops before risky taps.",
       demo_badge: "Interactive preview — scripted UI simulation",
+      demo_pause: "Pause",
+      demo_play: "Play",
+      demo_replay_aria: "Replay animation",
       state_listening_title: "Listening",
       state_listening_desc:
         "Real-time Gemini Live voice with 5-band FFT bars and bilingual open_app shortcuts that skip home-screen swiping.",
@@ -57,18 +64,78 @@
       hud_memory: "Memory recalled",
       hud_shield: "Paused for approval",
       hud_stopped: "Stopped instantly",
+      os_date: "Sun, Dec 20 · Cairo 24°",
+      os_search_hint: "Search apps or web",
+      app_whatsapp: "WhatsApp",
+      app_youtube: "YouTube",
+      app_mail: "Mail",
+      app_maps: "Maps",
+      app_settings: "Settings",
+      app_camera: "Camera",
+      app_calendar: "Calendar",
+      launch_done: "Opened in 180 ms — zero swiping",
+      wa_title: "Chats",
+      wa_chip_all: "All",
+      wa_chip_unread: "Unread",
+      wa_chip_groups: "Groups",
+      chat_ahmad: "Ahmad Hassan",
+      chat_ahmad_msg: "Sending the APK notes now",
+      chat_team: "Product Team",
+      chat_team_msg: "Android 15 build passed CI",
+      chat_sara: "Sara Adel",
+      chat_sara_msg: "Voice speed feels instant",
+      chat_mina: "Mina Nabil",
+      chat_mina_msg: "Check the PR screenshot",
+      chat_ops: "Cloud Ops",
+      chat_ops_msg: "Release v1.0.1 verified",
+      wa_nav_chats: "Chats",
+      wa_nav_updates: "Updates",
+      wa_nav_calls: "Calls",
+      wa_online: "online",
+      wa_msg_in_1: "Did you test the new APK on Android 11?",
+      wa_msg_in_2: "Let me know if Arabic shortcuts work.",
+      wa_msg_out_1: "Just verified — opens WhatsApp directly in under 200 ms.",
+      wa_composer_hint: "Message",
+      yt_title: "Watch",
+      yt_chip_all: "All",
+      yt_chip_android: "Android",
+      yt_chip_agents: "Agents",
+      yt_chip_ar: "Arabic",
+      yt_vid_1: "Voice-first Android workflows on OLED",
+      yt_vid_1_sub: "Open Mobile · 12K views",
+      yt_vid_2: "Local SQLite memory for mobile agents",
+      yt_vid_2_sub: "Dev Guild · 8.4K views",
+      yt_nav_home: "Home",
+      yt_nav_shorts: "Shorts",
+      yt_nav_lib: "Library",
+      ans_card_label: "Memory recalled",
+      ans_card_body: "“Done — tapped Search directly without scrolling and kept replies in Egyptian Arabic.”",
+      bank_title: "Instant Transfer",
+      bank_acct: "Main Checking · •••• 4821",
+      bank_redacted: "Redacted",
+      bank_to_label: "Recipient",
+      bank_to_name: "Omar Khaled",
+      bank_amt_label: "Amount",
+      bank_note: "Monthly rent",
+      bank_otp_blocked: "OTP blocked",
+      bank_send_btn: "Send transfer",
+      step_listening_1: "Listening to voice",
+      step_listening_2: "Launching WhatsApp",
+      step_listening_3: "Opened in 180 ms",
+      step_acting_1: "Tapping Search (#4)",
+      step_acting_2: "Filtering “Ahmad”",
+      step_acting_3: "Chat opened live",
+      step_memory_1: "Reading SQLite memory",
+      step_memory_2: "Skipping scroll → Search",
+      step_memory_3: "Answer card ready",
+      step_shield_1: "Approaching transfer",
+      step_shield_2: "Safety Gate paused",
+      step_shield_3: "Waiting for you",
       sim_voice_label: "Live voice request",
       sim_voice_quote: "“Open WhatsApp and search Ahmad”",
-      sim_shortcut_wifi: "Direct shortcut",
-      sim_shortcut_web: "Instant search",
-      sim_act_label: "Accessibility UI tree",
-      sim_el_1: "Chats",
-      sim_el_4: "Search",
-      sim_el_9: "Calls",
       sim_mem_quote: "Pinned: “Prefer Egyptian Arabic replies”",
       sim_mem_badge: "Local only · prompt-injection fenced",
-      sim_mem_playbook_label: "Learned app playbook",
-      sim_mem_playbook: "Use search bar instead of scrolling",
+      sim_mem_playbook: "Playbook: Tap Search directly",
       sim_shield_label: "OnDeviceSafetyGate intercepted",
       sim_shield_quote: "Confirm “Send transfer” before AirPilot taps?",
       sim_shield_badge: "Passwords, OTPs & banks blocked",
@@ -195,10 +262,16 @@
       orb_caption: "كرة الصوت والشاشة الحية",
       orb_pause: "إيقاف",
       orb_play: "تشغيل",
+      sat_hud_label: "أستمع إليك…",
+      sat_mem_title: "SQLite · محلي",
+      sat_mem_sub: "صفر مزامنة سحابية",
       demo_title: "أربع حالات، شريط تحكم واحد واضح.",
       demo_sub:
         "بدّل بين الحالات لترى كيف يستمع AirPilot وينفّذ داخل التطبيقات ويتذكّر تفضيلاتك محليًا ويتوقف قبل الخطوات الحساسة.",
       demo_badge: "معاينة تفاعلية — محاكاة للواجهة",
+      demo_pause: "إيقاف",
+      demo_play: "تشغيل",
+      demo_replay_aria: "إعادة تشغيل المحاكاة",
       state_listening_title: "الاستماع الحي",
       state_listening_desc:
         "صوت Gemini Live لحظي مع أشرطة FFT واختصارات open_app بالعربي والإنجليزي بدون التمرير عبر صفحات الشاشة.",
@@ -216,18 +289,78 @@
       hud_memory: "تم استدعاء الذاكرة",
       hud_shield: "متوقف للموافقة",
       hud_stopped: "تم الإيقاف فورًا",
+      os_date: "الأحد، 20 ديسمبر · القاهرة 24°",
+      os_search_hint: "ابحث في التطبيقات أو الويب",
+      app_whatsapp: "واتساب",
+      app_youtube: "يوتيوب",
+      app_mail: "البريد",
+      app_maps: "الخرائط",
+      app_settings: "الإعدادات",
+      app_camera: "الكاميرا",
+      app_calendar: "التقويم",
+      launch_done: "تم الفتح في 180 ms — بدون تمرير",
+      wa_title: "الدردشات",
+      wa_chip_all: "الكل",
+      wa_chip_unread: "غير مقروء",
+      wa_chip_groups: "المجموعات",
+      chat_ahmad: "أحمد حسن",
+      chat_ahmad_msg: "ببعتلك ملاحظات الـ APK دلوقتي",
+      chat_team: "فريق المنتج",
+      chat_team_msg: "نسخة Android 15 عدّت الـ CI",
+      chat_sara: "سارة عادل",
+      chat_sara_msg: "سرعة الصوت بقت فورية",
+      chat_mina: "مينا نبيل",
+      chat_mina_msg: "شوف لقطة الشاشة في الـ PR",
+      chat_ops: "العمليات السحابية",
+      chat_ops_msg: "تم التحقق من v1.0.1",
+      wa_nav_chats: "الدردشات",
+      wa_nav_updates: "التحديثات",
+      wa_nav_calls: "المكالمات",
+      wa_online: "متصل الآن",
+      wa_msg_in_1: "جرّبت الـ APK الجديد على أندرويد 11؟",
+      wa_msg_in_2: "عرّفني لو الاختصارات العربية شغالة.",
+      wa_msg_out_1: "تمام اتأكدت — بيفتح واتساب مباشرة في أقل من 200 ms.",
+      wa_composer_hint: "رسالة",
+      yt_title: "مشاهدة",
+      yt_chip_all: "الكل",
+      yt_chip_android: "أندرويد",
+      yt_chip_agents: "وكلاء AI",
+      yt_chip_ar: "عربي",
+      yt_vid_1: "تحكم صوتي كامل لأندرويد بواجهة OLED",
+      yt_vid_1_sub: "أوبن موبايل · 12 ألف مشاهدة",
+      yt_vid_2: "ذاكرة SQLite محلية لوكلاء الهاتف",
+      yt_vid_2_sub: "مجتمع المطورين · 8.4 ألف مشاهدة",
+      yt_nav_home: "الرئيسية",
+      yt_nav_shorts: "قصيرة",
+      yt_nav_lib: "المكتبة",
+      ans_card_label: "تم استدعاء الذاكرة",
+      ans_card_body: "«تمام — استخدمت شريط البحث مباشرة بدون سكرول وفضّلت الرد باللهجة المصرية.»",
+      bank_title: "تحويل فوري",
+      bank_acct: "الحساب الجاري · •••• 4821",
+      bank_redacted: "مخفي",
+      bank_to_label: "المستلم",
+      bank_to_name: "عمر خالد",
+      bank_amt_label: "المبلغ",
+      bank_note: "إيجار شهري",
+      bank_otp_blocked: "حُجب OTP",
+      bank_send_btn: "إرسال التحويل",
+      step_listening_1: "يستمع للأمر الصوتي",
+      step_listening_2: "يفتح واتساب مباشرة",
+      step_listening_3: "فُتح في 180 ms",
+      step_acting_1: "ينقر البحث (#4)",
+      step_acting_2: "يبحث عن «أحمد»",
+      step_acting_3: "فُتحت المحادثة",
+      step_memory_1: "يقرأ ذاكرة SQLite",
+      step_memory_2: "يتخطى السكرول للبحث",
+      step_memory_3: "بطاقة الإجابة جاهزة",
+      step_shield_1: "يقترب من زر التحويل",
+      step_shield_2: "أوقفه درع الأمان",
+      step_shield_3: "ينتظر قرارك",
       sim_voice_label: "أمر صوتي مباشر",
       sim_voice_quote: "«افتح واتساب وابحث عن أحمد»",
-      sim_shortcut_wifi: "اختصار مباشر",
-      sim_shortcut_web: "بحث فوري",
-      sim_act_label: "شجرة عناصر الشاشة",
-      sim_el_1: "الدردشات",
-      sim_el_4: "بحث",
-      sim_el_9: "المكالمات",
       sim_mem_quote: "مثبّت: «فضّل الردود باللهجة المصرية»",
       sim_mem_badge: "محلي فقط · محمي من حقن الأوامر",
-      sim_mem_playbook_label: "خطة متعلَّمة للتطبيق",
-      sim_mem_playbook: "استخدم شريط البحث بدل التمرير الطويل",
+      sim_mem_playbook: "خطة متعلَّمة: اضغط البحث مباشرة",
       sim_shield_label: "اعترضها OnDeviceSafetyGate",
       sim_shield_quote: "تأكيد الضغط على «إرسال التحويل»؟",
       sim_shield_badge: "حجب كلمات المرور وOTP والبنوك",
@@ -333,16 +466,29 @@
     },
   };
 
+  const HUD_META = {
+    listening: "180ms",
+    acting: "+300ms",
+    memory: "SQLite",
+    shield: "Blocked",
+  };
+
   let currentLang = "en";
   let toastTimer = null;
   let activeDemoState = "listening";
-  let orbPaused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let orbPaused = reducedMotionQuery.matches;
+  let demoAutoPaused = reducedMotionQuery.matches;
+  let demoInView = true;
+  let demoRunToken = 0;
+  let demoTimers = [];
 
   const htmlEl = document.documentElement;
   const langToggleBtn = document.getElementById("lang-toggle");
+  const demoSection = document.getElementById("demo");
   const demoPhone = document.getElementById("demo-phone");
   const hudLabel = document.getElementById("hud-label");
+  const hudMeta = document.getElementById("hud-meta");
   const hudStopBtn = document.getElementById("hud-stop-btn");
   const hudStopFeedback = document.getElementById("hud-stop-feedback");
   const simShieldFeedback = document.getElementById("sim-shield-feedback");
@@ -354,6 +500,33 @@
   const orbToggleLabel = document.getElementById("orb-toggle-label");
   const orbCanvas = document.getElementById("orb-canvas");
   const orbTilt = document.getElementById("orb-tilt");
+  const heroParallax = document.getElementById("hero-parallax-scene");
+
+  /* Phone simulator elements */
+  const demoCursor = document.getElementById("demo-cursor");
+  const demoRipple = document.getElementById("demo-ripple");
+  const demoReplayBtn = document.getElementById("demo-replay-btn");
+  const demoPlayToggle = document.getElementById("demo-play-toggle");
+  const demoPlayIcon = document.getElementById("demo-play-icon");
+  const demoPlayLabel = document.getElementById("demo-play-label");
+  const demoStepLabel = document.getElementById("demo-step-label");
+  const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
+  const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
+
+  const homeWaLaunch = document.getElementById("home-wa-launch");
+  const homeVoiceChip = document.getElementById("home-voice-chip");
+  const waSearchBar = document.getElementById("wa-search-bar");
+  const waSearchTyped = document.getElementById("wa-search-typed");
+  const waSearchIconBtn = document.querySelector('[data-target="wa-search"]');
+  const waChatRows = Array.from(document.querySelectorAll("#wa-chat-list .wa-row"));
+  const waAhmadRow = document.querySelector('[data-target="wa-ahmad"]');
+  const waTreePill = document.getElementById("wa-tree-pill");
+  const waThreadView = document.getElementById("wa-thread-view");
+  const memAnswerCard = document.getElementById("mem-answer-card");
+  const bankAppSurface = document.getElementById("bank-app-surface");
+  const bankSendBtn = document.querySelector('[data-target="bank-send"]');
+  const shieldScrim = document.getElementById("shield-scrim");
+  const shieldSheet = document.getElementById("shield-sheet");
 
   function t(key) {
     return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
@@ -366,6 +539,265 @@
     toastTimer = setTimeout(() => {
       toastEl.setAttribute("data-open", "false");
     }, 2200);
+  }
+
+  function updateHudLabel(state, paused) {
+    if (paused) {
+      hudLabel.textContent = t("hud_stopped");
+      if (hudMeta) hudMeta.textContent = "OFF";
+      return;
+    }
+    const map = {
+      listening: "hud_listening",
+      acting: "hud_acting",
+      memory: "hud_memory",
+      shield: "hud_shield",
+    };
+    hudLabel.textContent = t(map[state] || "hud_listening");
+    if (hudMeta) hudMeta.textContent = HUD_META[state] || "180ms";
+  }
+
+  function updateBeatUI(state, beat) {
+    demoPhone.setAttribute("data-beat", String(beat));
+    beatDots.forEach((dot) => {
+      dot.setAttribute("data-active", Number(dot.getAttribute("data-dot")) <= beat ? "true" : "false");
+    });
+    const ratio = beat === 1 ? 0.33 : beat === 2 ? 0.67 : 1;
+    stateTabs.forEach((tab) => {
+      if (tab.getAttribute("data-state") === state) {
+        tab.style.setProperty("--tab-progress", String(ratio));
+      } else {
+        tab.style.setProperty("--tab-progress", "0");
+      }
+    });
+    if (demoStepLabel) {
+      demoStepLabel.textContent = t(`step_${state}_${beat}`);
+    }
+  }
+
+  function syncDemoPlayToggle() {
+    demoPlayToggle.setAttribute("aria-pressed", demoAutoPaused ? "true" : "false");
+    demoPlayIcon.setAttribute("href", demoAutoPaused ? "#ic-play" : "#ic-pause");
+    demoPlayLabel.textContent = demoAutoPaused ? t("demo_play") : t("demo_pause");
+    demoReplayBtn.setAttribute("aria-label", t("demo_replay_aria"));
+  }
+
+  /* Monotonic cancellable scheduler for choreographed beats */
+  function cancelDemoTimers() {
+    demoRunToken += 1;
+    demoTimers.forEach((id) => clearTimeout(id));
+    demoTimers = [];
+    document.querySelectorAll("[data-pressed='true']").forEach((el) => el.removeAttribute("data-pressed"));
+    demoCursor.removeAttribute("data-pressing");
+  }
+
+  function schedule(token, ms, fn) {
+    const id = setTimeout(() => {
+      if (token !== demoRunToken) return;
+      fn();
+    }, ms);
+    demoTimers.push(id);
+  }
+
+  /* Dynamic target measurement relative to .phone-screen */
+  function getTargetCoords(selector, aimX = 0.62, aimY = 0.58) {
+    const target = demoPhone.querySelector(selector);
+    if (!target) return null;
+    const phoneRect = demoPhone.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    if (phoneRect.width === 0 || targetRect.width === 0) return null;
+    return {
+      el: target,
+      x: targetRect.left - phoneRect.left + targetRect.width * aimX,
+      y: targetRect.top - phoneRect.top + targetRect.height * aimY,
+    };
+  }
+
+  function parkCursor(x = 155, y = 260, visible = false) {
+    demoCursor.setAttribute("data-visible", visible ? "true" : "false");
+    demoCursor.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) scale(1)`;
+  }
+
+  function moveCursorTo(selector, aimX = 0.62, aimY = 0.58) {
+    const coords = getTargetCoords(selector, aimX, aimY);
+    if (!coords) return null;
+    demoCursor.setAttribute("data-visible", "true");
+    demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(1)`;
+    return coords;
+  }
+
+  function fireRippleAt(x, y) {
+    demoRipple.style.setProperty("--rx", `${Math.round(x)}px`);
+    demoRipple.style.setProperty("--ry", `${Math.round(y)}px`);
+    demoRipple.removeAttribute("data-fire");
+    void demoRipple.offsetWidth;
+    demoRipple.setAttribute("data-fire", "true");
+  }
+
+  function tapTarget(token, selector, aimX = 0.62, aimY = 0.58, onTap) {
+    const coords = moveCursorTo(selector, aimX, aimY);
+    if (!coords) {
+      if (onTap) onTap();
+      return;
+    }
+    schedule(token, 520, () => {
+      demoCursor.setAttribute("data-pressing", "true");
+      demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(0.84)`;
+      coords.el.setAttribute("data-pressed", "true");
+      fireRippleAt(coords.x, coords.y);
+      schedule(token, 170, () => {
+        coords.el.removeAttribute("data-pressed");
+        demoCursor.removeAttribute("data-pressing");
+        demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(1)`;
+        if (onTap) onTap();
+      });
+    });
+  }
+
+  function resetSceneSubstates(state) {
+    demoRipple.removeAttribute("data-fire");
+    if (state === "listening") {
+      homeWaLaunch.setAttribute("data-open", "false");
+      homeVoiceChip.textContent = 'open_app("WhatsApp")';
+    } else if (state === "acting") {
+      waSearchBar.setAttribute("data-open", "false");
+      waSearchTyped.textContent = "";
+      if (waSearchIconBtn) waSearchIconBtn.removeAttribute("data-active");
+      waChatRows.forEach((row) => {
+        row.removeAttribute("data-dimmed");
+        row.removeAttribute("data-highlight");
+      });
+      waThreadView.setAttribute("data-open", "false");
+      waTreePill.textContent = '#4 · find_and_tap("Search")';
+    } else if (state === "memory") {
+      memAnswerCard.setAttribute("data-open", "false");
+    } else if (state === "shield") {
+      bankAppSurface.setAttribute("data-dimmed", "false");
+      if (bankSendBtn) bankSendBtn.removeAttribute("data-intercepted");
+      shieldScrim.setAttribute("data-open", "false");
+      shieldSheet.setAttribute("data-open", "false");
+    }
+  }
+
+  /* Clear, complete poster frame for reduced motion or paused view */
+  function applyPosterFrame(state) {
+    resetSceneSubstates(state);
+    parkCursor(0, 0, false);
+    if (state === "listening") {
+      homeWaLaunch.setAttribute("data-open", "true");
+      updateBeatUI("listening", 3);
+    } else if (state === "acting") {
+      waSearchBar.setAttribute("data-open", "true");
+      waSearchTyped.textContent = currentLang === "ar" ? "أحمد" : "Ahmad";
+      waThreadView.setAttribute("data-open", "true");
+      updateBeatUI("acting", 3);
+    } else if (state === "memory") {
+      memAnswerCard.setAttribute("data-open", "true");
+      updateBeatUI("memory", 3);
+    } else if (state === "shield") {
+      bankAppSurface.setAttribute("data-dimmed", "true");
+      if (bankSendBtn) bankSendBtn.setAttribute("data-intercepted", "true");
+      shieldScrim.setAttribute("data-open", "true");
+      shieldSheet.setAttribute("data-open", "true");
+      updateBeatUI("shield", 3);
+    }
+  }
+
+  function runDemoSequence(state) {
+    cancelDemoTimers();
+    const token = demoRunToken;
+
+    if (demoAutoPaused || reducedMotionQuery.matches || !demoInView || demoPhone.getAttribute("data-paused") === "true") {
+      applyPosterFrame(state);
+      return;
+    }
+
+    resetSceneSubstates(state);
+    updateBeatUI(state, 1);
+    parkCursor(150, 290, false);
+
+    if (state === "listening") {
+      schedule(token, 950, () => {
+        updateBeatUI("listening", 2);
+        homeVoiceChip.textContent = 'open_app("WhatsApp") · 180ms';
+        tapTarget(token, '[data-target="app-whatsapp"]', 0.56, 0.5, () => {
+          schedule(token, 260, () => {
+            homeWaLaunch.setAttribute("data-open", "true");
+            parkCursor(150, 340, false);
+            updateBeatUI("listening", 3);
+            schedule(token, 2400, () => runDemoSequence("listening"));
+          });
+        });
+      });
+    } else if (state === "acting") {
+      schedule(token, 550, () => {
+        tapTarget(token, '[data-target="wa-search"]', 0.5, 0.5, () => {
+          if (waSearchIconBtn) waSearchIconBtn.setAttribute("data-active", "true");
+          waSearchBar.setAttribute("data-open", "true");
+          updateBeatUI("acting", 2);
+          const word = currentLang === "ar" ? "أحمد" : "Ahmad";
+          let idx = 0;
+          const typeNext = () => {
+            if (token !== demoRunToken) return;
+            idx += 1;
+            waSearchTyped.textContent = word.slice(0, idx);
+            if (idx < word.length) {
+              schedule(token, 95, typeNext);
+            } else {
+              waTreePill.textContent = 'find_and_tap("Ahmad") · +300ms';
+              waChatRows.forEach((row) => {
+                if (row.getAttribute("data-contact") !== "ahmad") {
+                  row.setAttribute("data-dimmed", "true");
+                } else {
+                  row.setAttribute("data-highlight", "true");
+                }
+              });
+              schedule(token, 380, () => {
+                tapTarget(token, '[data-target="wa-ahmad"]', 0.64, 0.52, () => {
+                  schedule(token, 220, () => {
+                    waThreadView.setAttribute("data-open", "true");
+                    parkCursor(150, 360, false);
+                    updateBeatUI("acting", 3);
+                    schedule(token, 2500, () => runDemoSequence("acting"));
+                  });
+                });
+              });
+            }
+          };
+          schedule(token, 220, typeNext);
+        });
+      });
+    } else if (state === "memory") {
+      schedule(token, 900, () => {
+        updateBeatUI("memory", 2);
+        tapTarget(token, '[data-target="yt-search"]', 0.5, 0.5, () => {
+          schedule(token, 280, () => {
+            memAnswerCard.setAttribute("data-open", "true");
+            parkCursor(150, 340, false);
+            updateBeatUI("memory", 3);
+            schedule(token, 2500, () => runDemoSequence("memory"));
+          });
+        });
+      });
+    } else if (state === "shield") {
+      schedule(token, 850, () => {
+        moveCursorTo('[data-target="bank-send"]', 0.68, 0.5);
+        schedule(token, 680, () => {
+          updateBeatUI("shield", 2);
+          if (bankSendBtn) bankSendBtn.setAttribute("data-intercepted", "true");
+          const coords = getTargetCoords('[data-target="bank-send"]', 0.5, 0.5);
+          if (coords) fireRippleAt(coords.x, coords.y);
+          bankAppSurface.setAttribute("data-dimmed", "true");
+          shieldScrim.setAttribute("data-open", "true");
+          shieldSheet.setAttribute("data-open", "true");
+          parkCursor(150, 290, false);
+          schedule(token, 480, () => {
+            updateBeatUI("shield", 3);
+            schedule(token, 2800, () => runDemoSequence("shield"));
+          });
+        });
+      });
+    }
   }
 
   function applyLang(lang, persist = true) {
@@ -387,7 +819,11 @@
     langToggleBtn.textContent = t("lang_btn");
     langToggleBtn.setAttribute("aria-label", t("lang_btn_aria"));
     orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
+    syncDemoPlayToggle();
     updateHudLabel(activeDemoState, demoPhone.getAttribute("data-paused") === "true");
+
+    const currentBeat = Number(demoPhone.getAttribute("data-beat")) || 1;
+    updateBeatUI(activeDemoState, currentBeat);
 
     const activeShot = document.querySelector('.shot-tab[aria-selected="true"]');
     if (activeShot && galleryImg) {
@@ -402,20 +838,8 @@
       url.searchParams.set("lang", currentLang);
       history.replaceState(null, "", url.toString());
     }
-  }
 
-  function updateHudLabel(state, paused) {
-    if (paused) {
-      hudLabel.textContent = t("hud_stopped");
-      return;
-    }
-    const map = {
-      listening: "hud_listening",
-      acting: "hud_acting",
-      memory: "hud_memory",
-      shield: "hud_shield",
-    };
-    hudLabel.textContent = t(map[state] || "hud_listening");
+    runDemoSequence(activeDemoState);
   }
 
   function setDemoState(state, syncUrl = true) {
@@ -426,7 +850,7 @@
     simShieldFeedback.textContent = "";
     updateHudLabel(state, false);
 
-    document.querySelectorAll(".state-tab").forEach((tab) => {
+    stateTabs.forEach((tab) => {
       tab.setAttribute("aria-selected", tab.getAttribute("data-state") === state ? "true" : "false");
     });
 
@@ -439,6 +863,8 @@
       url.searchParams.set("state", state);
       history.replaceState(null, "", url.toString());
     }
+
+    runDemoSequence(state);
   }
 
   /* Language Toggle */
@@ -447,7 +873,6 @@
   });
 
   /* Interactive 4-State Demo Tabs (click + arrow keys) */
-  const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
   stateTabs.forEach((tab, idx) => {
     tab.addEventListener("click", () => setDemoState(tab.getAttribute("data-state")));
     tab.addEventListener("keydown", (e) => {
@@ -463,22 +888,68 @@
     });
   });
 
-  /* Interactive Stop button inside Dynamic-Island HUD pill */
+  /* Playback Controls */
+  demoReplayBtn.addEventListener("click", () => {
+    demoAutoPaused = false;
+    demoPhone.setAttribute("data-paused", "false");
+    hudStopFeedback.textContent = "";
+    simShieldFeedback.textContent = "";
+    updateHudLabel(activeDemoState, false);
+    syncDemoPlayToggle();
+    runDemoSequence(activeDemoState);
+  });
+
+  demoPlayToggle.addEventListener("click", () => {
+    demoAutoPaused = !demoAutoPaused;
+    syncDemoPlayToggle();
+    runDemoSequence(activeDemoState);
+  });
+
+  /* Interactive Stop button inside Floating HUD pill */
   hudStopBtn.addEventListener("click", () => {
     const paused = demoPhone.getAttribute("data-paused") === "true";
     const nextPaused = !paused;
     demoPhone.setAttribute("data-paused", nextPaused ? "true" : "false");
     updateHudLabel(activeDemoState, nextPaused);
     hudStopFeedback.textContent = nextPaused ? t("stop_demo_msg") : "";
+    if (nextPaused) {
+      cancelDemoTimers();
+    } else {
+      runDemoSequence(activeDemoState);
+    }
   });
 
-  /* Interactive Safety Shield buttons */
+  /* Interactive Safety Shield buttons (hold loop so user reads result) */
   document.getElementById("sim-cancel-btn").addEventListener("click", () => {
+    demoAutoPaused = true;
+    syncDemoPlayToggle();
+    cancelDemoTimers();
     simShieldFeedback.textContent = t("sim_cancelled_msg");
   });
   document.getElementById("sim-confirm-btn").addEventListener("click", () => {
+    demoAutoPaused = true;
+    syncDemoPlayToggle();
+    cancelDemoTimers();
     simShieldFeedback.textContent = t("sim_confirmed_msg");
   });
+
+  /* Pause demo choreography when scrolled out of view */
+  if ("IntersectionObserver" in window && demoSection) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const nextInView = entry.isIntersecting;
+          if (nextInView !== demoInView) {
+            demoInView = nextInView;
+            if (demoInView) runDemoSequence(activeDemoState);
+            else cancelDemoTimers();
+          }
+        });
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(demoSection);
+  }
 
   /* Screenshot Gallery Tabs */
   const shotTabs = Array.from(document.querySelectorAll(".shot-tab"));
@@ -535,15 +1006,15 @@
     });
   });
 
-  /* Signature AirPilot Orb Canvas (Single GPU-light 2D luminous focal point) */
+  /* Volumetric AirPilot Orb Canvas (Multi-lobe caustic plasma + waveform ring + glass crescent) */
   let rafId = null;
-  let orbPhase = 0;
+  let orbPhase = 0.85;
 
   function drawOrb(phase) {
     if (!orbCanvas) return;
     const ctx = orbCanvas.getContext("2d");
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 420;
+    const size = 460;
     if (orbCanvas.width !== size * dpr) {
       orbCanvas.width = size * dpr;
       orbCanvas.height = size * dpr;
@@ -553,63 +1024,134 @@
 
     const cx = size / 2;
     const cy = size / 2;
-    const pulse = 1 + Math.sin(phase * 1.6) * 0.028;
-    const radius = 112 * pulse;
+    const pulse = 1 + Math.sin(phase * 1.4) * 0.022;
+    const radius = 122 * pulse;
 
-    // Soft outer ambient halo
-    const halo = ctx.createRadialGradient(cx, cy, radius * 0.65, cx, cy, 198);
-    halo.addColorStop(0, "rgba(34, 211, 238, 0.24)");
-    halo.addColorStop(0.5, "rgba(59, 130, 246, 0.14)");
+    // 1. Atmospheric outer bloom
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, 218);
+    halo.addColorStop(0, "rgba(34, 211, 238, 0.28)");
+    halo.addColorStop(0.45, "rgba(59, 130, 246, 0.16)");
     halo.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cx, cy, 198, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 218, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle orbital precision rings
+    // 2. Subtle 24-tick radial voice waveform halo
     ctx.save();
-    ctx.strokeStyle = "rgba(34, 211, 238, 0.24)";
-    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 24; i += 1) {
+      const ang = (i / 24) * Math.PI * 2 + phase * 0.14;
+      const amp = 6 + Math.abs(Math.sin(phase * 2.1 + i * 0.7)) * 12;
+      const r0 = radius + 22;
+      const r1 = r0 + amp;
+      ctx.strokeStyle = i % 2 === 0 ? "rgba(34, 211, 238, 0.38)" : "rgba(59, 130, 246, 0.26)";
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Precision counter-rotating orbital arcs
+    ctx.save();
+    ctx.strokeStyle = "rgba(34, 211, 238, 0.3)";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(cx, cy, 140, phase * 0.45, phase * 0.45 + Math.PI * 0.62);
+    ctx.arc(cx, cy, radius + 44, phase * 0.38, phase * 0.38 + Math.PI * 0.56);
     ctx.stroke();
 
-    ctx.strokeStyle = "rgba(59, 130, 246, 0.22)";
+    ctx.strokeStyle = "rgba(59, 130, 246, 0.28)";
     ctx.beginPath();
-    ctx.arc(cx, cy, 156, -phase * 0.3 + 2.2, -phase * 0.3 + 3.4);
+    ctx.arc(cx, cy, radius + 54, -phase * 0.25 + 2.1, -phase * 0.25 + 3.25);
     ctx.stroke();
     ctx.restore();
 
-    // Core sphere
-    const shiftX = Math.cos(phase * 0.9) * 10;
-    const shiftY = Math.sin(phase * 0.7) * 8;
-    const grad = ctx.createRadialGradient(
-      cx - 34 + shiftX,
-      cy - 36 + shiftY,
-      14,
-      cx,
-      cy,
-      radius,
-    );
-    grad.addColorStop(0, "#67E8F9");
-    grad.addColorStop(0.32, "#22D3EE");
-    grad.addColorStop(0.68, "#3B82F6");
-    grad.addColorStop(1, "#172554");
-
+    // 4. Clipped deep obsidian-cobalt sphere with caustic plasma lobes
+    ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = grad;
+    ctx.clip();
+
+    const baseGrad = ctx.createRadialGradient(cx - 28, cy - 34, 18, cx, cy, radius * 1.15);
+    baseGrad.addColorStop(0, "#1D4ED8");
+    baseGrad.addColorStop(0.55, "#0F1E4A");
+    baseGrad.addColorStop(1, "#050B1C");
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+    ctx.globalCompositeOperation = "screen";
+
+    const lobes = [
+      {
+        x: cx - 36 + Math.cos(phase * 0.9) * 26,
+        y: cy - 32 + Math.sin(phase * 0.75) * 22,
+        r: radius * 0.92,
+        c0: "rgba(103, 232, 249, 0.85)",
+        c1: "rgba(34, 211, 238, 0)",
+      },
+      {
+        x: cx + 38 + Math.sin(phase * 0.65) * 22,
+        y: cy + 28 + Math.cos(phase * 0.85) * 20,
+        r: radius * 0.88,
+        c0: "rgba(59, 130, 246, 0.78)",
+        c1: "rgba(37, 99, 235, 0)",
+      },
+      {
+        x: cx + Math.cos(phase * 1.1 + 1.8) * 32,
+        y: cy - 12 + Math.sin(phase * 0.95 + 1.2) * 28,
+        r: radius * 0.72,
+        c0: "rgba(165, 243, 252, 0.52)",
+        c1: "rgba(34, 211, 238, 0)",
+      },
+    ];
+
+    lobes.forEach((l) => {
+      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      g.addColorStop(0, l.c0);
+      g.addColorStop(1, l.c1);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Bottom-right cyan bounce rim inside sphere
+    const bounce = ctx.createRadialGradient(cx + 58, cy + 68, 8, cx + 52, cy + 60, radius * 0.85);
+    bounce.addColorStop(0, "rgba(34, 211, 238, 0.48)");
+    bounce.addColorStop(1, "rgba(34, 211, 238, 0)");
+    ctx.fillStyle = bounce;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crisp inner rim light
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-    ctx.lineWidth = 1.2;
+    ctx.globalCompositeOperation = "source-over";
+
+    // Crisp top-left glass specular crescent
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - 10, Math.PI * 1.12, Math.PI * 1.48);
     ctx.stroke();
 
-    // Signature AirPilot white glider mark
+    ctx.restore();
+
+    // Outer optical rim stroke
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    // 5. Centered signature AirPilot white glider with subtle depth shadow
     ctx.save();
-    ctx.translate(cx, cy + Math.sin(phase * 1.4) * 3.5);
-    ctx.scale(2.35, 2.35);
+    ctx.translate(cx, cy + Math.sin(phase * 1.25) * 3.5);
+    ctx.scale(2.5, 2.5);
+    ctx.shadowColor = "rgba(10, 20, 48, 0.55)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
     ctx.moveTo(-14, -12);
@@ -626,12 +1168,13 @@
       rafId = null;
       return;
     }
-    orbPhase += 0.018;
+    orbPhase += 0.016;
     drawOrb(orbPhase);
     rafId = requestAnimationFrame(stepOrb);
   }
 
   function syncOrbToggleUi() {
+    document.body.setAttribute("data-orb-paused", orbPaused ? "true" : "false");
     orbToggleBtn.setAttribute("aria-pressed", orbPaused ? "true" : "false");
     orbToggleIcon.setAttribute("href", orbPaused ? "#ic-play" : "#ic-pause");
     orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
@@ -653,20 +1196,31 @@
 
   reducedMotionQuery.addEventListener("change", (e) => {
     orbPaused = e.matches;
+    demoAutoPaused = e.matches;
     syncOrbToggleUi();
+    syncDemoPlayToggle();
+    runDemoSequence(activeDemoState);
   });
 
-  /* Subtle pointer tilt on fine pointers only */
-  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches && orbTilt) {
-    orbTilt.addEventListener("pointermove", (e) => {
-      if (orbPaused) return;
-      const r = orbTilt.getBoundingClientRect();
+  /* Subtle layered parallax on fine pointers only (desktop Hero stage) */
+  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches && heroParallax && orbTilt) {
+    const sats = Array.from(heroParallax.querySelectorAll(".hero-sat"));
+    heroParallax.addEventListener("pointermove", (e) => {
+      if (orbPaused || window.innerWidth <= 960) return;
+      const r = heroParallax.getBoundingClientRect();
       const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
       const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-      orbTilt.style.transform = `translate3d(${dx * 6}px, ${dy * 6}px, 0)`;
+      orbTilt.style.transform = `translate3d(${(dx * 5).toFixed(1)}px, ${(dy * 5).toFixed(1)}px, 0)`;
+      sats.forEach((sat) => {
+        const d = Number(sat.getAttribute("data-depth")) || 1;
+        sat.style.transform = `translate3d(${(dx * 6 * d).toFixed(1)}px, ${(dy * 6 * d).toFixed(1)}px, 0)`;
+      });
     });
-    orbTilt.addEventListener("pointerleave", () => {
+    heroParallax.addEventListener("pointerleave", () => {
       orbTilt.style.transform = "translate3d(0, 0, 0)";
+      sats.forEach((sat) => {
+        sat.style.transform = "translate3d(0, 0, 0)";
+      });
     });
   }
 
@@ -678,12 +1232,14 @@
       startLang = localStorage.getItem("airpilot_lang");
     } catch (_) {}
   }
-  applyLang(startLang === "ar" ? "ar" : "en", false);
 
   const startState = params.get("state");
   if (startState && ["listening", "acting", "memory", "shield"].includes(startState)) {
-    setDemoState(startState, false);
+    activeDemoState = startState;
   }
 
+  applyLang(startLang === "ar" ? "ar" : "en", false);
+  setDemoState(activeDemoState, false);
   syncOrbToggleUi();
+  syncDemoPlayToggle();
 })();
