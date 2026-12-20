@@ -76,4 +76,6 @@
     <string name="setting_answer_card">بطاقة إجابة عائمة قابلة للسحب (بدلاً من الشريط المختصر)</string>
     <string name="setting_stay_in_app">البقاء في التطبيق الحالي عند البدء (بدون العودة للرئيسية)</string>
     <string name="setting_digital_assistant">تعيين كمساعد رقمي بإيماءة (اختياري)</string>
+    <string name="setting_speed_mode">وضع السرعة والشبكة</string>
+    <string name="speed_benchmark_btn">اختيار أسرع موديل</string>
 </resources>

@@ -17,6 +17,8 @@ import java.net.SocketTimeoutException
  */
 class ResilientVisionProvider(
     private val chain: List<VisionProvider>,
+    private val latencyTracker: ModelLatencyTracker = ModelLatencyTracker(),
+    private val onLatencySample: (Long) -> Unit = {},
     private val onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
 ) : VisionProvider {
     init {
@@ -27,17 +29,37 @@ class ResilientVisionProvider(
 
     val size: Int get() = chain.size
 
+    @Volatile private var lastPromotedNotice: String = ""
+
     override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?): AgentPlan {
+        val byName = chain.associateBy { it.name }
+        val orderedNames = latencyTracker.rankCandidates(chain.map { it.name })
+        val ordered = orderedNames.mapNotNull { byName[it] }.ifEmpty { chain }
+
+        val primaryName = chain.first().name
+        val headName = ordered.first().name
+        if (headName != primaryName && !latencyTracker.isInCooldown(primaryName) && lastPromotedNotice != headName) {
+            lastPromotedNotice = headName
+            onFallback(primaryName, headName, "slow primary")
+        }
+
         var last: Exception? = null
-        for ((index, provider) in chain.withIndex()) {
+        for ((index, provider) in ordered.withIndex()) {
+            val start = System.currentTimeMillis()
             try {
-                return provider.planStep(systemPrompt, userPrompt, screenshotJpeg)
+                val plan = provider.planStep(systemPrompt, userPrompt, screenshotJpeg)
+                val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                latencyTracker.recordSuccess(provider.name, elapsed)
+                onLatencySample(elapsed)
+                return plan
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 last = e
-                if (!isTransient(e) || index == chain.lastIndex) throw e
-                onFallback(provider.name, chain[index + 1].name, e.message.orEmpty().take(80))
+                if (!isTransient(e)) throw e
+                latencyTracker.recordTransientFailure(provider.name)
+                if (index == ordered.lastIndex) throw e
+                onFallback(provider.name, ordered[index + 1].name, e.message.orEmpty().take(80))
             }
         }
         throw last ?: IOException("No provider available")

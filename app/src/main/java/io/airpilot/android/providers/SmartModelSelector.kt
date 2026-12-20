@@ -92,9 +92,11 @@ object SmartModelSelector {
                 if (isFlashLite) s += 60
                 if (isFlash) s += 50
                 if (!isFlashLite && FAST_TAG_RE.containsMatchIn(l)) s += 25
+                if ("llama-4-scout" in l) s += 15
+                if ("gemma-4" in l) s += 10
                 if (isPro) s -= 20
                 if (reasoning) s -= 25
-                if (params != null) s += if (params in 4.0..40.0) 10 else if (params > 100) -5 else 0
+                if (params != null) s += if (params in 4.0..40.0) 10 else if (params > 70 && !isFlash) -12 else 0
                 if (l == "openrouter/free") s -= 20
             }
             ModelRole.THINKING -> {

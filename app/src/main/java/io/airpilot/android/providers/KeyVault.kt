@@ -95,6 +95,7 @@ class ProviderStore(context: Context) {
             memoryEnabled = prefs.getBoolean("memory_enabled", true),
             useAnswerCard = prefs.getBoolean("use_answer_card", false),
             stayInCurrentApp = prefs.getBoolean("stay_in_current_app", false),
+            speedProfile = SpeedProfile.fromId(prefs.getString("speed_profile", SpeedProfile.AUTO.id)),
         )
     }
 
@@ -115,6 +116,7 @@ class ProviderStore(context: Context) {
             .putBoolean("memory_enabled", config.memoryEnabled)
             .putBoolean("use_answer_card", config.useAnswerCard)
             .putBoolean("stay_in_current_app", config.stayInCurrentApp)
+            .putString("speed_profile", config.speedProfile.id)
         if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
             editor.putBoolean("configured_${type.id}", true)
         }

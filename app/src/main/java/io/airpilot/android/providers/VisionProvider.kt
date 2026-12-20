@@ -9,6 +9,7 @@ import io.airpilot.android.agent.ActionParser
 import io.airpilot.android.agent.AgentPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,7 +26,40 @@ interface VisionProvider {
 }
 
 object VisionProviderFactory {
-    fun create(config: ProviderConfig, client: OkHttpClient = defaultHttpClient()): VisionProvider {
+    private val sharedPool = ConnectionPool(5, 5, TimeUnit.MINUTES)
+
+    private val fastClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(sharedPool)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val slowOrThinkingClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(sharedPool)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(28, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val probeClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(sharedPool)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun create(
+        config: ProviderConfig,
+        client: OkHttpClient = defaultHttpClient(),
+        mediaResolution: String? = "MEDIA_RESOLUTION_LOW",
+    ): VisionProvider {
         val baseUrl = ProviderConfig.validateBaseUrl(config.baseUrl)
         return when (config.providerType) {
             ProviderType.GEMINI -> GeminiVisionProvider(
@@ -33,6 +67,7 @@ object VisionProviderFactory {
                 apiKey = config.effectiveVisionKey(),
                 baseUrl = baseUrl,
                 client = client,
+                mediaResolution = mediaResolution,
             )
             else -> OpenAICompatibleVisionProvider(
                 vendorName = config.providerType.id,
@@ -44,30 +79,65 @@ object VisionProviderFactory {
         }
     }
 
-    /** Primary model plus automatic fallbacks for 429/5xx/empty replies on free tiers. */
+    /** Primary model plus automatic fallbacks with latency tracking & circuit breaker. */
     fun createResilient(
         config: ProviderConfig,
-        client: OkHttpClient = defaultHttpClient(),
+        client: OkHttpClient = if (config.speedProfile == SpeedProfile.DATA_SAVER) slowOrThinkingHttpClient() else fastHttpClient(),
+        latencyTracker: ModelLatencyTracker = ModelLatencyTracker(),
+        onLatencySample: (Long) -> Unit = {},
         onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
     ): ResilientVisionProvider {
-        val chain = config.visionModelChain().map { model -> create(config.copy(visionModel = model), client) }
-        return ResilientVisionProvider(chain.ifEmpty { listOf(create(config, client)) }, onFallback)
-    }
-
-    /** Stronger reasoning model used to recover after repeated failed steps, or null when not configured. */
-    fun createThinking(config: ProviderConfig, client: OkHttpClient = defaultHttpClient()): VisionProvider? {
-        val model = config.thinkingModel.trim()
-        if (model.isEmpty() || model == config.visionModel.trim()) return null
+        val mediaRes = if (config.speedProfile == SpeedProfile.AUTO) "MEDIA_RESOLUTION_MEDIUM" else "MEDIA_RESOLUTION_LOW"
+        val chain = config.visionModelChain().map { model ->
+            create(config.copy(visionModel = model), client, mediaResolution = mediaRes)
+        }
         return ResilientVisionProvider(
-            listOf(create(config.copy(visionModel = model), client), create(config, client)),
+            chain = chain.ifEmpty { listOf(create(config, client, mediaResolution = mediaRes)) },
+            onFallback = onFallback,
+            latencyTracker = latencyTracker,
+            onLatencySample = onLatencySample,
         )
     }
 
-    fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
+    /** Stronger reasoning model used to recover after repeated failed steps, or null when not configured. */
+    fun createThinking(
+        config: ProviderConfig,
+        client: OkHttpClient = slowOrThinkingHttpClient(),
+    ): VisionProvider? {
+        val model = config.thinkingModel.trim()
+        if (model.isEmpty() || model == config.visionModel.trim()) return null
+        return ResilientVisionProvider(
+            listOf(
+                create(config.copy(visionModel = model), client, mediaResolution = "MEDIA_RESOLUTION_MEDIUM"),
+                create(config, client, mediaResolution = "MEDIA_RESOLUTION_MEDIUM"),
+            ),
+        )
+    }
+
+    /** Probes up to [maxCandidates] models from the configured chain and returns working ones sorted fastest first. */
+    suspend fun benchmarkFastest(
+        config: ProviderConfig,
+        maxCandidates: Int = 3,
+        client: OkHttpClient = probeClient,
+    ): List<Pair<String, Long>> {
+        val candidates = config.visionModelChain().take(maxCandidates.coerceAtLeast(1))
+        val results = mutableListOf<Pair<String, Long>>()
+        for (model in candidates) {
+            val provider = create(config.copy(visionModel = model), client)
+            val start = System.currentTimeMillis()
+            if (provider.testConnection().isSuccess) {
+                val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                results += model to elapsed
+            }
+        }
+        return results.sortedBy { it.second }
+    }
+
+    fun fastHttpClient(): OkHttpClient = fastClient
+
+    fun slowOrThinkingHttpClient(): OkHttpClient = slowOrThinkingClient
+
+    fun defaultHttpClient(): OkHttpClient = fastClient
 }
 
 private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -81,6 +151,7 @@ class GeminiVisionProvider(
     private val apiKey: String,
     private val baseUrl: String,
     private val client: OkHttpClient = VisionProviderFactory.defaultHttpClient(),
+    private val mediaResolution: String? = "MEDIA_RESOLUTION_LOW",
 ) : VisionProvider {
     override val name: String = "gemini:$model"
 
@@ -93,14 +164,15 @@ class GeminiVisionProvider(
         val cleanModel = model.removePrefix("models/")
         val url = "$baseUrl/models/$cleanModel:generateContent"
 
+        val hasImage = screenshotJpeg != null && screenshotJpeg.isNotEmpty()
         val parts = JSONArray()
-        if (screenshotJpeg != null && screenshotJpeg.isNotEmpty()) {
+        if (hasImage) {
             parts.put(
                 JSONObject().put(
                     "inline_data",
                     JSONObject()
                         .put("mime_type", "image/jpeg")
-                        .put("data", encodeBase64(screenshotJpeg)),
+                        .put("data", encodeBase64(screenshotJpeg!!)),
                 ),
             )
         }
@@ -112,6 +184,9 @@ class GeminiVisionProvider(
             .put("maxOutputTokens", outputBudget(768, thinking))
             .put("responseMimeType", "application/json")
         if (thinking != null) genConfig.put("thinkingConfig", thinking)
+        if (hasImage && !mediaResolution.isNullOrBlank()) {
+            genConfig.put("mediaResolution", mediaResolution)
+        }
 
         val payload = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
@@ -139,9 +214,11 @@ class GeminiVisionProvider(
 
     private fun executeGenerate(url: String, payload: JSONObject): String {
         val first = postOnce(url, payload)
-        if (first.first == 400 && payload.optJSONObject("generationConfig")?.has("thinkingConfig") == true) {
-            // Retry once without thinkingConfig if a specific model rejects the parameter.
-            payload.getJSONObject("generationConfig").remove("thinkingConfig")
+        val genConfig = payload.optJSONObject("generationConfig")
+        if (first.first == 400 && genConfig != null && (genConfig.has("thinkingConfig") || genConfig.has("mediaResolution"))) {
+            // Retry once without optional tuning fields if a specific model rejects them.
+            genConfig.remove("thinkingConfig")
+            genConfig.remove("mediaResolution")
             val retry = postOnce(url, payload)
             if (retry.first !in 200..299) {
                 throw IOException("Gemini HTTP ${retry.first}: ${sanitizeError(retry.second, apiKey)}")
