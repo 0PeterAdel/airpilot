@@ -1,0 +1,4 @@
+- Turbo Navigation: bilingual Arabic/English open_app (<200 ms), instant settings/web/search shortcuts, find_and_tap, and Anti-Loop recovery.
+- Fixed Xiaomi/HyperOS Accessibility disconnect after swiping AirPilot from Recents.
+- Added opt-in floating OLED Answer Card and Digital Assistant launch gesture.
+- Strengthened Apache 2.0 attribution (NOTICE, per-file SPDX headers, CITATION.cff).

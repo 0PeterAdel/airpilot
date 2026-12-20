@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.0 (Turbo Navigation, HyperOS Accessibility Fix & Attribution)
+- **Turbo Navigation Engine (`PR #17`)**: Added bilingual Arabic/English `open_app(query)` via `PackageManager` (`<200 ms`, zero home-screen swiping), instant `list_installed_apps`, `open_settings`, `web_search`, `open_url` (validated `http/https`), `find_and_tap` (protected by `OnDeviceSafetyGate`), `LoopDetector` Anti-Loop recovery, immediate `+300 ms` screen refresh, opt-in floating OLED Answer Card, and Digital Assistant launch gesture.
+- **HyperOS / Xiaomi Accessibility Recovery (`PR #16`)**: Fixed post-swipe Accessibility disconnect and ghost-enabled OS state detection via `AccessibilityHealth` so users are no longer falsely prompted to re-enable AirPilot Controls.
+- **Launch Website (`PR #18–#20`)**: Published and rebuilt [0peteradel.github.io/airpilot](https://0peteradel.github.io/airpilot/) with Daylight Studio × Pure OLED Hardware design, interactive 4-state simulator (zero ghost overlap), uncropped Android 15 screenshots, and native Arabic RTL.
+- **Attribution & Provenance Hardening**: Strengthened Apache 2.0 `NOTICE` (Section 4(d) attribution & Section 6 trademark non-grant), added per-file `SPDX-License-Identifier: Apache-2.0` headers across all Kotlin source/test and web files, added `CITATION.cff`, and documented `Trademarks & Attribution` in `README.md`.
+
 ## v1.0.1 (Universal Android 11–16 Support)
 - **Android 11–12 (`API 30–32`) Support**: Lowered `minSdk` from `33` to `30` inside a single universal `AirPilot.apk` supporting **Android 11–16**.
 - **Runtime-Adaptive Accessibility IME Bridge**: Isolated Android 13+'s `InputMethod.AccessibilityInputConnection` inside an `@RequiresApi(33)` helper (`res/xml-v33/accessibility.xml` + `Api33ImeHelper`), falling back cleanly to `ACTION_SET_TEXT` and `ACTION_IME_ENTER` on Android 11–12.

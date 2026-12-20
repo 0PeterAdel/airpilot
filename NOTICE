@@ -1,6 +1,24 @@
 AirPilot
-Copyright 2026 Peter Adel / AirPilot contributors
+Copyright 2026 Peter Adel / AirPilot Contributors
 
-This product is licensed under the Apache License, Version 2.0.
-See LICENSE for the full license text and THIRD_PARTY_NOTICES.md
-for runtime library notices.
+Official Repository: https://github.com/0PeterAdel/airpilot
+Official Website:    https://0peteradel.github.io/airpilot/
+License:             Apache License, Version 2.0 (see LICENSE)
+
+ATTRIBUTION NOTICE (Apache License 2.0, Section 4(d))
+Any redistribution of AirPilot source code, compiled binaries, or derivative
+and modified works must retain this NOTICE file in full and include a readable
+attribution credit naming "AirPilot" and linking to the official repository
+(https://github.com/0PeterAdel/airpilot) in accompanying documentation, release
+notes, and/or an About or third-party-notices screen wherever such notices
+ordinarily appear.
+
+TRADEMARK NOTICE (Apache License 2.0, Section 6)
+The Apache License 2.0 does not grant permission to use the trade names,
+trademarks, service marks, or logos of "AirPilot" (including the AirPilot Orb
+and rounded glider cursor marks) to endorse, brand, or redistribute forks or
+derivative products without prior written permission from the project owner,
+except as required for reasonable and customary attribution describing the
+origin of the Work.
+
+For third-party runtime dependency notices, see THIRD_PARTY_NOTICES.md.

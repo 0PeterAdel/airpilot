@@ -1,3 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Peter Adel / AirPilot Contributors
+   https://github.com/0PeterAdel/airpilot */
+
 /* ==========================================================================
    AirPilot Launch Website — Interactive Engine
    Zero dependencies, volumetric orb, real Android 15 phone simulator,
