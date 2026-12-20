@@ -107,16 +107,11 @@
   </header>
 
   <main id="main">
-    <!-- HERO (Flagship OLED + Volumetric Orb + Orbiting Liquid-Glass Satellites) -->
-    <section class="hero" aria-labelledby="hero-title">
+    <!-- HERO (Pure OLED + Sculptural Rounded 3D Cursor — Zero Circle) -->
+    <section class="hero" data-enter aria-labelledby="hero-title">
       <div class="hero-backdrop" aria-hidden="true">
         <div class="hero-bloom hero-bloom-primary"></div>
         <div class="hero-bloom hero-bloom-secondary"></div>
-        <svg class="hero-rings-svg" viewBox="0 0 800 800" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="400" cy="400" r="220" stroke="currentColor" stroke-width="1"/>
-          <circle cx="400" cy="400" r="305" stroke="currentColor" stroke-width="1"/>
-          <circle cx="400" cy="400" r="390" stroke="currentColor" stroke-width="1" stroke-dasharray="3 12"/>
-        </svg>
       </div>
 
       <div class="container hero-grid">
@@ -162,48 +157,94 @@
         </div>
 
         <div class="hero-visual">
-          <div class="orb-scene" id="hero-parallax-scene">
-            <svg class="orb-ticks" viewBox="0 0 460 460" fill="none" aria-hidden="true">
-              <circle cx="230" cy="230" r="206" stroke="currentColor" stroke-width="1" stroke-dasharray="2 10" opacity="0.32"/>
-              <circle cx="230" cy="230" r="184" stroke="currentColor" stroke-width="1" opacity="0.14"/>
-              <path d="M230 14v12M230 434v12M14 230h12M434 230h12" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
-            </svg>
+          <div class="cursor-stage" id="hero-cursor-stage" role="button" tabindex="0" aria-label="Interactive AirPilot rounded cursor — click or press Enter to pulse">
+            <div class="cursor-floor-glow" aria-hidden="true"></div>
 
-            <div class="orb-canvas-wrap" id="orb-tilt">
-              <canvas id="orb-canvas" class="orb-canvas" width="460" height="460" role="img" aria-label="Animated AirPilot luminous cobalt and cyan orb with white glider icon"></canvas>
-            </div>
+            <div class="cursor-arrive-wrap">
+              <div class="cursor-glide-wrap">
+                <div class="cursor-spring-wrap" id="hero-cursor-spring">
+                  <div class="cursor-press-wrap" id="hero-cursor-press">
+                    <svg id="hero-cursor-svg" class="hero-cursor-svg" viewBox="0 0 320 320" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="curExtrudeGrad" x1="88" y1="68" x2="246" y2="256" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#22D3EE"/>
+                          <stop offset="52%" stop-color="#3B82F6"/>
+                          <stop offset="100%" stop-color="#0C4A6E"/>
+                        </linearGradient>
+                        <linearGradient id="curBodyGrad" x1="84" y1="60" x2="238" y2="250" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#FFFFFF"/>
+                          <stop offset="48%" stop-color="#F0F9FF"/>
+                          <stop offset="82%" stop-color="#CBEAFE"/>
+                          <stop offset="100%" stop-color="#7DD3FC"/>
+                        </linearGradient>
+                        <linearGradient id="curRimGrad" x1="78" y1="54" x2="244" y2="248" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stop-color="#FFFFFF"/>
+                          <stop offset="55%" stop-color="#BAE6FD" stop-opacity="0.58"/>
+                          <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.88"/>
+                        </linearGradient>
+                        <linearGradient id="curSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+                          <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+                          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+                        </linearGradient>
+                        <clipPath id="cur-body-clip">
+                          <path d="M 98.8 66.5 L 231.2 139.5 Q 256 153 230.7 157.7 L 185.4 168.8 Q 164 174 155.5 194.3 L 137.3 237.9 Q 127 262 121.6 234.8 L 82.4 79.2 Q 75 51 98.8 66.5 Z"/>
+                        </clipPath>
+                      </defs>
 
-            <div class="hero-satellites">
-              <a href="#demo" class="hero-sat hero-sat-hud" data-depth="1.2">
-                <span class="hero-sat-fft" aria-hidden="true">
-                  <span class="hero-sat-bar"></span>
-                  <span class="hero-sat-bar"></span>
-                  <span class="hero-sat-bar"></span>
-                  <span class="hero-sat-bar"></span>
-                  <span class="hero-sat-bar"></span>
-                </span>
-                <span class="hero-sat-label" data-i18n="sat_hud_label">Listening…</span>
-                <span class="hero-sat-stop" aria-hidden="true"></span>
-              </a>
+                      <!-- Precision Nose-Tip Click Ripples (hidden at rest, fire on arrival & click) -->
+                      <circle class="cur-ripple cur-ripple-1" cx="84" cy="62" r="14" stroke-width="2"/>
+                      <circle class="cur-ripple cur-ripple-2" cx="84" cy="62" r="14" stroke-width="1.4"/>
 
-              <div class="hero-sat hero-sat-action" data-depth="1.5">
-                <svg class="hero-sat-icon hero-sat-icon-cyan" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-cursor"/></svg>
-                <span class="hero-sat-mono" translate="no">open_app("WhatsApp")</span>
-                <span class="hero-sat-pill hero-sat-pill-ok" translate="no">180ms</span>
-              </div>
+                      <!-- Delicate Aerodynamic Wake Arcs (zero circles) -->
+                      <path class="cur-wake cur-wake-1" d="M 192 224 Q 224 214 248 190" stroke-width="1.6" stroke-linecap="round"/>
+                      <path class="cur-wake cur-wake-2" d="M 176 248 Q 218 236 254 206" stroke-width="1.2" stroke-linecap="round"/>
 
-              <div class="hero-sat hero-sat-shield" data-depth="0.9">
-                <svg class="hero-sat-icon hero-sat-icon-ok" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-shield"/></svg>
-                <span class="hero-sat-stack">
-                  <span class="hero-sat-title" data-i18n="sat_mem_title">SQLite · On-device</span>
-                  <span class="hero-sat-sub" data-i18n="sat_mem_sub">0 cloud sync</span>
-                </span>
+                      <!-- 3D Extruded Cyan/Cobalt Thickness Layer -->
+                      <path
+                        transform="translate(8 13)"
+                        d="M 98.8 66.5 L 231.2 139.5 Q 256 153 230.7 157.7 L 185.4 168.8 Q 164 174 155.5 194.3 L 137.3 237.9 Q 127 262 121.6 234.8 L 82.4 79.2 Q 75 51 98.8 66.5 Z"
+                        fill="url(#curExtrudeGrad)"
+                      />
+
+                      <!-- Subtle Inner Contact Shadow Layer -->
+                      <path
+                        transform="translate(3 5)"
+                        d="M 98.8 66.5 L 231.2 139.5 Q 256 153 230.7 157.7 L 185.4 168.8 Q 164 174 155.5 194.3 L 137.3 237.9 Q 127 262 121.6 234.8 L 82.4 79.2 Q 75 51 98.8 66.5 Z"
+                        fill="#070D1C"
+                        fill-opacity="0.34"
+                      />
+
+                      <!-- Primary Softly-Rounded Satin Glass-Titanium Body -->
+                      <path
+                        d="M 98.8 66.5 L 231.2 139.5 Q 256 153 230.7 157.7 L 185.4 168.8 Q 164 174 155.5 194.3 L 137.3 237.9 Q 127 262 121.6 234.8 L 82.4 79.2 Q 75 51 98.8 66.5 Z"
+                        fill="url(#curBodyGrad)"
+                        stroke="url(#curRimGrad)"
+                        stroke-width="2.2"
+                        stroke-linejoin="round"
+                      />
+
+                      <!-- Clipped Diagonal Specular Sheen Sweep -->
+                      <g clip-path="url(#cur-body-clip)">
+                        <rect class="cur-sheen" x="-80" y="0" width="76" height="320" fill="url(#curSheenGrad)" transform="rotate(24 160 160)"/>
+                      </g>
+
+                      <!-- Soft Inner Leading-Edge Specular Rib -->
+                      <path
+                        d="M 96 76 Q 89 72 91 81 L 122 204"
+                        stroke="#FFFFFF"
+                        stroke-opacity="0.88"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="hero-visual-foot">
-            <span class="orb-status sr-only" data-i18n="orb_caption">Live voice &amp; screen orb</span>
             <button id="orb-motion-toggle" class="motion-toggle" type="button" aria-pressed="false">
               <svg class="icon-sm" aria-hidden="true"><use id="orb-toggle-icon" href="#ic-pause"/></svg>
               <span id="orb-toggle-label" data-i18n="orb_pause">Pause</span>

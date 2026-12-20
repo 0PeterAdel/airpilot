@@ -498,9 +498,10 @@
   const orbToggleBtn = document.getElementById("orb-motion-toggle");
   const orbToggleIcon = document.getElementById("orb-toggle-icon");
   const orbToggleLabel = document.getElementById("orb-toggle-label");
-  const orbCanvas = document.getElementById("orb-canvas");
-  const orbTilt = document.getElementById("orb-tilt");
-  const heroParallax = document.getElementById("hero-parallax-scene");
+  const heroCursorStage = document.getElementById("hero-cursor-stage");
+  const heroCursorSpring = document.getElementById("hero-cursor-spring");
+  const heroCursorPress = document.getElementById("hero-cursor-press");
+  const heroCursorSvg = document.getElementById("hero-cursor-svg");
 
   /* Phone simulator elements */
   const demoCursor = document.getElementById("demo-cursor");
@@ -1006,171 +1007,103 @@
     });
   });
 
-  /* Volumetric AirPilot Orb Canvas (Multi-lobe caustic plasma + waveform ring + glass crescent) */
-  let rafId = null;
-  let orbPhase = 0.85;
+  /* Sculptural Rounded 3D Cursor — Damped Spring Physics & Interactive Click Pulse */
+  const spring = {
+    x: 0,
+    y: 0,
+    r: 0,
+    vx: 0,
+    vy: 0,
+    vr: 0,
+    tx: 0,
+    ty: 0,
+    tr: 0,
+    rafId: null,
+    lastTime: 0,
+  };
+  let pressTimer = null;
 
-  function drawOrb(phase) {
-    if (!orbCanvas) return;
-    const ctx = orbCanvas.getContext("2d");
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 460;
-    if (orbCanvas.width !== size * dpr) {
-      orbCanvas.width = size * dpr;
-      orbCanvas.height = size * dpr;
+  function stopSpringLoop() {
+    if (spring.rafId !== null) {
+      cancelAnimationFrame(spring.rafId);
+      spring.rafId = null;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
-
-    const cx = size / 2;
-    const cy = size / 2;
-    const pulse = 1 + Math.sin(phase * 1.4) * 0.022;
-    const radius = 122 * pulse;
-
-    // 1. Atmospheric outer bloom
-    const halo = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, 218);
-    halo.addColorStop(0, "rgba(34, 211, 238, 0.28)");
-    halo.addColorStop(0.45, "rgba(59, 130, 246, 0.16)");
-    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 218, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 2. Subtle 24-tick radial voice waveform halo
-    ctx.save();
-    for (let i = 0; i < 24; i += 1) {
-      const ang = (i / 24) * Math.PI * 2 + phase * 0.14;
-      const amp = 6 + Math.abs(Math.sin(phase * 2.1 + i * 0.7)) * 12;
-      const r0 = radius + 22;
-      const r1 = r0 + amp;
-      ctx.strokeStyle = i % 2 === 0 ? "rgba(34, 211, 238, 0.38)" : "rgba(59, 130, 246, 0.26)";
-      ctx.lineWidth = 2;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
-      ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 3. Precision counter-rotating orbital arcs
-    ctx.save();
-    ctx.strokeStyle = "rgba(34, 211, 238, 0.3)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 44, phase * 0.38, phase * 0.38 + Math.PI * 0.56);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(59, 130, 246, 0.28)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 54, -phase * 0.25 + 2.1, -phase * 0.25 + 3.25);
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. Clipped deep obsidian-cobalt sphere with caustic plasma lobes
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.clip();
-
-    const baseGrad = ctx.createRadialGradient(cx - 28, cy - 34, 18, cx, cy, radius * 1.15);
-    baseGrad.addColorStop(0, "#1D4ED8");
-    baseGrad.addColorStop(0.55, "#0F1E4A");
-    baseGrad.addColorStop(1, "#050B1C");
-    ctx.fillStyle = baseGrad;
-    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-
-    ctx.globalCompositeOperation = "screen";
-
-    const lobes = [
-      {
-        x: cx - 36 + Math.cos(phase * 0.9) * 26,
-        y: cy - 32 + Math.sin(phase * 0.75) * 22,
-        r: radius * 0.92,
-        c0: "rgba(103, 232, 249, 0.85)",
-        c1: "rgba(34, 211, 238, 0)",
-      },
-      {
-        x: cx + 38 + Math.sin(phase * 0.65) * 22,
-        y: cy + 28 + Math.cos(phase * 0.85) * 20,
-        r: radius * 0.88,
-        c0: "rgba(59, 130, 246, 0.78)",
-        c1: "rgba(37, 99, 235, 0)",
-      },
-      {
-        x: cx + Math.cos(phase * 1.1 + 1.8) * 32,
-        y: cy - 12 + Math.sin(phase * 0.95 + 1.2) * 28,
-        r: radius * 0.72,
-        c0: "rgba(165, 243, 252, 0.52)",
-        c1: "rgba(34, 211, 238, 0)",
-      },
-    ];
-
-    lobes.forEach((l) => {
-      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
-      g.addColorStop(0, l.c0);
-      g.addColorStop(1, l.c1);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Bottom-right cyan bounce rim inside sphere
-    const bounce = ctx.createRadialGradient(cx + 58, cy + 68, 8, cx + 52, cy + 60, radius * 0.85);
-    bounce.addColorStop(0, "rgba(34, 211, 238, 0.48)");
-    bounce.addColorStop(1, "rgba(34, 211, 238, 0)");
-    ctx.fillStyle = bounce;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalCompositeOperation = "source-over";
-
-    // Crisp top-left glass specular crescent
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius - 10, Math.PI * 1.12, Math.PI * 1.48);
-    ctx.stroke();
-
-    ctx.restore();
-
-    // Outer optical rim stroke
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    // 5. Centered signature AirPilot white glider with subtle depth shadow
-    ctx.save();
-    ctx.translate(cx, cy + Math.sin(phase * 1.25) * 3.5);
-    ctx.scale(2.5, 2.5);
-    ctx.shadowColor = "rgba(10, 20, 48, 0.55)";
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 6;
-    ctx.fillStyle = "#FFFFFF";
-    ctx.beginPath();
-    ctx.moveTo(-14, -12);
-    ctx.lineTo(18, -1.5);
-    ctx.lineTo(2.5, 4);
-    ctx.lineTo(-2.8, 17.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    spring.lastTime = 0;
   }
 
-  function stepOrb() {
-    if (orbPaused) {
-      rafId = null;
+  function tickSpring(now) {
+    if (!heroCursorSpring || orbPaused || reducedMotionQuery.matches) {
+      stopSpringLoop();
       return;
     }
-    orbPhase += 0.016;
-    drawOrb(orbPhase);
-    rafId = requestAnimationFrame(stepOrb);
+    const dt = spring.lastTime ? Math.min((now - spring.lastTime) / 1000, 0.032) : 0.016;
+    spring.lastTime = now;
+
+    // Critically damped harmonic spring (stiffness 140, damping 22)
+    const k = 140;
+    const d = 22;
+
+    const ax = (spring.tx - spring.x) * k - spring.vx * d;
+    const ay = (spring.ty - spring.y) * k - spring.vy * d;
+    const ar = (spring.tr - spring.r) * k - spring.vr * d;
+
+    spring.vx += ax * dt;
+    spring.vy += ay * dt;
+    spring.vr += ar * dt;
+
+    spring.x += spring.vx * dt;
+    spring.y += spring.vy * dt;
+    spring.r += spring.vr * dt;
+
+    heroCursorSpring.style.transform = `translate3d(${spring.x.toFixed(2)}px, ${spring.y.toFixed(2)}px, 0) rotate(${spring.r.toFixed(2)}deg)`;
+
+    const settled =
+      Math.abs(spring.tx - spring.x) < 0.05 &&
+      Math.abs(spring.ty - spring.y) < 0.05 &&
+      Math.abs(spring.tr - spring.r) < 0.03 &&
+      Math.abs(spring.vx) < 0.05 &&
+      Math.abs(spring.vy) < 0.05 &&
+      Math.abs(spring.vr) < 0.03;
+
+    if (settled) {
+      spring.x = spring.tx;
+      spring.y = spring.ty;
+      spring.r = spring.tr;
+      spring.vx = 0;
+      spring.vy = 0;
+      spring.vr = 0;
+      heroCursorSpring.style.transform = `translate3d(${spring.x.toFixed(2)}px, ${spring.y.toFixed(2)}px, 0) rotate(${spring.r.toFixed(2)}deg)`;
+      stopSpringLoop();
+      return;
+    }
+
+    spring.rafId = requestAnimationFrame(tickSpring);
+  }
+
+  function wakeSpring() {
+    if (!heroCursorSpring || orbPaused || reducedMotionQuery.matches) return;
+    if (spring.rafId === null) {
+      spring.lastTime = 0;
+      spring.rafId = requestAnimationFrame(tickSpring);
+    }
+  }
+
+  function triggerCursorRipple() {
+    if (!heroCursorSvg || orbPaused || reducedMotionQuery.matches) return;
+    heroCursorSvg.removeAttribute("data-ripple");
+    void heroCursorSvg.getBoundingClientRect();
+    heroCursorSvg.setAttribute("data-ripple", "true");
+  }
+
+  function pulseHeroCursor() {
+    if (heroCursorPress) {
+      heroCursorPress.setAttribute("data-pressing", "true");
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        heroCursorPress.removeAttribute("data-pressing");
+      }, 115);
+    }
+    triggerCursorRipple();
   }
 
   function syncOrbToggleUi() {
@@ -1179,13 +1112,22 @@
     orbToggleIcon.setAttribute("href", orbPaused ? "#ic-play" : "#ic-pause");
     orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
     if (orbPaused) {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      spring.tx = 0;
+      spring.ty = 0;
+      spring.tr = 0;
+      spring.x = 0;
+      spring.y = 0;
+      spring.r = 0;
+      spring.vx = 0;
+      spring.vy = 0;
+      spring.vr = 0;
+      stopSpringLoop();
+      if (heroCursorSpring) {
+        heroCursorSpring.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
       }
-      drawOrb(orbPhase);
-    } else if (rafId === null) {
-      rafId = requestAnimationFrame(stepOrb);
+      if (heroCursorSvg) {
+        heroCursorSvg.removeAttribute("data-ripple");
+      }
     }
   }
 
@@ -1202,26 +1144,41 @@
     runDemoSequence(activeDemoState);
   });
 
-  /* Subtle layered parallax on fine pointers only (desktop Hero stage) */
-  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches && heroParallax && orbTilt) {
-    const sats = Array.from(heroParallax.querySelectorAll(".hero-sat"));
-    heroParallax.addEventListener("pointermove", (e) => {
-      if (orbPaused || window.innerWidth <= 960) return;
-      const r = heroParallax.getBoundingClientRect();
-      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-      const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-      orbTilt.style.transform = `translate3d(${(dx * 5).toFixed(1)}px, ${(dy * 5).toFixed(1)}px, 0)`;
-      sats.forEach((sat) => {
-        const d = Number(sat.getAttribute("data-depth")) || 1;
-        sat.style.transform = `translate3d(${(dx * 6 * d).toFixed(1)}px, ${(dy * 6 * d).toFixed(1)}px, 0)`;
-      });
+  if (heroCursorStage) {
+    heroCursorStage.addEventListener("click", pulseHeroCursor);
+    heroCursorStage.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        pulseHeroCursor();
+      }
     });
-    heroParallax.addEventListener("pointerleave", () => {
-      orbTilt.style.transform = "translate3d(0, 0, 0)";
-      sats.forEach((sat) => {
-        sat.style.transform = "translate3d(0, 0, 0)";
+
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      heroCursorStage.addEventListener("pointermove", (e) => {
+        if (orbPaused || reducedMotionQuery.matches || window.innerWidth <= 960) return;
+        const rect = heroCursorStage.getBoundingClientRect();
+        const dx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+        const dy = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+        spring.tx = Math.max(-1, Math.min(1, dx)) * 18;
+        spring.ty = Math.max(-1, Math.min(1, dy)) * 14;
+        spring.tr = Math.max(-1, Math.min(1, dx)) * 5.5;
+        wakeSpring();
       });
-    });
+
+      heroCursorStage.addEventListener("pointerleave", () => {
+        spring.tx = 0;
+        spring.ty = 0;
+        spring.tr = 0;
+        wakeSpring();
+      });
+    }
+  }
+
+  /* One subtle arrival nose-tip ripple right after cursor settles */
+  if (!orbPaused && !reducedMotionQuery.matches) {
+    setTimeout(() => {
+      if (!orbPaused && !reducedMotionQuery.matches) triggerCursorRipple();
+    }, 800);
   }
 
   /* Initial state from URL / localStorage */
