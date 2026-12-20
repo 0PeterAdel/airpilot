@@ -8,12 +8,12 @@
 
 <p align="center">
   <strong>Open-source, free-tier-friendly Android voice &amp; vision agent.</strong><br>
-  Control apps using your own AI keys — <strong>no proxy server, no subscription, 847&nbsp;KB universal APK.</strong>
+  Control apps using your own AI keys — <strong>no proxy server, no subscription, 850&nbsp;KB universal APK.</strong>
 </p>
 
 <p align="center">
   <a href="https://0peteradel.github.io/airpilot/"><strong>Website</strong></a> ·
-  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (847&nbsp;KB)</strong></a> ·
+  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (850&nbsp;KB)</strong></a> ·
   <a href="#quick-start">English</a> ·
   <a href="#البدء-السريع-بالعربية">العربية</a> ·
   <a href="docs/providers-guide.md">Providers Guide</a>
@@ -34,7 +34,7 @@
 
 | Capability | **AirPilot** | Paid proxy agents | Heavy multi-APK agents |
 |---|---|---|---|
-| **Universal APK size** | **0.83&nbsp;MB (`847 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
+| **Universal APK size** | **0.83&nbsp;MB (`850 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
 | **Live voice + screen** | **Free Gemini Live key** | Paid monthly plan | Paid OpenAI key required |
 | **Android compatibility** | **Android 11–16 (`API 30+`)** | Varies by service | Android 12+ (shots 14+) |
 | **On-device memory** | **Local SQLite + App Playbooks** | Stored on vendor cloud | Stateless per request |
@@ -76,10 +76,10 @@
 
 ## Quick Start
 
-1. **Install the universal APK (`Android 11–16`, `847 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0) — or install in one line via ADB (no Play Protect prompt):
+1. **Install the universal APK (`Android 11–16`, `850 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0) — or install in one line via ADB (no Play Protect prompt):
    ```bash
    curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && \
-     echo "b5b0f3bfe791f7793457975ad82d890cee16b9f27903770f86a50757ca3284b7  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
+     echo "18fd389bbcdba66373dac249ca016c9cdde390633118c5a09c89079306b82485  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
      adb install -r ~/Downloads/AirPilot.apk
    ```
    > Future releases are delivered automatically via AirPilot's mandatory in-app updater with on-device SHA-256 verification.
@@ -95,7 +95,7 @@
 
 ## البدء السريع بالعربية
 
-1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `847 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0)، أو عبر ADB مباشرة بدون رسالة Play Protect:
+1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `850 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0)، أو عبر ADB مباشرة بدون رسالة Play Protect:
    ```bash
    curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && adb install -r ~/Downloads/AirPilot.apk
    ```
