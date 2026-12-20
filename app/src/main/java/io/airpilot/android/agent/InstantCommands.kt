@@ -52,9 +52,9 @@ object InstantCommands {
     private val ALARM_EN = Regex("^set\\s+alarm\\s+(?:for\\s+)?(\\d{1,2}(?::\\d{2})?)$", RegexOption.IGNORE_CASE)
     private val ALARM_AR = Regex("^(?:اضبط|اظبط|اعمل)\\s+(?:ال)?منبه\\s+(?:الساعة\\s+|الساعه\\s+)?(\\d{1,2}(?::\\d{2})?)$")
 
-    private val MEDIA_PAUSE = Regex("^(?:pause|pause\\s+music|play\\s+music|وقف\\s+(?:ال)?اغني[ةه]|وقف\\s+(?:ال)?موسيقي|وقف\\s+(?:ال)?موسيقى|شغل\\s+(?:ال)?اغني[ةه])$", RegexOption.IGNORE_CASE)
-    private val MEDIA_NEXT = Regex("^(?:next\\s+song|next\\s+track|الاغني[ةه]\\s+الجاي[ةه]|الأغني[ةه]\\s+الجاي[ةه])$", RegexOption.IGNORE_CASE)
-    private val MEDIA_PREV = Regex("^(?:previous\\s+song|previous\\s+track|الاغني[ةه]\\s+اللي\\s+فاتت|الأغني[ةه]\\s+اللي\\s+فاتت)$", RegexOption.IGNORE_CASE)
+    private val MEDIA_PAUSE = Regex("^(?:pause|pause\\s+music|play\\s+music|وقف\\s+(?:ال)?[اأ]غني[ةه]|وقف\\s+(?:ال)?موسيقي|وقف\\s+(?:ال)?موسيقى|شغل\\s+(?:ال)?[اأ]غني[ةه])$", RegexOption.IGNORE_CASE)
+    private val MEDIA_NEXT = Regex("^(?:next\\s+song|next\\s+track|(?:ال)?[اأ]غني[ةه]\\s+الجاي[ةه])$", RegexOption.IGNORE_CASE)
+    private val MEDIA_PREV = Regex("^(?:previous\\s+song|previous\\s+track|(?:ال)?[اأ]غني[ةه]\\s+اللي\\s+فاتت)$", RegexOption.IGNORE_CASE)
     private val VOLUME_UP = Regex("^(?:volume\\s+up|louder|علي\\s+(?:ال)?صوت|علّي\\s+(?:ال)?صوت)$", RegexOption.IGNORE_CASE)
     private val VOLUME_DOWN = Regex("^(?:volume\\s+down|quieter|وطي\\s+(?:ال)?صوت|وطّي\\s+(?:ال)?صوت)$", RegexOption.IGNORE_CASE)
     private val VOLUME_MUTE = Regex("^(?:mute|اكتم\\s+(?:ال)?صوت)$", RegexOption.IGNORE_CASE)

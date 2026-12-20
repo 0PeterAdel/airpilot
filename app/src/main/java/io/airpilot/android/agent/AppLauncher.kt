@@ -400,17 +400,18 @@ object AppLauncher {
 
     internal fun findSearchControl(elements: List<UiElement>): UiElement? {
         if (elements.isEmpty()) return null
-        val keywords = listOf(
-            "search_src_text", "search_bar", "search_button", "menu_search",
-            "ابحث في", "search", "بحث", "ابحث",
-        )
+        val exactIds = setOf("search_src_text", "search_bar", "search_button", "menu_search")
+        val generalHints = listOf("ابحث في", "search", "بحث", "ابحث")
         return elements
             .filter { el -> (el.clickable || el.editable) && el.label.isNotBlank() }
             .mapNotNull { el ->
                 val lower = normalizeText(el.label)
-                val matchIdx = keywords.indexOfFirst { lower.contains(normalizeText(it)) }
-                if (matchIdx < 0) return@mapNotNull null
-                var score = (keywords.size - matchIdx) * 10
+                var score = when {
+                    exactIds.any { lower.contains(normalizeText(it)) } -> 60
+                    generalHints.any { lower == normalizeText(it) } -> 50
+                    generalHints.any { lower.contains(normalizeText(it)) } -> 35
+                    else -> return@mapNotNull null
+                }
                 if (el.editable) score += 25
                 // Prefer search bars/icons near the top of the screen over bottom items
                 score -= (el.centerY / 200)
