@@ -2,7 +2,8 @@ AirPilot is a privacy-first, open-source Android (11–16) voice and screen agen
 
 Highlights:
 • Gemini Live Mode: real-time bidirectional voice + screen control over WebSocket.
-• Turbo Navigation & Bilingual Shortcuts: instant Arabic & English open_app (<200 ms), settings/web/search shortcuts, find_and_tap, Anti-Loop recovery, and optional OLED Answer Card.
+• Turbo Speed Engine & Slow-Network Mode: adaptive 720p/512p frames, 48 KB WebSocket backpressure protecting live voice, event-driven UI settle, 60s model circuit breaker, UI-Tree Text-First fast path, Speed mode selector, and Pick fastest model benchmark.
+• Compound Macros, Deep-Links & App Skills: 1-step Arabic/English open_app (<200 ms), search_in_app (YouTube, Maps, Play Store, Web deep-links), tap_and_type, scroll_to_text, run_steps, device_shortcut (timers/alarms/dialer/media), and lazy per-app micro-skills with Anti-Loop recovery.
 • Multi-Provider Support: OpenRouter (:free vision models with 1-tap OAuth PKCE sign-in), Google Gemini Free Tier, Groq, local Ollama, or any OpenAI-compatible server.
 • On-Device Memory & Safety Shield: remembers preferences and app playbooks privately in local SQLite with automatic password/OTP/banking exclusion.
 • Clean OLED Interface & OEM Reliability: animated orb, floating voice bars with 1-tap Stop, native Arabic RTL, Quick Settings tile, Home Screen widget, and Xiaomi/HyperOS Accessibility recovery.
