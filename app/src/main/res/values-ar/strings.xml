@@ -40,6 +40,13 @@
     <string name="mode_live">Gemini Live</string>
     <string name="add_widget">أضف الأداة للشاشة الرئيسية</string>
     <string name="home_credit">Apache 2.0 · مفتوح المصدر · بمفاتيحك المجانية</string>
+    <string name="home_enable_accessibility">فعّل «تحكم AirPilot» في إمكانية الوصول للبدء</string>
+    <string name="home_reconnecting_accessibility">جارٍ إعادة الاتصال بتحكم AirPilot…</string>
+    <string name="home_accessibility_killed">أوقف النظام الخدمة — اضغط ابدأ لإعادة تنشيطها</string>
+    <string name="home_connect_gemini_key">اربط مفتاح Google AI Studio لبدء المحادثة الصوتية</string>
+    <string name="ax_killed_title">إعادة تنشيط تحكم AirPilot</string>
+    <string name="ax_killed_body">«%1$s» ما زال مفعّلاً في الإعدادات، لكن النظام أوقف الخدمة عند إغلاق التطبيق من القائمة.\n\n١. افتح إمكانية الوصول ← أوقف «%1$s» ثم فعّله مجدداً.\n٢. لمنع تكرارها: اضبط البطارية ← بلا قيود (وفعّل التشغيل التلقائي على Xiaomi).</string>
+    <string name="open_battery_settings">البطارية / التشغيل التلقائي</string>
     <string name="task_hint">اكتب طلبك لـ AirPilot…</string>
     <string name="speak_task">تحدّث بالمهمة</string>
     <string name="run_task">نفّذ المهمة</string>
@@ -47,6 +54,8 @@
     <!-- Menu -->
     <string name="menu_providers">مزوّد الذكاء الاصطناعي والموديلات</string>
     <string name="menu_memory">الذاكرة والتعلّم</string>
+    <string name="menu_keep_alive">إبقاء الخدمة نشطة</string>
+    <string name="menu_keep_alive_sub">التشغيل التلقائي والبطارية بلا قيود</string>
     <string name="menu_widget">إضافة الأداة للشاشة الرئيسية</string>
     <string name="menu_replay_setup">إعادة الإعداد</string>
     <string name="menu_github">صفحة المشروع على GitHub</string>

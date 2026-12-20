@@ -302,13 +302,17 @@ internal object DarkSheets {
         confirmLabel: String,
         destructive: Boolean = false,
         cancelLabel: String = "Cancel",
+        onCancel: (() -> Unit)? = null,
         onConfirm: () -> Unit,
     ) {
         val dialog = newSheetDialog(context)
         val (shell, body) = sheetShell(context, title, message)
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val cancelBtn = UiKit.pillButton(context, cancelLabel, primary = false).apply {
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener {
+                dialog.dismiss()
+                onCancel?.invoke()
+            }
         }
         val confirmBtn = UiKit.pillButton(
             context,

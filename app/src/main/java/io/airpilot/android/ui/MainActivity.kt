@@ -9,6 +9,9 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -25,6 +28,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
+import io.airpilot.android.accessibility.AccessibilityHealth
+import io.airpilot.android.accessibility.AccessibilityState
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
@@ -54,6 +59,44 @@ class MainActivity : ComponentActivity() {
 
     private var currentStage = Stage.HOME
     private var triedAccessibility = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var axCheckStartedAtMs = 0L
+    private var pendingStartAfterReconnect = false
+
+    private val reconnectRecheckRunnable = Runnable {
+        if (currentStage == Stage.HOME) {
+            refreshHome()
+        }
+        if (pendingStartAfterReconnect) {
+            pendingStartAfterReconnect = false
+            if (ControlAccessibilityService.instance != null) {
+                beginLiveSession()
+            } else {
+                showAccessibilityRecoverySheet()
+            }
+        }
+    }
+
+    private val accessibilityListener: () -> Unit = {
+        runOnUiThread {
+            if (ControlAccessibilityService.instance != null) {
+                mainHandler.removeCallbacks(reconnectRecheckRunnable)
+                val shouldStart = pendingStartAfterReconnect
+                pendingStartAfterReconnect = false
+                if (currentStage == Stage.ACCESS) {
+                    showStage(finishOnboarding())
+                } else if (currentStage == Stage.HOME) {
+                    refreshHome()
+                }
+                if (shouldStart) {
+                    beginLiveSession()
+                }
+            } else if (currentStage == Stage.HOME) {
+                axCheckStartedAtMs = SystemClock.elapsedRealtime()
+                refreshHome()
+            }
+        }
+    }
 
     // Home view references
     private var homeOrb: AirPilotOrbView? = null
@@ -105,18 +148,11 @@ class MainActivity : ComponentActivity() {
         UiKit.applySystemBarPadding(rootFrame, stageContainer, horizDp = 24, topExtraDp = 12, bottomExtraDp = 20)
         setContentView(rootFrame)
 
+        axCheckStartedAtMs = SystemClock.elapsedRealtime()
+        ControlAccessibilityService.addStatusListener(accessibilityListener)
+
         val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
         showStage(initial)
-
-        ControlAccessibilityService.onStatusChanged = {
-            runOnUiThread {
-                if (currentStage == Stage.ACCESS && ControlAccessibilityService.instance != null) {
-                    showStage(finishOnboarding())
-                } else if (currentStage == Stage.HOME) {
-                    refreshHome()
-                }
-            }
-        }
 
         if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
             beginLiveSession()
@@ -132,6 +168,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        axCheckStartedAtMs = SystemClock.elapsedRealtime()
         if (currentStage == Stage.ACCESS) {
             if (ControlAccessibilityService.instance != null) {
                 showStage(finishOnboarding())
@@ -144,7 +181,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        ControlAccessibilityService.onStatusChanged = null
+        mainHandler.removeCallbacks(reconnectRecheckRunnable)
+        ControlAccessibilityService.removeStatusListener(accessibilityListener)
         super.onDestroy()
     }
 
@@ -445,10 +483,25 @@ class MainActivity : ComponentActivity() {
         return frame
     }
 
+    private fun currentAccessibilityState(): AccessibilityState {
+        val elapsed = (SystemClock.elapsedRealtime() - axCheckStartedAtMs).coerceAtLeast(0L)
+        return AccessibilityHealth.currentState(this, elapsed)
+    }
+
+    private fun scheduleReconnectRecheckIfNeeded(state: AccessibilityState) {
+        mainHandler.removeCallbacks(reconnectRecheckRunnable)
+        if (state == AccessibilityState.RECONNECTING) {
+            val elapsed = (SystemClock.elapsedRealtime() - axCheckStartedAtMs).coerceAtLeast(0L)
+            val remaining = (AccessibilityHealth.RECONNECT_GRACE_MS - elapsed).coerceAtLeast(100L)
+            mainHandler.postDelayed(reconnectRecheckRunnable, remaining)
+        }
+    }
+
     private fun refreshHome() {
         val cfg = store.load()
         val running = AgentForegroundService.active != null
-        val axOk = ControlAccessibilityService.instance != null
+        val axState = currentAccessibilityState()
+        scheduleReconnectRecheckIfNeeded(axState)
         val hasLiveKey = cfg.effectiveGeminiLiveKey().isNotBlank()
         val connected = store.connectedProviders()
 
@@ -457,14 +510,16 @@ class MainActivity : ComponentActivity() {
 
         homeStatus?.text = when {
             running -> AgentForegroundService.status.value
-            !axOk -> "Enable AirPilot Controls in Accessibility to start"
-            !hasLiveKey -> "Connect a Google AI Studio key to start live voice"
+            axState == AccessibilityState.RECONNECTING -> getString(R.string.home_reconnecting_accessibility)
+            axState == AccessibilityState.KILLED_BY_SYSTEM -> getString(R.string.home_accessibility_killed)
+            axState == AccessibilityState.DISABLED -> getString(R.string.home_enable_accessibility)
+            !hasLiveKey -> getString(R.string.home_connect_gemini_key)
             else -> "Gemini Live · ${cfg.geminiLiveModel}"
         }
         homeStatus?.setTextColor(
             when {
-                running -> UiKit.CYAN
-                !axOk || !hasLiveKey -> UiKit.AMBER
+                running || axState == AccessibilityState.RECONNECTING -> UiKit.CYAN
+                axState != AccessibilityState.CONNECTED || !hasLiveKey -> UiKit.AMBER
                 else -> UiKit.MUTED
             },
         )
@@ -537,6 +592,7 @@ class MainActivity : ComponentActivity() {
         val items = listOf(
             DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
             DarkSheets.SheetOption("memory", getString(R.string.menu_memory), "Preferences, playbooks & history"),
+            DarkSheets.SheetOption("keep_alive", getString(R.string.menu_keep_alive), getString(R.string.menu_keep_alive_sub)),
             DarkSheets.SheetOption("widget", getString(R.string.menu_widget), "1×1 home screen quick launcher"),
             DarkSheets.SheetOption("replay", getString(R.string.menu_replay_setup), "Run welcome & permission guide"),
             DarkSheets.SheetOption("github", getString(R.string.menu_github), "Source code & releases"),
@@ -545,6 +601,8 @@ class MainActivity : ComponentActivity() {
             when (opt.id) {
                 "providers" -> startActivity(Intent(this, ProviderSettingsActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
+                "keep_alive" -> runCatching { startActivity(AccessibilityHealth.buildKeepAliveIntent(this)) }
+                    .onFailure { openAppInfo() }
                 "widget" -> {
                     if (!AirPilotWidget.requestPin(this)) {
                         Toast.makeText(this, "Pin widgets from your launcher's widget drawer", Toast.LENGTH_SHORT).show()
@@ -565,19 +623,48 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
+    private fun showAccessibilityRecoverySheet() {
+        DarkSheets.showConfirmSheet(
+            context = this,
+            title = getString(R.string.ax_killed_title),
+            message = getString(R.string.ax_killed_body, getString(R.string.controls_name)),
+            confirmLabel = getString(R.string.open_accessibility),
+            cancelLabel = getString(R.string.open_battery_settings),
+            onCancel = {
+                runCatching { startActivity(AccessibilityHealth.buildKeepAliveIntent(this)) }
+                    .onFailure { openAppInfo() }
+            },
+        ) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+
     private fun beginLiveSession() {
-        if (ControlAccessibilityService.instance == null) {
-            DarkSheets.showConfirmSheet(
-                context = this,
-                title = getString(R.string.setup_access_title),
-                message = getString(R.string.setup_access_body),
-                confirmLabel = getString(R.string.open_accessibility),
-            ) {
-                triedAccessibility = true
-                showStage(Stage.ACCESS)
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        when (val axState = currentAccessibilityState()) {
+            AccessibilityState.CONNECTED -> Unit
+            AccessibilityState.RECONNECTING -> {
+                pendingStartAfterReconnect = true
+                scheduleReconnectRecheckIfNeeded(axState)
+                Toast.makeText(this, getString(R.string.home_reconnecting_accessibility), Toast.LENGTH_SHORT).show()
+                return
             }
-            return
+            AccessibilityState.KILLED_BY_SYSTEM -> {
+                showAccessibilityRecoverySheet()
+                return
+            }
+            AccessibilityState.DISABLED -> {
+                DarkSheets.showConfirmSheet(
+                    context = this,
+                    title = getString(R.string.setup_access_title),
+                    message = getString(R.string.setup_access_body),
+                    confirmLabel = getString(R.string.open_accessibility),
+                ) {
+                    triedAccessibility = true
+                    showStage(Stage.ACCESS)
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                return
+            }
         }
         val cfg: ProviderConfig = store.load()
         val error = cfg.validateForMode(SessionMode.GEMINI_LIVE)

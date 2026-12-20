@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 import io.airpilot.android.input.SystemGuards
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * AirPilot's rootless Android Accessibility and IME bridge service.
@@ -36,8 +37,19 @@ class ControlAccessibilityService : AccessibilityService() {
         var instance: ControlAccessibilityService? = null
             private set
 
-        @Volatile
-        var onStatusChanged: (() -> Unit)? = null
+        private val statusListeners = CopyOnWriteArraySet<() -> Unit>()
+
+        fun addStatusListener(listener: () -> Unit) {
+            statusListeners.add(listener)
+        }
+
+        fun removeStatusListener(listener: () -> Unit) {
+            statusListeners.remove(listener)
+        }
+
+        private fun notifyStatusChanged() {
+            statusListeners.forEach { listener -> runCatching { listener() } }
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -57,15 +69,29 @@ class ControlAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        onStatusChanged?.invoke()
+        notifyStatusChanged()
+    }
+
+    override fun onRebind(intent: Intent?) {
+        super.onRebind(intent)
+        instance = this
+        notifyStatusChanged()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         clearBinding()
         dismissEndAlert()
-        instance = null
-        onStatusChanged?.invoke()
-        return false
+        if (instance === this) instance = null
+        notifyStatusChanged()
+        return true
+    }
+
+    override fun onDestroy() {
+        clearBinding()
+        dismissEndAlert()
+        if (instance === this) instance = null
+        notifyStatusChanged()
+        super.onDestroy()
     }
 
     override fun onInterrupt() {

@@ -40,6 +40,13 @@
     <string name="mode_live">Gemini Live</string>
     <string name="add_widget">Add Widget to Home</string>
     <string name="home_credit">Apache 2.0 · Open source · BYO free keys</string>
+    <string name="home_enable_accessibility">Enable AirPilot Controls in Accessibility to start</string>
+    <string name="home_reconnecting_accessibility">Reconnecting AirPilot Controls…</string>
+    <string name="home_accessibility_killed">System paused Controls — tap Start to reconnect</string>
+    <string name="home_connect_gemini_key">Connect a Google AI Studio key to start live voice</string>
+    <string name="ax_killed_title">Reconnect AirPilot Controls</string>
+    <string name="ax_killed_body">%1$s is still ON in Settings, but your phone stopped the service when AirPilot was cleared from Recents.\n\n1. Open Accessibility → turn %1$s OFF, then back ON.\n2. To prevent this: set Battery to No restrictions (and Autostart ON on Xiaomi).</string>
+    <string name="open_battery_settings">Battery / Autostart</string>
     <string name="task_hint">Ask AirPilot to do something…</string>
     <string name="speak_task">Speak task</string>
     <string name="run_task">Run task</string>
@@ -47,6 +54,8 @@
     <!-- Menu -->
     <string name="menu_providers">AI Provider &amp; Models</string>
     <string name="menu_memory">Memory &amp; Learning</string>
+    <string name="menu_keep_alive">Keep Controls alive</string>
+    <string name="menu_keep_alive_sub">Autostart &amp; battery unrestricted</string>
     <string name="menu_widget">Add Widget to Home</string>
     <string name="menu_replay_setup">Replay setup</string>
     <string name="menu_github">GitHub repository</string>
