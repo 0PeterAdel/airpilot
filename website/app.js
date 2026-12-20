@@ -11,7 +11,7 @@
 (() => {
   "use strict";
 
-  const HASH_V120 = "376e4195cf59f05d9713437b28e36bf7485dc4e8d139a441628fbd53c45191e7";
+  const HASH_V120 = "b5b0f3bfe791f7793457975ad82d890cee16b9f27903770f86a50757ca3284b7";
   const ADB_COMMANDS = {
     unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V120}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
     win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
@@ -31,10 +31,10 @@
       lang_btn_aria: "Switch language to Arabic",
       hero_title: "Speak to your phone.<br>Keep your keys.",
       hero_lead:
-        "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 814 KB total.",
-      hero_cta_download: "Download APK · 814 KB",
+        "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 847 KB total.",
+      hero_cta_download: "Download APK · 847 KB",
       hero_cta_adb: "Install via ADB",
-      spec_size: "0.81 MB APK",
+      spec_size: "0.83 MB APK",
       spec_live: "Free Gemini Live",
       spec_vt: "0/65 VirusTotal (v1.0.0)",
       spec_android: "Android 11–16",
@@ -203,7 +203,7 @@
       install_sub:
         "One signed universal APK for Android 11 through 16. Verify its SHA-256 checksum or install directly via ADB.",
       inst_apk_title: "Install directly on Android",
-      inst_apk_desc: "Download the signed release binary (814 KB) directly from GitHub Releases.",
+      inst_apk_desc: "Download the signed release binary (847 KB) directly from GitHub Releases.",
       inst_apk_btn: "Download AirPilot v1.2.0",
       copy_sha: "Copy SHA-256",
       copy_cmd: "Copy command",
@@ -261,10 +261,10 @@
       lang_btn_aria: "Switch language to English",
       hero_title: "تحدّث لهاتفك.<br>واحتفظ بمفاتيحك.",
       hero_lead:
-        "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 814\u00a0KB فقط.",
-      hero_cta_download: "تحميل APK · 814 KB",
+        "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 847\u00a0KB فقط.",
+      hero_cta_download: "تحميل APK · 847 KB",
       hero_cta_adb: "التثبيت عبر ADB",
-      spec_size: "حجم 0.81 MB",
+      spec_size: "حجم 0.83 MB",
       spec_live: "Gemini Live مجاني",
       spec_vt: "0/65 VirusTotal (v1.0.0)",
       spec_android: "أندرويد 11–16",
@@ -433,7 +433,7 @@
       install_sub:
         "ملف APK واحد موقّع يدعم أندرويد 11 حتى 16 — تحقّق من بصمة SHA-256 أو ثبّته فورًا عبر ADB.",
       inst_apk_title: "التثبيت المباشر على أندرويد",
-      inst_apk_desc: "حمّل النسخة الموقّعة (814 KB) مباشرة من صفحة GitHub Releases.",
+      inst_apk_desc: "حمّل النسخة الموقّعة (847 KB) مباشرة من صفحة GitHub Releases.",
       inst_apk_btn: "تحميل AirPilot v1.2.0",
       copy_sha: "نسخ SHA-256",
       copy_cmd: "نسخ الأمر",
