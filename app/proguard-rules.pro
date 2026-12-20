@@ -3,3 +3,4 @@
 -keep class io.airpilot.android.widget.** { *; }
 -dontwarn okio.**
 -dontwarn javax.annotation.**
+-keep class androidx.core.content.FileProvider { *; }

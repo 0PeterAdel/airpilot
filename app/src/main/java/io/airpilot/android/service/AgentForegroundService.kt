@@ -40,6 +40,8 @@ import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
+import io.airpilot.android.ui.MainActivity
+import io.airpilot.android.update.AppUpdateManager
 import io.airpilot.android.widget.AirPilotWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +105,17 @@ class AgentForegroundService : Service() {
             return START_NOT_STICKY
         }
         if (active != null) return START_NOT_STICKY
+
+        val pendingUpdate = AppUpdateManager(this)
+            .loadPendingUpdate(AppUpdateManager.installedVersionName(this))
+        if (pendingUpdate != null) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         val projection = extractProjectionIntent(intent)
         val access = ControlAccessibilityService.instance

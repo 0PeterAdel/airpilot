@@ -78,4 +78,20 @@
     <string name="setting_digital_assistant">تعيين كمساعد رقمي بإيماءة (اختياري)</string>
     <string name="setting_speed_mode">وضع السرعة والشبكة</string>
     <string name="speed_benchmark_btn">اختيار أسرع موديل</string>
+
+    <!-- Mandatory in-app update -->
+    <string name="update_required_badge">تحديث مطلوب</string>
+    <string name="update_title">يتوفر إصدار جديد من AirPilot</string>
+    <string name="update_body">يرجى التحديث للمتابعة في استخدام AirPilot. يتم تحميل الملف مباشرة من GitHub Releases والتحقق من بصمة SHA-256 على جهازك.</string>
+    <string name="update_whats_new">ما الجديد</string>
+    <string name="update_download_now">تحديث الآن</string>
+    <string name="update_retry">إعادة المحاولة</string>
+    <string name="update_downloading">جارٍ التحميل… %1$d%%</string>
+    <string name="update_verifying">جارٍ التحقق من بصمة SHA-256…</string>
+    <string name="update_ready_install">تم التحقق — جارٍ فتح المثبّت…</string>
+    <string name="update_allow_unknown_sources">فعّل «تثبيت التطبيقات غير المعروفة» لـ AirPilot ثم عد إلى هنا لإكمال التثبيت.</string>
+    <string name="update_open_github">فتح على GitHub ↗</string>
+    <string name="update_check_again">فحص مجدداً</string>
+    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_failed_prefix">فشل التحديث: %1$s</string>
 </resources>

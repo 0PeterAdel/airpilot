@@ -40,7 +40,14 @@ import io.airpilot.android.providers.ProviderType
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
+import io.airpilot.android.update.AppUpdateManager
+import io.airpilot.android.update.UpdateInfo
 import io.airpilot.android.widget.AirPilotWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * AirPilot v2 main activity:
@@ -59,8 +66,11 @@ class MainActivity : ComponentActivity() {
     private enum class Stage { WELCOME, ACCESS, HOME }
 
     private lateinit var store: ProviderStore
+    private lateinit var updateManager: AppUpdateManager
     private lateinit var rootFrame: FrameLayout
     private lateinit var stageContainer: FrameLayout
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var updateDialog: MandatoryUpdateDialog? = null
 
     private var currentStage = Stage.HOME
     private var triedAccessibility = false
@@ -154,6 +164,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = ProviderStore(this)
+        updateManager = AppUpdateManager(this)
 
         rootFrame = FrameLayout(this).apply { setBackgroundColor(UiKit.BG) }
         stageContainer = FrameLayout(this)
@@ -167,14 +178,23 @@ class MainActivity : ComponentActivity() {
         val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
         showStage(initial)
 
-        if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
+        val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
+        if (cachedUpdate != null) {
+            showMandatoryUpdate(cachedUpdate)
+        } else if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
             pendingStayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true
             beginLiveSession()
         }
+        triggerUpdateCheck(force = true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
+        if (cachedUpdate != null) {
+            showMandatoryUpdate(cachedUpdate)
+            return
+        }
         if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && currentStage == Stage.HOME) {
             pendingStayInApp = intent.getBooleanExtra(EXTRA_STAY_IN_APP, false)
             beginLiveSession()
@@ -183,6 +203,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateDialog?.resumePendingInstallIfReady()
+        val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
+        if (cachedUpdate != null) {
+            showMandatoryUpdate(cachedUpdate)
+        } else {
+            updateDialog?.dismissQuietly()
+            updateDialog = null
+        }
+        triggerUpdateCheck(force = false)
+
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
         if (currentStage == Stage.ACCESS) {
             if (ControlAccessibilityService.instance != null) {
@@ -196,9 +226,48 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        updateDialog?.dismissQuietly()
+        updateDialog = null
+        updateScope.cancel()
         mainHandler.removeCallbacks(reconnectRecheckRunnable)
         ControlAccessibilityService.removeStatusListener(accessibilityListener)
         super.onDestroy()
+    }
+
+    private fun triggerUpdateCheck(force: Boolean) {
+        val currentVersion = AppUpdateManager.installedVersionName(this)
+        updateScope.launch {
+            val found = updateManager.checkForUpdate(currentVersion = currentVersion, force = force)
+            if (isFinishing || isDestroyed) return@launch
+            if (found != null) {
+                AgentForegroundService.active?.stopSession("Update required")
+                showMandatoryUpdate(found)
+                updateDialog?.showCheckingFailedOrClearStatus()
+            } else {
+                updateDialog?.dismissQuietly()
+                updateDialog = null
+            }
+        }
+    }
+
+    private fun showMandatoryUpdate(info: UpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        val currentVersion = AppUpdateManager.installedVersionName(this)
+        val existing = updateDialog
+        if (existing != null && existing.isShowing) {
+            existing.updateInfo(info)
+            return
+        }
+        val dialog = MandatoryUpdateDialog(
+            activity = this,
+            updateManager = updateManager,
+            scope = updateScope,
+            info = info,
+            currentVersion = currentVersion,
+            onRecheck = { triggerUpdateCheck(force = true) },
+        )
+        updateDialog = dialog
+        dialog.show()
     }
 
     private fun finishOnboarding(): Stage {
@@ -655,6 +724,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginLiveSession() {
+        val pendingUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
+        if (pendingUpdate != null) {
+            showMandatoryUpdate(pendingUpdate)
+            return
+        }
         when (val axState = currentAccessibilityState()) {
             AccessibilityState.CONNECTED -> Unit
             AccessibilityState.RECONNECTING -> {
