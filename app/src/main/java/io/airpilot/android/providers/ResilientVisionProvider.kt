@@ -17,9 +17,9 @@ import java.net.SocketTimeoutException
  */
 class ResilientVisionProvider(
     private val chain: List<VisionProvider>,
-    private val onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
     private val latencyTracker: ModelLatencyTracker = ModelLatencyTracker(),
     private val onLatencySample: (Long) -> Unit = {},
+    private val onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
 ) : VisionProvider {
     init {
         require(chain.isNotEmpty()) { "At least one provider is required" }
