@@ -38,6 +38,7 @@ import io.airpilot.android.providers.GeminiLiveTransport
 import io.airpilot.android.providers.NetworkQualityMonitor
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
+import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
 import io.airpilot.android.widget.AirPilotWidget
 import kotlinx.coroutines.CoroutineScope
@@ -184,7 +185,9 @@ class AgentForegroundService : Service() {
                 onStopped = { main.post { stopSession("Screen sharing stopped") } },
             ).also {
                 capturer = it
-                it.setLowBandwidth(netMon.isSlowNetwork())
+                val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                    (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
+                it.setLowBandwidth(forceLow)
                 // Keep fresh frames hot (250ms) so post-action Gemini Live refreshes deliver immediately.
                 it.start(minIntervalMs = 250L)
             }
@@ -214,7 +217,9 @@ class AgentForegroundService : Service() {
                 onPostActionFramePush = { settledAtMs ->
                     netMon.refreshFromSystem()
                     liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
-                    cap.setLowBandwidth(netMon.isSlowNetwork())
+                    val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                        (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
+                    cap.setLowBandwidth(forceLow)
                     val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 220L) ?: cap.latestFrame()
                     frame?.let {
                         liveTransport?.sendScreenFrame(
@@ -225,6 +230,7 @@ class AgentForegroundService : Service() {
                         )
                     }
                 },
+                networkMonitor = netMon,
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
@@ -282,9 +288,13 @@ class AgentForegroundService : Service() {
                     maxWaitMs = 450L,
                 )
             }
-            val provider = VisionProviderFactory.createResilient(config) { from, to, _ ->
-                main.post { ov.setPillState("Switching to ${to.substringAfter(':')}", 0xfff59e0b.toInt()) }
-                Log.i("AirPilot", "Fallback from $from to $to")
+            val provider = VisionProviderFactory.createResilient(
+                config = config,
+                onLatencySample = { ms -> networkMonitor?.recordRtt(ms) },
+            ) { from, to, reason ->
+                val label = if (reason == "slow primary") "Turbo switch → ${to.substringAfter(':')}" else "Switching to ${to.substringAfter(':')}"
+                main.post { ov.setPillState(label, 0xfff59e0b.toInt()) }
+                Log.i("AirPilot", "Fallback from $from to $to ($reason)")
             }
             val thinking = VisionProviderFactory.createThinking(config)
             val result = brain.runSmartVisionTask(task, provider, thinking)
@@ -310,10 +320,17 @@ class AgentForegroundService : Service() {
                 append(recalled)
             }
         }
+        val initialLowNet = networkMonitor?.isSlowNetwork() == true
+        val liveMediaRes = if (config.speedProfile == SpeedProfile.AUTO && !initialLowNet) {
+            "MEDIA_RESOLUTION_MEDIUM"
+        } else {
+            "MEDIA_RESOLUTION_LOW"
+        }
         val transport = GeminiLiveTransport(
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),
             memoryBlock = memBlock,
+            mediaResolution = liveMediaRes,
             networkMonitor = networkMonitor,
             callbacks = object : GeminiLiveTransport.Callbacks {
                 override fun onReady() {
@@ -333,9 +350,13 @@ class AgentForegroundService : Service() {
                             networkMonitor?.let { nm ->
                                 nm.refreshFromSystem()
                                 liveTransport?.queueSizeBytes()?.let(nm::recordQueueBytes)
-                                cap.setLowBandwidth(nm.isSlowNetwork())
+                                val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                                    (config.speedProfile == SpeedProfile.AUTO && nm.isSlowNetwork())
+                                cap.setLowBandwidth(forceLow)
                             }
-                            if (networkMonitor?.isSlowNetwork() != true) {
+                            val suppressIdle = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                                networkMonitor?.isSlowNetwork() == true
+                            if (!suppressIdle) {
                                 cap.latestFrame()?.let { frame ->
                                     liveTransport?.sendScreenFrame(
                                         jpeg = frame.jpeg,

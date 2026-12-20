@@ -36,6 +36,7 @@ import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.SmartModelSelector
+import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +104,10 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
     private lateinit var stayInAppSwitch: Switch
+    private lateinit var speedProfileRow: LinearLayout
     private lateinit var maxStepsInput: EditText
 
+    private var currentSpeedProfile: SpeedProfile = SpeedProfile.AUTO
     private var currentVisionModel: String = ""
     private var currentThinkingModel: String = ""
     private var currentLiveModel: String = ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL
@@ -121,6 +124,7 @@ class ProviderSettingsActivity : ComponentActivity() {
         currentVisionModel = currentConfig.visionModel
         currentThinkingModel = currentConfig.thinkingModel
         currentLiveModel = currentConfig.geminiLiveModel
+        currentSpeedProfile = currentConfig.speedProfile
         autoFallbacks = currentConfig.fallbackModels
 
         val scroll = ScrollView(this).apply {
@@ -331,10 +335,24 @@ class ProviderSettingsActivity : ComponentActivity() {
         }
         modelsCard.addView(testStatus)
 
+        val testRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val testBtn = UiKit.pillButton(this, "Verify connection", primary = false).apply {
             setOnClickListener { runConnectionTest() }
         }
-        modelsCard.addView(testBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val benchBtn = UiKit.pillButton(this, getString(R.string.speed_benchmark_btn), primary = false).apply {
+            setOnClickListener { runFastestBenchmark() }
+        }
+        testRow.addView(
+            testBtn,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                marginEnd = UiKit.dp(this@ProviderSettingsActivity, 8)
+            },
+        )
+        testRow.addView(benchBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        modelsCard.addView(testRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(modelsCard)
 
         // Safety & Behavior (shown outside quick onboarding)
@@ -377,6 +395,12 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(answerCardSwitch)
             safetyCard.addView(stayInAppSwitch)
 
+            safetyCard.addView(UiKit.caption(this, getString(R.string.setting_speed_mode)))
+            speedProfileRow = UiKit.selectorRow(this, currentSpeedProfile.label) {
+                showSpeedProfileSheet()
+            }
+            safetyCard.addView(speedProfileRow)
+
             val assistantBtn = UiKit.pillButton(this, getString(R.string.setting_digital_assistant), primary = false).apply {
                 setOnClickListener {
                     runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
@@ -403,6 +427,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
             stayInAppSwitch = Switch(this).apply { isChecked = currentConfig.stayInCurrentApp }
+            speedProfileRow = LinearLayout(this)
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
@@ -573,6 +598,7 @@ class ProviderSettingsActivity : ComponentActivity() {
         liveModelRow.findViewWithTag<TextView>("value")?.text = currentLiveModel.ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL }
         visionModelRow.findViewWithTag<TextView>("value")?.text = currentVisionModel.ifBlank { selectedType.defaultVisionModel }
         thinkingModelRow.findViewWithTag<TextView>("value")?.text = currentThinkingModel.ifBlank { "Same as vision (off)" }
+        speedProfileRow.findViewWithTag<TextView>("value")?.text = currentSpeedProfile.label
         fallbackNote.text = if (autoFallbacks.isNotEmpty()) {
             "Auto failover: ${autoFallbacks.joinToString(", ")}"
         } else {
@@ -913,8 +939,58 @@ class ProviderSettingsActivity : ComponentActivity() {
             memoryEnabled = memorySwitch.isChecked,
             useAnswerCard = answerCardSwitch.isChecked,
             stayInCurrentApp = stayInAppSwitch.isChecked,
+            speedProfile = currentSpeedProfile,
             maxSteps = steps,
         )
+    }
+
+    private fun showSpeedProfileSheet() {
+        val options = SpeedProfile.entries.map { profile ->
+            DarkSheets.SheetOption(
+                id = profile.id,
+                title = profile.label,
+                subtitle = profile.subtitle,
+            )
+        }
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = getString(R.string.setting_speed_mode),
+            subtitle = "Controls frame size, idle streaming, and slow-network fast path.",
+            options = options,
+            selectedId = currentSpeedProfile.id,
+            searchable = false,
+        ) { chosen ->
+            currentSpeedProfile = SpeedProfile.fromId(chosen.id)
+            renderModelRows()
+        }
+    }
+
+    private fun runFastestBenchmark() {
+        val draft = buildFormConfig()
+        val urlErr = runCatching { ProviderConfig.validateBaseUrl(draft.baseUrl) }.exceptionOrNull()?.message
+        if (urlErr != null) {
+            testStatus.setTextColor(UiKit.DANGER)
+            testStatus.text = urlErr
+            return
+        }
+        testStatus.setTextColor(UiKit.CYAN)
+        testStatus.text = "Benchmarking fastest model on your network…"
+        uiScope.launch {
+            val ranked = withContext(Dispatchers.IO) {
+                VisionProviderFactory.benchmarkFastest(draft, maxCandidates = 3)
+            }
+            if (ranked.isEmpty()) {
+                testStatus.setTextColor(UiKit.DANGER)
+                testStatus.text = "No responsive model found during probe"
+                return@launch
+            }
+            val (bestModel, bestMs) = ranked.first()
+            currentVisionModel = bestModel
+            val summary = ranked.joinToString(" · ") { (m, ms) -> "${m.substringAfterLast('/')}: ${ms}ms" }
+            testStatus.setTextColor(UiKit.GREEN)
+            testStatus.text = "Fastest: $bestModel (${bestMs}ms) — $summary"
+            renderModelRows()
+        }
     }
 
     private fun runConnectionTest() {

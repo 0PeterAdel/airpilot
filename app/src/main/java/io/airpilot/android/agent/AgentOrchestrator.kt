@@ -19,7 +19,9 @@ import io.airpilot.android.memory.FactSource
 import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.memory.MemoryText
 import io.airpilot.android.overlay.OverlayManager
+import io.airpilot.android.providers.NetworkQualityMonitor
 import io.airpilot.android.providers.ProviderConfig
+import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProvider
 import io.airpilot.android.safety.OnDeviceSafetyGate
 import io.airpilot.android.service.ControlAccessibilityService
@@ -44,6 +46,7 @@ class AgentOrchestrator(
     private val onStatus: (String) -> Unit,
     private val memory: MemoryEngine? = null,
     private val onPostActionFramePush: suspend (settledAtMs: Long) -> Unit = {},
+    private val networkMonitor: NetworkQualityMonitor? = null,
 ) {
     data class ActionOutcome(
         val ok: Boolean,
@@ -127,10 +130,21 @@ class AgentOrchestrator(
             if (pkg != "unknown") lastApp = pkg
             val elements = refreshUiElements()
             val uiTable = UiTreeExtractor.formatTable(elements, screenBounds.width(), screenBounds.height())
-            val frame = if (step > 1 && lastActionCompletedMs > 0L) {
-                capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 240L) ?: waitForFrame()
+            val preferTextFirst = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                (config.speedProfile == SpeedProfile.AUTO && networkMonitor?.isSlowNetwork() == true)
+            val useTextFirst = preferTextFirst &&
+                consecutiveFailures == 0 &&
+                !useThinking &&
+                UiTreeExtractor.assessConfidence(pkg, elements) == UiTreeExtractor.TreeConfidence.HIGH
+            val screenshotBytes = if (useTextFirst) {
+                null
             } else {
-                waitForFrame()
+                val frame = if (step > 1 && lastActionCompletedMs > 0L) {
+                    capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 240L) ?: waitForFrame()
+                } else {
+                    waitForFrame()
+                }
+                frame?.jpeg
             }
             val prompt = PromptBuilder.buildTurnPrompt(
                 task = task,
@@ -142,11 +156,12 @@ class AgentOrchestrator(
                 memoryBlock = memoryBlock,
                 loopWarning = lastLoopWarning,
                 appSkill = AppSkillsRegistry.skillFor(pkg),
+                lowBandwidthHint = useTextFirst,
             )
 
             val activeProvider = if (useThinking) thinkingProvider!! else provider
             val plan = try {
-                activeProvider.planStep(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, prompt, frame?.jpeg)
+                activeProvider.planStep(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, prompt, screenshotBytes)
             } catch (e: Exception) {
                 val msg = "Provider error: ${e.message ?: e.javaClass.simpleName}"
                 recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)

@@ -11,6 +11,18 @@ enum class SessionMode(val id: String, val label: String) {
     SMART_VISION("smart_vision", "Smart Vision (Multi-Provider + UI Tree)"),
 }
 
+enum class SpeedProfile(val id: String, val label: String, val subtitle: String) {
+    AUTO("auto", "Auto (Recommended)", "Adapts frame quality & slow-network fast path automatically"),
+    TURBO("turbo", "Turbo (Lowest Latency)", "Low-res frames & fast voice endpointing for maximum speed"),
+    DATA_SAVER("data_saver", "Slow Internet / Data Saver", "512p on-demand frames & UI-tree-first mode"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): SpeedProfile =
+            entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
 enum class ProviderType(
     val id: String,
     val displayName: String,
@@ -82,6 +94,7 @@ data class ProviderConfig(
     val memoryEnabled: Boolean = true,
     val useAnswerCard: Boolean = false,
     val stayInCurrentApp: Boolean = false,
+    val speedProfile: SpeedProfile = SpeedProfile.AUTO,
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
