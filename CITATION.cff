@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use, fork, or build upon AirPilot, please cite it using the metadata below."
+title: "AirPilot"
+type: software
+version: "1.1.0"
+date-released: "2026-12-20"
+license: Apache-2.0
+repository-code: "https://github.com/0PeterAdel/airpilot"
+url: "https://0peteradel.github.io/airpilot/"
+authors:
+  - given-names: Peter
+    family-names: Adel
+    alias: "0PeterAdel"
+abstract: >-
+  AirPilot is an open-source, privacy-first Android voice and vision AI agent
+  that runs directly on user-supplied Gemini Live, OpenRouter, Groq, or local
+  Ollama endpoints with zero proxy server, bilingual Arabic/English shortcuts,
+  local SQLite memory, on-device banking/OTP safety guards, and Android 11–16
+  universal APK support.
+keywords:
+  - android
+  - ai-agent
+  - voice-assistant
+  - gemini-live
+  - accessibility-service
+  - arabic-rtl
+  - open-source
+  - privacy

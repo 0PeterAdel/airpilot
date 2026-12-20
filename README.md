@@ -48,7 +48,7 @@
 - **Live Voice First (Free Gemini Live)**
   - Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing, 5-band FFT voice bars, and immediate `+300 ms` post-action screen refresh.
   - **Multi-Provider Ready**: Google AI Studio powers Live Voice by default; OpenRouter (`:free` models + 1-tap OAuth PKCE), Groq, local Ollama, and custom OpenAI-compatible endpoints are supported.
-- **Turbo Navigation &amp; Bilingual Shortcuts** *(merged on `main` after `v1.0.1`)*
+- **Turbo Navigation &amp; Bilingual Shortcuts**
   - Direct **`open_app(query)`** launching apps in `<200 ms` via `PackageManager` using Arabic, Egyptian colloquial, and English names (`واتساب` → WhatsApp, `يوتيوب` → YouTube, `الإعدادات` → Settings) — zero home-screen swiping.
   - Instant `list_installed_apps`, `open_settings`, `web_search`, `open_url` (validated `http/https`), `find_and_tap` (protected by `OnDeviceSafetyGate`), `LoopDetector` Anti-Loop recovery, and optional draggable OLED Answer Card + Digital Assistant gesture.
 - **On-Device Memory &amp; Safety Shield**
@@ -127,10 +127,20 @@ Tag a version (`git tag -a v1.1.0 -m "AirPilot v1.1.0" && git push origin v1.1.0
 
 ---
 
+## Trademarks &amp; Attribution
+
+AirPilot is licensed under the **[Apache License, Version 2.0](LICENSE)** (`SPDX-License-Identifier: Apache-2.0`).
+
+- **Mandatory Attribution (Apache 2.0, Section 4(d)):** Any fork, redistribution, binary build, or derivative work using AirPilot code must retain the [`NOTICE`](NOTICE) file and per-file `SPDX` copyright headers, and display clear credit naming **AirPilot** with a link to `https://github.com/0PeterAdel/airpilot` in its documentation and/or About / Third-Party Notices screen.
+- **Trademark Non-Grant (Apache 2.0, Section 6):** The license grants rights to the source code only — **not** to the **AirPilot** name, wordmark, AirPilot Orb, or rounded glider cursor logos. Do not publish modified forks or competing apps under the **AirPilot** brand without prior written permission.
+- **Citing AirPilot:** Use GitHub's *Cite this repository* button backed by [`CITATION.cff`](CITATION.cff).
+
+---
+
 ## Website, Security &amp; Community
 
 - **Launch Website**: [0peteradel.github.io/airpilot](https://0peteradel.github.io/airpilot/) (deployed automatically from `website/` via GitHub Pages)
 - **Contributing**: [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Good First Issues](https://github.com/0PeterAdel/airpilot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-- **Security &amp; Legal**: [SECURITY.md](SECURITY.md) · [DESIGN.md](DESIGN.md) · [NOTICE](NOTICE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [Apache License 2.0](LICENSE)
+- **Security &amp; Legal**: [SECURITY.md](SECURITY.md) · [DESIGN.md](DESIGN.md) · [NOTICE](NOTICE) · [CITATION.cff](CITATION.cff) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [Apache License 2.0](LICENSE)
 
 AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, or Groq.
