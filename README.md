@@ -8,12 +8,12 @@
 
 <p align="center">
   <strong>Open-source, free-tier-friendly Android voice &amp; vision agent.</strong><br>
-  Control apps using your own AI keys — <strong>no proxy server, no subscription, 700&nbsp;KB universal APK.</strong>
+  Control apps using your own AI keys — <strong>no proxy server, no subscription, 750&nbsp;KB universal APK.</strong>
 </p>
 
 <p align="center">
   <a href="https://0peteradel.github.io/airpilot/"><strong>Website</strong></a> ·
-  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (700&nbsp;KB)</strong></a> ·
+  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (750&nbsp;KB)</strong></a> ·
   <a href="#quick-start">English</a> ·
   <a href="#البدء-السريع-بالعربية">العربية</a> ·
   <a href="docs/providers-guide.md">Providers Guide</a>
@@ -21,8 +21,8 @@
 
 <p align="center">
   <a href="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml"><img src="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml/badge.svg" alt="Android CI"></a>
-  <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/release-v1.0.1-22d3ee?style=flat" alt="Latest release v1.0.1"></a>
-  <img src="https://img.shields.io/badge/APK-0.7%20MB%20(R8)-3b82f6?style=flat" alt="APK size 0.7 MB">
+  <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/release-v1.1.0-22d3ee?style=flat" alt="Latest release v1.1.0"></a>
+  <img src="https://img.shields.io/badge/APK-0.75%20MB%20(R8)-3b82f6?style=flat" alt="APK size 0.75 MB">
   <a href="https://www.virustotal.com/gui/file/2ea21d24ec9d5890e3678233bc1ac802dae046aaabf42264003495e71d7e43f1"><img src="https://img.shields.io/badge/VirusTotal-0%2F65%20(v1.0.0)-22c55e?style=flat" alt="VirusTotal 0/65 clean on v1.0.0"></a>
   <img src="https://img.shields.io/badge/Android-11%E2%80%9316-a1a8b3?style=flat" alt="Android 11 to 16">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
@@ -34,7 +34,7 @@
 
 | Capability | **AirPilot** | Paid proxy agents | Heavy multi-APK agents |
 |---|---|---|---|
-| **Universal APK size** | **0.7&nbsp;MB (`700 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
+| **Universal APK size** | **0.75&nbsp;MB (`750 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
 | **Live voice + screen** | **Free Gemini Live key** | Paid monthly plan | Paid OpenAI key required |
 | **Android compatibility** | **Android 11–16 (`API 30+`)** | Varies by service | Android 12+ (shots 14+) |
 | **On-device memory** | **Local SQLite + App Playbooks** | Stored on vendor cloud | Stateless per request |
@@ -73,10 +73,10 @@
 
 ## Quick Start
 
-1. **Install the universal APK (`Android 11–16`, `700 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.0.1) — or install in one line via ADB (no Play Protect prompt):
+1. **Install the universal APK (`Android 11–16`, `750 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0) — or install in one line via ADB (no Play Protect prompt):
    ```bash
-   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.0.1/AirPilot.apk" -o ~/Downloads/AirPilot.apk && \
-     echo "731dd594eb0f24f386843ffac499a1b29780c5645b26992c5ac351d996441d79  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
+   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && \
+     echo "118cbf39872b4a15123267cb6d322e2f31d77c1eb2bf835660ab01d2e79abfca  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
      adb install -r ~/Downloads/AirPilot.apk
    ```
    - *Sideloaded APK / Play Protect notice*: Google Play Protect Enhanced Fraud Protection inspects browser-downloaded APKs that declare `BIND_ACCESSIBILITY_SERVICE`. Verify `SHA256SUMS`, use the ADB command above, or pause **Play Store → Profile → Play Protect → Settings** briefly during installation and re-enable it immediately after.
@@ -91,9 +91,9 @@
 
 ## البدء السريع بالعربية
 
-1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `700 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.0.1)، أو عبر ADB مباشرة بدون رسالة Play Protect:
+1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `750 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0)، أو عبر ADB مباشرة بدون رسالة Play Protect:
    ```bash
-   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.0.1/AirPilot.apk" -o ~/Downloads/AirPilot.apk && adb install -r ~/Downloads/AirPilot.apk
+   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && adb install -r ~/Downloads/AirPilot.apk
    ```
    - *ملاحظة Google Play Protect*: عند التحميل من المتصفح، قد يحظر Play Protect التثبيت مؤقتًا لأن التطبيق يستخدم `AccessibilityService`. تحقّق من بصمة `SHA256SUMS` وثبّته عبر ADB، أو أوقف فحص Play Protect مؤقتًا أثناء التثبيت ثم أعد تشغيله فورًا.
 2. افتح تطبيق **AirPilot** واضغط **ابدأ الآن**.
