@@ -103,9 +103,9 @@ class AgentForegroundService : Service() {
         }
 
         val config = ProviderStore(this).load()
-        val modeId = intent.getStringExtra(EXTRA_MODE) ?: config.mode.id
+        val modeId = intent?.getStringExtra(EXTRA_MODE) ?: config.mode.id
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
-        val task = intent.getStringExtra(EXTRA_TASK).orEmpty().trim()
+        val task = intent?.getStringExtra(EXTRA_TASK).orEmpty().trim()
 
         val validationError = config.validateForMode(mode)
         if (validationError != null) {
