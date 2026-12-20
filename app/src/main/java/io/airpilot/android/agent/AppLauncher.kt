@@ -6,8 +6,11 @@ package io.airpilot.android.agent
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.Settings
+import android.view.KeyEvent
 import io.airpilot.android.accessibility.UiElement
 import io.airpilot.android.input.SystemGuards
 import java.net.URI
@@ -15,14 +18,20 @@ import java.net.URLEncoder
 import java.text.Normalizer
 
 /**
- * Fast, bilingual (Arabic + English) launcher and shortcut resolver.
- * Launches installed apps directly via Android's PackageManager in <200ms
+ * Fast, bilingual (Arabic + English) launcher, deep-link dispatcher, and shortcut resolver.
+ * Launches installed apps and in-app searches directly via Android Intents in <200ms
  * instead of blindly swiping across Home screen pages.
  */
 object AppLauncher {
     data class InstalledApp(
         val label: String,
         val packageName: String,
+    )
+
+    data class DeepLinkSpec(
+        val url: String,
+        val targetPackage: String? = null,
+        val label: String,
     )
 
     private val ARABIC_DIACRITICS = Regex("[\\u064B-\\u065F\\u0670\\u0640]")
@@ -220,6 +229,196 @@ object AppLauncher {
         }.getOrElse { err ->
             false to "Could not open URL: ${err.message ?: err.javaClass.simpleName}"
         }
+    }
+
+    internal fun buildAppSearchDeepLink(appQuery: String, searchQuery: String): DeepLinkSpec? {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) return null
+        val app = normalizeText(appQuery).removePrefix("ال")
+        if (app.isEmpty()) return null
+        val enc = URLEncoder.encode(q, "UTF-8")
+        return when (app) {
+            "youtube", "يوتيوب" -> DeepLinkSpec(
+                url = "https://www.youtube.com/results?search_query=$enc",
+                targetPackage = "com.google.android.youtube",
+                label = "Searched YouTube for \"$q\"",
+            )
+            "maps", "google maps", "خرائط", "خرايط", "مابس", "جوجل مابس" -> DeepLinkSpec(
+                url = "geo:0,0?q=$enc",
+                targetPackage = "com.google.android.apps.maps",
+                label = "Searched Maps for \"$q\"",
+            )
+            "play store", "google play", "متجر", "بلاي ستور", "جوجل بلاي" -> DeepLinkSpec(
+                url = "market://search?q=$enc",
+                targetPackage = "com.android.vending",
+                label = "Searched Play Store for \"$q\"",
+            )
+            "chrome", "كروم", "google", "جوجل", "web", "متصفح", "browser" -> DeepLinkSpec(
+                url = buildWebSearchUrl(q),
+                targetPackage = null,
+                label = "Searched web for \"$q\"",
+            )
+            else -> null
+        }
+    }
+
+    fun openDeepLink(context: Context, spec: DeepLinkSpec): Pair<Boolean, String> {
+        val uri = Uri.parse(spec.url)
+        val targeted = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!spec.targetPackage.isNullOrBlank()) {
+            targeted.setPackage(spec.targetPackage)
+            val launched = runCatching {
+                context.startActivity(targeted)
+                true
+            }.getOrDefault(false)
+            if (launched) return true to spec.label
+            if (!spec.url.startsWith("https://")) {
+                return false to "Could not open ${spec.targetPackage} for deep-link search"
+            }
+        }
+        return runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true to spec.label
+        }.getOrElse { err ->
+            false to "Could not open deep-link: ${err.message ?: err.javaClass.simpleName}"
+        }
+    }
+
+    fun executeDeviceShortcut(
+        context: Context,
+        kind: String,
+        value: String = "",
+        label: String = "",
+    ): Pair<Boolean, String> = when (kind.trim().lowercase()) {
+        "set_timer" -> {
+            val sec = parseTimerSeconds(value)
+                ?: return false to "Invalid timer duration: \"$value\""
+            val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, sec)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, label.take(60))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                context.startActivity(intent)
+                true to "Opened timer for ${sec}s"
+            }.getOrElse { err ->
+                false to "Could not set timer: ${err.message ?: err.javaClass.simpleName}"
+            }
+        }
+        "set_alarm" -> {
+            val (hour, minute) = parseAlarmTime(value)
+                ?: return false to "Invalid alarm time: \"$value\" (use HH:MM)"
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, label.take(60))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                context.startActivity(intent)
+                true to "Opened alarm for %02d:%02d".format(hour, minute)
+            }.getOrElse { err ->
+                false to "Could not set alarm: ${err.message ?: err.javaClass.simpleName}"
+            }
+        }
+        "open_dialer" -> {
+            val phone = sanitizePhoneNumber(value)
+                ?: return false to "Invalid phone number"
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                context.startActivity(intent)
+                true to "Opened dialer with $phone"
+            }.getOrElse { err ->
+                false to "Could not open dialer: ${err.message ?: err.javaClass.simpleName}"
+            }
+        }
+        "media_control" -> {
+            val am = context.getSystemService(AudioManager::class.java)
+                ?: return false to "AudioManager unavailable"
+            val cmd = value.trim().lowercase()
+            runCatching {
+                when (cmd) {
+                    "play_pause", "pause", "play" -> {
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                    }
+                    "next" -> {
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+                    }
+                    "previous", "prev" -> {
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                    }
+                    "volume_up" -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    "volume_down" -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    "mute" -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                    else -> return false to "Unsupported media_control: $cmd"
+                }
+                true to "Media command: $cmd"
+            }.getOrElse { err ->
+                false to "Media control failed: ${err.message ?: err.javaClass.simpleName}"
+            }
+        }
+        else -> false to "Unsupported device_shortcut kind: $kind"
+    }
+
+    internal fun parseTimerSeconds(raw: String): Int? {
+        val text = normalizeText(raw)
+        if (text.isEmpty()) return null
+        val plain = text.toIntOrNull()
+        if (plain != null) return plain.takeIf { it in 1..86_400 }
+        val match = Regex("^(\\d+)\\s*(s|sec|secs|second|seconds|ثانيه|ثانية|ثواني|m|min|mins|minute|minutes|دقيقه|دقيقة|دقايق|دقائق|h|hr|hrs|hour|hours|ساعه|ساعة|ساعات)$")
+            .matchEntire(text) ?: return null
+        val amount = match.groupValues[1].toIntOrNull() ?: return null
+        val unit = match.groupValues[2]
+        val mult = when {
+            unit.startsWith("h") || unit.startsWith("ساع") -> 3600
+            unit.startsWith("m") || unit.startsWith("دق") -> 60
+            else -> 1
+        }
+        val total = amount.toLong() * mult.toLong()
+        return if (total in 1..86_400) total.toInt() else null
+    }
+
+    internal fun parseAlarmTime(raw: String): Pair<Int, Int>? {
+        val text = raw.trim()
+        val match = Regex("^(\\d{1,2})(?::(\\d{2}))?$").matchEntire(text) ?: return null
+        val hour = match.groupValues[1].toIntOrNull() ?: return null
+        val minute = match.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour to minute
+    }
+
+    internal fun sanitizePhoneNumber(raw: String): String? {
+        val clean = raw.trim().replace(Regex("[\\s\\-()]+"), "")
+        if (clean.length !in 3..20) return null
+        if (!Regex("^\\+?[0-9*#]+$").matches(clean)) return null
+        return clean
+    }
+
+    internal fun findSearchControl(elements: List<UiElement>): UiElement? {
+        if (elements.isEmpty()) return null
+        val exactIds = setOf("search_src_text", "search_bar", "search_button", "menu_search")
+        val generalHints = listOf("ابحث في", "search", "بحث", "ابحث")
+        return elements
+            .filter { el -> (el.clickable || el.editable) && el.label.isNotBlank() }
+            .mapNotNull { el ->
+                val lower = normalizeText(el.label)
+                var score = when {
+                    exactIds.any { lower.contains(normalizeText(it)) } -> 60
+                    generalHints.any { lower == normalizeText(it) } -> 50
+                    generalHints.any { lower.contains(normalizeText(it)) } -> 35
+                    else -> return@mapNotNull null
+                }
+                if (el.editable) score += 25
+                // Prefer search bars/icons near the top of the screen over bottom items
+                score -= (el.centerY / 200)
+                el to score
+            }
+            .maxByOrNull { it.second }
+            ?.first
     }
 
     internal fun resolveSettingsAction(rawSection: String): String {

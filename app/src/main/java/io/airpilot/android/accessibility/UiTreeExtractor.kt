@@ -59,6 +59,14 @@ object CoordinateMapper {
 object UiTreeExtractor {
     const val MAX_ELEMENTS = 60
     private const val MAX_VISITED_NODES = 400
+    private val SEARCH_HINTS = listOf("search", "بحث", "ابحث", "url_bar", "query")
+    private val VISUAL_HEAVY_KEYWORDS = listOf(
+        "camera", "gallery", "photos", "youtube", "tiktok", "musically", "trill",
+        "instagram", "netflix", "chrome", "firefox", "browser", "emmx", "maps",
+        "webview", "game", "unity",
+    )
+
+    enum class TreeConfidence { HIGH, LOW }
 
     fun extract(root: AccessibilityNodeInfo?, screenWidth: Int, screenHeight: Int): List<UiElement> {
         if (root == null || screenWidth <= 0 || screenHeight <= 0) return emptyList()
@@ -67,8 +75,9 @@ object UiTreeExtractor {
         queue.add(root)
         var visited = 0
         var nextId = 1
+        val rawCap = MAX_ELEMENTS * 2
 
-        while (queue.isNotEmpty() && visited < MAX_VISITED_NODES && out.size < MAX_ELEMENTS) {
+        while (queue.isNotEmpty() && visited < MAX_VISITED_NODES && out.size < rawCap) {
             val node = queue.removeFirst()
             visited++
 
@@ -123,7 +132,56 @@ object UiTreeExtractor {
                 node.getChild(i)?.let(queue::addLast)
             }
         }
-        return out
+        return prioritize(out, MAX_ELEMENTS)
+    }
+
+    /**
+     * Ranks interactive/search/editable nodes ahead of passive text labels so critical
+     * controls never get truncated past [limit], then restores visual top-to-bottom order.
+     */
+    internal fun prioritize(elements: List<UiElement>, limit: Int = MAX_ELEMENTS): List<UiElement> {
+        if (elements.isEmpty() || limit <= 0) return emptyList()
+        val filtered = elements.filter { el ->
+            el.clickable || el.editable || el.scrollable || el.label.isNotBlank()
+        }
+        val ranked = filtered
+            .sortedByDescending { priorityScore(it) }
+            .take(limit)
+            .sortedWith(compareBy<UiElement>({ it.top }, { it.left }))
+        return ranked.mapIndexed { idx, el -> el.copy(id = idx + 1) }
+    }
+
+    private fun priorityScore(el: UiElement): Int {
+        var score = 0
+        if (el.focused && el.editable) score += 110
+        if (el.editable) score += 85
+        val lower = el.label.lowercase()
+        if (SEARCH_HINTS.any { it in lower }) score += 70
+        if (el.clickable) score += 50
+        if (el.scrollable) score += 20
+        if (el.label.trim().length >= 2) score += 12
+        return score
+    }
+
+    /** Estimates whether the Accessibility tree alone is rich enough for low-bandwidth Text-First mode. */
+    fun assessConfidence(activePackage: String?, elements: List<UiElement>): TreeConfidence {
+        val pkg = activePackage?.trim()?.lowercase().orEmpty()
+        if (pkg.isEmpty() || VISUAL_HEAVY_KEYWORDS.any { it in pkg }) {
+            return TreeConfidence.LOW
+        }
+        var interactiveLabeled = 0
+        var totalLabeled = 0
+        for (el in elements) {
+            if (el.label.trim().length >= 2) {
+                totalLabeled++
+                if (el.clickable || el.editable) interactiveLabeled++
+            }
+        }
+        return if (interactiveLabeled >= 5 && totalLabeled >= 6) {
+            TreeConfidence.HIGH
+        } else {
+            TreeConfidence.LOW
+        }
     }
 
     fun formatTable(elements: List<UiElement>, screenWidth: Int, screenHeight: Int): String {

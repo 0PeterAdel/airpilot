@@ -26,6 +26,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import io.airpilot.android.R
 import io.airpilot.android.agent.AgentOrchestrator
+import io.airpilot.android.agent.AppSkillsRegistry
 import io.airpilot.android.capture.AudioStreamer
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
@@ -300,7 +301,15 @@ class AgentForegroundService : Service() {
         ov: OverlayManager,
         memory: MemoryEngine?,
     ) {
-        val memBlock = memory?.recall(task = "", activeApp = null)?.toFencedBlock().orEmpty()
+        val memBlock = buildString {
+            val oem = AppSkillsRegistry.oemHint(Build.MANUFACTURER)
+            if (oem.isNotBlank()) appendLine(oem)
+            val recalled = memory?.recall(task = "", activeApp = null)?.toFencedBlock().orEmpty()
+            if (recalled.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                append(recalled)
+            }
+        }
         val transport = GeminiLiveTransport(
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),

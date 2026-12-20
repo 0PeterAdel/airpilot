@@ -38,6 +38,42 @@ sealed class AgentAction {
         override val typeName = "find_and_tap"
     }
 
+    data class TapAndType(
+        val label: String,
+        val text: String,
+        val pressEnter: Boolean = true,
+    ) : AgentAction() {
+        override val typeName = "tap_and_type"
+    }
+
+    data class SearchInApp(
+        val app: String,
+        val query: String,
+    ) : AgentAction() {
+        override val typeName = "search_in_app"
+    }
+
+    data class ScrollToText(
+        val label: String,
+        val direction: String = "down",
+        val maxSwipes: Int = 5,
+        val tapWhenFound: Boolean = true,
+    ) : AgentAction() {
+        override val typeName = "scroll_to_text"
+    }
+
+    data class RunSteps(val steps: List<AgentAction>) : AgentAction() {
+        override val typeName = "run_steps"
+    }
+
+    data class DeviceShortcut(
+        val kind: String,
+        val value: String = "",
+        val label: String = "",
+    ) : AgentAction() {
+        override val typeName = "device_shortcut"
+    }
+
     data class TapElement(val elementId: Int) : AgentAction() {
         override val typeName = "tap_element"
     }
@@ -155,6 +191,43 @@ object ActionParser {
                     AgentAction.FindAndTap(label, longPress = obj.optBoolean("long_press", false))
                 } else null
             }
+            "tap_and_type" -> {
+                val label = obj.optString("label", obj.optString("field", "")).trim()
+                val text = obj.optString("text", "")
+                if (label.isNotEmpty() && text.isNotEmpty()) {
+                    AgentAction.TapAndType(label, text, pressEnter = obj.optBoolean("press_enter", true))
+                } else null
+            }
+            "search_in_app", "in_app_search" -> {
+                val app = obj.optString("app", obj.optString("app_name", "")).trim()
+                val query = obj.optString("query", obj.optString("text", "")).trim()
+                if (query.isNotEmpty()) AgentAction.SearchInApp(app, query) else null
+            }
+            "scroll_to_text", "find_by_scrolling" -> {
+                val label = obj.optString("label", obj.optString("text", "")).trim()
+                val dir = obj.optString("direction", "down").trim().lowercase()
+                    .takeIf { it in setOf("down", "up", "left", "right") } ?: "down"
+                val maxSwipes = obj.optInt("max_swipes", 5).coerceIn(1, 6)
+                val tapWhenFound = obj.optBoolean("tap_when_found", true)
+                if (label.isNotEmpty()) AgentAction.ScrollToText(label, dir, maxSwipes, tapWhenFound) else null
+            }
+            "run_steps", "batch_steps" -> {
+                val arr = obj.optJSONArray("steps") ?: return null
+                val parsed = mutableListOf<AgentAction>()
+                val limit = minOf(arr.length(), 4)
+                for (i in 0 until limit) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val step = parseSingleObject(item) ?: continue
+                    if (step !is AgentAction.RunSteps) parsed += step
+                }
+                if (parsed.isNotEmpty()) AgentAction.RunSteps(parsed) else null
+            }
+            "device_shortcut", "shortcut" -> {
+                val kind = obj.optString("kind", "").trim().lowercase()
+                val value = obj.optString("value", "").trim()
+                val label = obj.optString("label", "").trim()
+                if (kind.isNotEmpty()) AgentAction.DeviceShortcut(kind, value, label) else null
+            }
             "tap_element", "click_element" -> {
                 val id = obj.optInt("element_id", obj.optInt("id", -1))
                 if (id > 0) AgentAction.TapElement(id) else null
@@ -249,6 +322,11 @@ object ActionParser {
         put(tool("web_search", "Open a Google web search directly in the browser for a query.", mapOf("query" to prop("string", "Search query")), listOf("query")))
         put(tool("open_url", "Open an https:// or http:// web URL directly in the browser.", mapOf("url" to prop("string", "Web URL starting with https:// or http://")), listOf("url")))
         put(tool("find_and_tap", "Find a visible UI element by its text/label (Arabic or English) in the live Accessibility tree and tap its exact center.", mapOf("label" to prop("string", "Visible button/control label"), "long_press" to prop("boolean", "True for long press")), listOf("label")))
+        put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Submit/Enter after typing (default true)")), listOf("label", "text")))
+        put(tool("search_in_app", "Search inside an app in ONE step (uses instant deep-links for YouTube, Maps, Play Store, Web; opens app + Search bar + types for others). Leave app empty for the current app.", mapOf("app" to prop("string", "Optional app name in English or Arabic"), "query" to prop("string", "Search query")), listOf("query")))
+        put(tool("scroll_to_text", "Scroll locally up to max_swipes times until a visible label appears in the UI tree, then optionally tap it — zero extra API round-trips.", mapOf("label" to prop("string", "Target visible label"), "direction" to prop("string", "down, up, left, or right"), "max_swipes" to prop("integer", "Max swipes 1..6 (default 5)"), "tap_when_found" to prop("boolean", "Tap element once found (default true)")), listOf("label")))
+        put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
+        put(tool("device_shortcut", "Run an instant Android shortcut: set_timer (value=seconds or '5m'), set_alarm (value='HH:MM'), open_dialer (prefills number only, never auto-calls), or media_control (value=play_pause|next|previous|volume_up|volume_down|mute).", mapOf("kind" to prop("string", "set_timer, set_alarm, open_dialer, or media_control"), "value" to prop("string", "Duration, HH:MM, phone number, or media command"), "label" to prop("string", "Optional timer/alarm label")), listOf("kind")))
         put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id")), listOf("element_id")))
         put(tool("tap", "Tap a coordinate on a 0..1000 normalized screen grid (0,0 top-left; 1000,1000 bottom-right).", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "long_press" to prop("boolean", "True for long press")), listOf("x", "y")))
         put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y")), listOf("from_x", "from_y", "to_x", "to_y")))
