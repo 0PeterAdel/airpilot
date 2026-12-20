@@ -8,12 +8,12 @@
 
 <p align="center">
   <strong>Open-source, free-tier-friendly Android voice &amp; vision agent.</strong><br>
-  Control apps using your own AI keys — <strong>no proxy server, no subscription, 750&nbsp;KB universal APK.</strong>
+  Control apps using your own AI keys — <strong>no proxy server, no subscription, 814&nbsp;KB universal APK.</strong>
 </p>
 
 <p align="center">
   <a href="https://0peteradel.github.io/airpilot/"><strong>Website</strong></a> ·
-  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (750&nbsp;KB)</strong></a> ·
+  <a href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk"><strong>Download APK (814&nbsp;KB)</strong></a> ·
   <a href="#quick-start">English</a> ·
   <a href="#البدء-السريع-بالعربية">العربية</a> ·
   <a href="docs/providers-guide.md">Providers Guide</a>
@@ -21,8 +21,8 @@
 
 <p align="center">
   <a href="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml"><img src="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml/badge.svg" alt="Android CI"></a>
-  <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/release-v1.1.0-22d3ee?style=flat" alt="Latest release v1.1.0"></a>
-  <img src="https://img.shields.io/badge/APK-0.75%20MB%20(R8)-3b82f6?style=flat" alt="APK size 0.75 MB">
+  <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/release-v1.2.0-22d3ee?style=flat" alt="Latest release v1.2.0"></a>
+  <img src="https://img.shields.io/badge/APK-0.81%20MB%20(R8)-3b82f6?style=flat" alt="APK size 0.81 MB">
   <a href="https://www.virustotal.com/gui/file/2ea21d24ec9d5890e3678233bc1ac802dae046aaabf42264003495e71d7e43f1"><img src="https://img.shields.io/badge/VirusTotal-0%2F65%20(v1.0.0)-22c55e?style=flat" alt="VirusTotal 0/65 clean on v1.0.0"></a>
   <img src="https://img.shields.io/badge/Android-11%E2%80%9316-a1a8b3?style=flat" alt="Android 11 to 16">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
@@ -34,7 +34,7 @@
 
 | Capability | **AirPilot** | Paid proxy agents | Heavy multi-APK agents |
 |---|---|---|---|
-| **Universal APK size** | **0.75&nbsp;MB (`750 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
+| **Universal APK size** | **0.81&nbsp;MB (`814 KB`, R8)** | Cloud app + subscription | ~63&nbsp;MB across 3 APKs |
 | **Live voice + screen** | **Free Gemini Live key** | Paid monthly plan | Paid OpenAI key required |
 | **Android compatibility** | **Android 11–16 (`API 30+`)** | Varies by service | Android 12+ (shots 14+) |
 | **On-device memory** | **Local SQLite + App Playbooks** | Stored on vendor cloud | Stateless per request |
@@ -45,12 +45,15 @@
 
 ## Highlights
 
-- **Live Voice First (Free Gemini Live)**
-  - Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing, 5-band FFT voice bars, and immediate `+300 ms` post-action screen refresh.
-  - **Multi-Provider Ready**: Google AI Studio powers Live Voice by default; OpenRouter (`:free` models + 1-tap OAuth PKCE), Groq, local Ollama, and custom OpenAI-compatible endpoints are supported.
-- **Turbo Navigation &amp; Bilingual Shortcuts**
-  - Direct **`open_app(query)`** launching apps in `<200 ms` via `PackageManager` using Arabic, Egyptian colloquial, and English names (`واتساب` → WhatsApp, `يوتيوب` → YouTube, `الإعدادات` → Settings) — zero home-screen swiping.
-  - Instant `list_installed_apps`, `open_settings`, `web_search`, `open_url` (validated `http/https`), `find_and_tap` (protected by `OnDeviceSafetyGate`), `LoopDetector` Anti-Loop recovery, and optional draggable OLED Answer Card + Digital Assistant gesture.
+- **Turbo Speed Engine &amp; Slow-Network Resilience (`v1.2.0`)**
+  - Adaptive `720p/Q58` → `512p/Q42` frame capture (in-place, zero Android 14+ `MediaProjection` restarts), zero-GC bitmap reuse, 64-point luma change skipping, 40&nbsp;ms voice chunks, event-driven `awaitUiSettle`, and a **48&nbsp;KB WebSocket backpressure guard** so live voice never stalls on slow connections.
+  - Shared warm HTTP pool (`18s`/`28s` timeouts), **60s model circuit breaker** with EWMA auto-promotion, Smart Vision **UI-Tree Text-First fast path** (`~1.5 KB` payload), **`Speed & network mode`** picker (`Auto` / `Turbo` / `Data Saver`), and **`Pick fastest model`** latency probe.
+- **Compound Macros, Deep-Links &amp; Modular App Skills**
+  - Direct **`open_app(query)`** (`<200 ms`, Arabic/Egyptian/English) plus 1-step **`search_in_app`** (instant deep-links for YouTube, Google Maps, Play Store &amp; Web; auto Search + type for others), **`tap_and_type`**, **`scroll_to_text`**, **`run_steps`**, and **`device_shortcut`** (timers, alarms, safe `ACTION_DIAL` prefill, media/volume).
+  - Lazy per-app **`AppSkillsRegistry`** micro-skills + OEM hints (`HyperOS`, `OneUI`, `Pixel`, `ColorOS`), priority-ranked `UiTreeExtractor`, expanded bilingual `InstantCommands` v2, `LoopDetector` Anti-Loop recovery, and optional draggable OLED Answer Card + Digital Assistant gesture.
+- **Live Voice First (Free Gemini Live) &amp; Multi-Provider**
+  - Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing, `contextWindowCompression`, fast `450ms` VAD, safe minimal-setup fallback, and exponential-backoff reconnect.
+  - Google AI Studio powers Live Voice by default; OpenRouter (`:free` models + 1-tap OAuth PKCE), Groq, local Ollama, and custom OpenAI-compatible endpoints are supported.
 - **On-Device Memory &amp; Safety Shield**
   - Private local SQLite database (`airpilot_memory.db`) storing user preferences, distilled **App Playbooks**, and rolling 14-day history — wrapped inside prompt-injection fence delimiters.
   - API keys encrypted with AES-256-GCM in `AndroidKeyStore` (`allowBackup="false"`, `fullBackupContent="false"`). Password fields, OTPs, permission dialogs, and banking apps are automatically excluded.
@@ -73,10 +76,10 @@
 
 ## Quick Start
 
-1. **Install the universal APK (`Android 11–16`, `750 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0) — or install in one line via ADB (no Play Protect prompt):
+1. **Install the universal APK (`Android 11–16`, `814 KB`)** from [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0) — or install in one line via ADB (no Play Protect prompt):
    ```bash
-   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && \
-     echo "118cbf39872b4a15123267cb6d322e2f31d77c1eb2bf835660ab01d2e79abfca  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
+   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && \
+     echo "376e4195cf59f05d9713437b28e36bf7485dc4e8d139a441628fbd53c45191e7  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && \
      adb install -r ~/Downloads/AirPilot.apk
    ```
    - *Sideloaded APK / Play Protect notice*: Google Play Protect Enhanced Fraud Protection inspects browser-downloaded APKs that declare `BIND_ACCESSIBILITY_SERVICE`. Verify `SHA256SUMS`, use the ADB command above, or pause **Play Store → Profile → Play Protect → Settings** briefly during installation and re-enable it immediately after.
@@ -91,9 +94,9 @@
 
 ## البدء السريع بالعربية
 
-1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `750 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.1.0)، أو عبر ADB مباشرة بدون رسالة Play Protect:
+1. **حمّل وثبّت أحدث نسخة APK موحّدة (`أندرويد 11–16`، بحجم `814 KB`)** من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases/tag/v1.2.0)، أو عبر ADB مباشرة بدون رسالة Play Protect:
    ```bash
-   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && adb install -r ~/Downloads/AirPilot.apk
+   curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && adb install -r ~/Downloads/AirPilot.apk
    ```
    - *ملاحظة Google Play Protect*: عند التحميل من المتصفح، قد يحظر Play Protect التثبيت مؤقتًا لأن التطبيق يستخدم `AccessibilityService`. تحقّق من بصمة `SHA256SUMS` وثبّته عبر ADB، أو أوقف فحص Play Protect مؤقتًا أثناء التثبيت ثم أعد تشغيله فورًا.
 2. افتح تطبيق **AirPilot** واضغط **ابدأ الآن**.
@@ -123,7 +126,7 @@ Add these 4 repository secrets:
 - `AIRPILOT_KEY_ALIAS`
 - `AIRPILOT_KEY_PASSWORD`
 
-Tag a version (`git tag -a v1.1.0 -m "AirPilot v1.1.0" && git push origin v1.1.0`) to produce a signed draft GitHub Release with `AirPilot.apk` and `SHA256SUMS`.
+Tag a version (`git tag -a v1.2.0 -m "AirPilot v1.2.0" && git push origin v1.2.0`) to produce a signed draft GitHub Release with `AirPilot.apk` and `SHA256SUMS`.
 
 ---
 
