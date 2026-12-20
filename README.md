@@ -30,6 +30,20 @@
 
 ---
 
+## Live Demo (Real Android 15 Recording)
+
+<p align="center">
+  <a href="https://0peteradel.github.io/airpilot/#demo">
+    <img src="docs/media/airpilot-demo.gif" width="280" alt="AirPilot v1.2.0 real Android 15 demo — YouTube search, Google Maps coffee near me, X control, and instant 2-minute timer">
+  </a>
+</p>
+<p align="center">
+  <a href="https://0peteradel.github.io/airpilot/#demo"><strong>Watch full 2-minute HD demo on the website ↗</strong></a> ·
+  <a href="https://0peteradel.github.io/airpilot/assets/airpilot-demo.mp4">Direct MP4</a>
+</p>
+
+---
+
 ## Why AirPilot?
 
 | Capability | **AirPilot** | Paid proxy agents | Heavy multi-APK agents |

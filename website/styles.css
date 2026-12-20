@@ -703,7 +703,7 @@ html[lang="ar"] .section-title {
 }
 
 .state-tab[data-state="shield"][aria-selected="true"] .state-name {
-  color: var(--status-stop-light);
+  color: var(--accent);
 }
 
 .state-progress {
@@ -721,7 +721,7 @@ html[lang="ar"] .section-title {
   background: var(--accent);
   transform-origin: left center;
   transform: scaleX(var(--tab-progress, 0));
-  transition: transform 280ms var(--ease-smooth-out);
+  transition: transform 180ms linear;
 }
 
 html[dir="rtl"] .state-progress-fill {
@@ -729,7 +729,7 @@ html[dir="rtl"] .state-progress-fill {
 }
 
 .state-tab[data-state="shield"] .state-progress-fill {
-  background: var(--status-stop-light);
+  background: var(--accent);
 }
 
 .demo-meta-note {
@@ -794,6 +794,20 @@ html[dir="rtl"] .state-progress-fill {
   color: var(--phone-text);
   overflow: hidden;
   user-select: none;
+}
+
+.phone-screen-video {
+  height: auto;
+  aspect-ratio: 1220 / 2712;
+  cursor: pointer;
+}
+
+.demo-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  background: #000000;
 }
 
 /* Corner Plinth Controls */

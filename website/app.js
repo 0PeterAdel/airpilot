@@ -46,23 +46,23 @@
       sat_mem_sub: "0 cloud sync",
       demo_title: "Four states.<br>One clear HUD.",
       demo_sub:
-        "Switch states below to see how AirPilot listens, acts across apps, recalls local memory, and pauses before risky taps.",
-      demo_badge: "Interactive scripted UI simulation · Local Accessibility + Gemini Live",
+        "Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.2.0.",
+      demo_badge: "Real unedited recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.2.0",
       demo_pause: "Pause",
       demo_play: "Play",
-      demo_replay_aria: "Replay animation",
-      state_listening_title: "Listening",
+      demo_replay_aria: "Replay video",
+      state_listening_title: "0:00 · Voice & YouTube",
       state_listening_desc:
-        "Real-time Gemini Live voice with 5-band FFT bars and bilingual open_app shortcuts that skip home-screen swiping.",
-      state_acting_title: "Acting",
+        "Taps the AirPilot Orb, opens YouTube directly, searches lo-fi beats, and skips the ad hands-free.",
+      state_acting_title: "1:01 · Maps Deep-Link",
       state_acting_desc:
-        "Compound macros, deep-links, event-driven UI settle, and adaptive 512p frames keep actions fast even on slow connections.",
-      state_memory_title: "Memory",
+        "Jumps directly into Google Maps for “coffee near me” with live local pins — zero home-screen swiping.",
+      state_memory_title: "1:13 · Control on X",
       state_memory_desc:
-        "Private SQLite database stores preferences and learned app playbooks on your phone — zero cloud memory sync.",
-      state_shield_title: "Safety Shield",
+        "Scrolls X, taps with the live Cyan Glider cursor, and keeps the floating Acting… HUD pill clear on top.",
+      state_shield_title: "1:34 · Timer & Stop",
       state_shield_desc:
-        "Asks before Send, Delete, or Pay actions, and automatically excludes password fields, OTPs, and banking apps.",
+        "Launches an instant 2-minute Android Clock timer via device_shortcut and ends cleanly with 1-tap Stop.",
       hud_listening: "Listening…",
       hud_acting: "Acting…",
       hud_memory: "Memory recalled",
@@ -277,23 +277,23 @@
       sat_mem_sub: "صفر مزامنة سحابية",
       demo_title: "أربع حالات.<br>شريط تحكم واحد واضح.",
       demo_sub:
-        "بدّل بين الحالات لترى كيف يستمع AirPilot وينفّذ داخل التطبيقات ويتذكّر تفضيلاتك محليًا ويتوقف قبل الخطوات الحساسة.",
-      demo_badge: "معاينة تفاعلية مكتوبة لمحاكاة الواجهة · إمكانية الوصول + Gemini Live",
+        "اضغط على أي فصل للانتقال فوراً إلى تلك اللحظة في هذا التسجيل الحقيقي لـ AirPilot v1.2.0 على أندرويد 15.",
+      demo_badge: "تسجيل حقيقي من هاتف Xiaomi أندرويد 15 (HyperOS) · AirPilot v1.2.0",
       demo_pause: "إيقاف",
       demo_play: "تشغيل",
-      demo_replay_aria: "إعادة تشغيل المحاكاة",
-      state_listening_title: "الاستماع الحي",
+      demo_replay_aria: "إعادة تشغيل الفيديو",
+      state_listening_title: "0:00 · الصوت ويوتيوب",
       state_listening_desc:
-        "صوت Gemini Live لحظي مع أشرطة FFT واختصارات open_app بالعربي والإنجليزي بدون التمرير عبر صفحات الشاشة.",
-      state_acting_title: "التنفيذ الدقيق",
+        "يضغط الأورب ويفتح يوتيوب مباشرة، يبحث عن موسيقى هادئة ويتخطى الإعلان بدون لمس الشاشة.",
+      state_acting_title: "1:01 · بحث خرائط فوري",
       state_acting_desc:
-        "أدوات مركّبة وروابط عميقة واستقرار فوري بالحدث مع ضغط تكيّفي للفريمات حتى على الإنترنت البطيء.",
-      state_memory_title: "الذاكرة المحلية",
+        "يقفز مباشرة إلى خرائط جوجل للبحث عن أقرب كافيه بنتائج فورية وبدون تقليب الشاشة.",
+      state_memory_title: "1:13 · تحكم مباشر داخل X",
       state_memory_desc:
-        "قاعدة SQLite خاصة تحفظ تفضيلاتك وخطط التطبيقات على هاتفك فقط — صفر مزامنة سحابية.",
-      state_shield_title: "درع حماية البنوك",
+        "يتصفح X وينقر بمؤشر AirPilot السماوي الحي مع بقاء شريط الحالة العائم واضحاً في الأعلى.",
+      state_shield_title: "1:34 · مؤقت فوري وإيقاف",
       state_shield_desc:
-        "يستأذنك قبل الإرسال أو الحذف أو الدفع، ويحجب كلمات المرور ورموز OTP وتطبيقات البنوك تلقائيًا.",
+        "يضبط مؤقت دقيقتين فوراً عبر اختصار النظام ويُنهي الجلسة بضغطة واحدة على Stop.",
       hud_listening: "أستمع إليك…",
       hud_acting: "جارٍ التنفيذ…",
       hud_memory: "تم استدعاء الذاكرة",
@@ -482,22 +482,20 @@
     },
   };
 
-  const HUD_META = {
-    listening: "180ms",
-    acting: "+180ms",
-    memory: "SQLite",
-    shield: "Blocked",
-  };
+  const DEMO_CHAPTERS = [
+    { state: "listening", start: 0, end: 61 },
+    { state: "acting", start: 61, end: 73 },
+    { state: "memory", start: 73, end: 94 },
+    { state: "shield", start: 94, end: 121.4 },
+  ];
 
   let currentLang = "en";
   let toastTimer = null;
   let activeDemoState = "listening";
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let orbPaused = reducedMotionQuery.matches;
-  let demoAutoPaused = reducedMotionQuery.matches;
+  let demoUserPaused = reducedMotionQuery.matches;
   let demoInView = true;
-  let demoRunToken = 0;
-  let demoTimers = [];
 
   const htmlEl = document.documentElement;
   const heroEl = document.getElementById("hero");
@@ -505,11 +503,14 @@
   const langToggleBtns = Array.from(document.querySelectorAll("[data-lang-switch]"));
   const demoSection = document.getElementById("demo");
   const demoPhone = document.getElementById("demo-phone");
-  const hudLabel = document.getElementById("hud-label");
-  const hudMeta = document.getElementById("hud-meta");
-  const hudStopBtn = document.getElementById("hud-stop-btn");
-  const hudStopFeedback = document.getElementById("hud-stop-feedback");
-  const simShieldFeedback = document.getElementById("sim-shield-feedback");
+  const demoVideo = document.getElementById("demo-video");
+  const demoReplayBtn = document.getElementById("demo-replay-btn");
+  const demoPlayToggle = document.getElementById("demo-play-toggle");
+  const demoPlayIcon = document.getElementById("demo-play-icon");
+  const demoPlayLabel = document.getElementById("demo-play-label");
+  const demoStepLabel = document.getElementById("demo-step-label");
+  const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
+  const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
   const toastEl = document.getElementById("toast");
   const galleryImg = document.getElementById("gallery-img");
   const adbCmdEl = document.getElementById("adb-cmd");
@@ -520,33 +521,6 @@
   const heroCursorSpring = document.getElementById("hero-cursor-spring");
   const heroCursorPress = document.getElementById("hero-cursor-press");
   const heroCursorSvg = document.getElementById("hero-cursor-svg");
-
-  /* Phone simulator elements */
-  const demoCursor = document.getElementById("demo-cursor");
-  const demoRipple = document.getElementById("demo-ripple");
-  const demoReplayBtn = document.getElementById("demo-replay-btn");
-  const demoPlayToggle = document.getElementById("demo-play-toggle");
-  const demoPlayIcon = document.getElementById("demo-play-icon");
-  const demoPlayLabel = document.getElementById("demo-play-label");
-  const demoStepLabel = document.getElementById("demo-step-label");
-  const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
-  const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
-
-  const osHomeLayer = document.getElementById("os-home-layer");
-  const homeWaLaunch = document.getElementById("home-wa-launch");
-  const homeVoiceChip = document.getElementById("home-voice-chip");
-  const waSearchBar = document.getElementById("wa-search-bar");
-  const waSearchTyped = document.getElementById("wa-search-typed");
-  const waSearchIconBtn = document.querySelector('[data-target="wa-search"]');
-  const waChatRows = Array.from(document.querySelectorAll("#wa-chat-list .wa-row"));
-  const waAhmadRow = document.querySelector('[data-target="wa-ahmad"]');
-  const waTreePill = document.getElementById("wa-tree-pill");
-  const waThreadView = document.getElementById("wa-thread-view");
-  const memAnswerCard = document.getElementById("mem-answer-card");
-  const bankAppSurface = document.getElementById("bank-app-surface");
-  const bankSendBtn = document.querySelector('[data-target="bank-send"]');
-  const shieldScrim = document.getElementById("shield-scrim");
-  const shieldSheet = document.getElementById("shield-sheet");
 
   function t(key) {
     return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
@@ -561,267 +535,91 @@
     }, 2200);
   }
 
-  function updateHudLabel(state, paused) {
-    if (paused) {
-      hudLabel.textContent = t("hud_stopped");
-      if (hudMeta) hudMeta.textContent = "OFF";
-      return;
-    }
-    const map = {
-      listening: "hud_listening",
-      acting: "hud_acting",
-      memory: "hud_memory",
-      shield: "hud_shield",
-    };
-    hudLabel.textContent = t(map[state] || "hud_listening");
-    if (hudMeta) hudMeta.textContent = HUD_META[state] || "180ms";
+  function formatTime(sec) {
+    const safe = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
   }
 
-  function updateBeatUI(state, beat) {
-    demoPhone.setAttribute("data-beat", String(beat));
-    beatDots.forEach((dot) => {
-      dot.setAttribute("data-active", Number(dot.getAttribute("data-dot")) <= beat ? "true" : "false");
-    });
-    const ratio = beat === 1 ? 0.33 : beat === 2 ? 0.67 : 1;
-    stateTabs.forEach((tab) => {
-      if (tab.getAttribute("data-state") === state) {
-        tab.style.setProperty("--tab-progress", String(ratio));
+  function getChapterForTime(sec) {
+    for (let i = DEMO_CHAPTERS.length - 1; i >= 0; i--) {
+      if (sec >= DEMO_CHAPTERS[i].start) return i;
+    }
+    return 0;
+  }
+
+  function syncDemoPlayToggle() {
+    const paused = demoVideo ? demoVideo.paused : demoUserPaused;
+    if (demoPhone) demoPhone.setAttribute("data-paused", paused ? "true" : "false");
+    if (demoPlayToggle) demoPlayToggle.setAttribute("aria-pressed", paused ? "true" : "false");
+    if (demoPlayIcon) demoPlayIcon.setAttribute("href", paused ? "#ic-play" : "#ic-pause");
+    if (demoPlayLabel) demoPlayLabel.textContent = paused ? t("demo_play") : t("demo_pause");
+    if (demoReplayBtn) demoReplayBtn.setAttribute("aria-label", t("demo_replay_aria"));
+  }
+
+  function updateDemoTimeline() {
+    const total = (demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0) ? demoVideo.duration : 121.4;
+    const now = demoVideo ? demoVideo.currentTime : 0;
+    const idx = getChapterForTime(now);
+    const ch = DEMO_CHAPTERS[idx];
+    activeDemoState = ch.state;
+
+    stateTabs.forEach((tab, i) => {
+      const isActive = i === idx;
+      tab.setAttribute("aria-selected", isActive ? "true" : "false");
+      tab.setAttribute("aria-pressed", isActive ? "true" : "false");
+      if (isActive) {
+        const span = Math.max(0.1, (i === DEMO_CHAPTERS.length - 1 ? total : ch.end) - ch.start);
+        const pct = Math.max(0, Math.min(1, (now - ch.start) / span));
+        tab.style.setProperty("--tab-progress", pct.toFixed(3));
       } else {
         tab.style.setProperty("--tab-progress", "0");
       }
     });
-    if (demoStepLabel) {
-      demoStepLabel.textContent = t(`step_${state}_${beat}`);
-    }
-  }
 
-  function syncDemoPlayToggle() {
-    demoPlayToggle.setAttribute("aria-pressed", demoAutoPaused ? "true" : "false");
-    demoPlayIcon.setAttribute("href", demoAutoPaused ? "#ic-play" : "#ic-pause");
-    demoPlayLabel.textContent = demoAutoPaused ? t("demo_play") : t("demo_pause");
-    demoReplayBtn.setAttribute("aria-label", t("demo_replay_aria"));
-  }
-
-  /* Monotonic cancellable scheduler for choreographed beats */
-  function cancelDemoTimers() {
-    demoRunToken += 1;
-    demoTimers.forEach((id) => clearTimeout(id));
-    demoTimers = [];
-    document.querySelectorAll("[data-pressed='true']").forEach((el) => el.removeAttribute("data-pressed"));
-    demoCursor.removeAttribute("data-pressing");
-  }
-
-  function schedule(token, ms, fn) {
-    const id = setTimeout(() => {
-      if (token !== demoRunToken) return;
-      fn();
-    }, ms);
-    demoTimers.push(id);
-  }
-
-  /* Dynamic target measurement relative to .phone-screen */
-  function getTargetCoords(selector, aimX = 0.62, aimY = 0.58) {
-    const target = demoPhone.querySelector(selector);
-    if (!target) return null;
-    const phoneRect = demoPhone.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-    if (phoneRect.width === 0 || targetRect.width === 0) return null;
-    return {
-      el: target,
-      x: targetRect.left - phoneRect.left + targetRect.width * aimX,
-      y: targetRect.top - phoneRect.top + targetRect.height * aimY,
-    };
-  }
-
-  function parkCursor(x = 155, y = 260, visible = false) {
-    demoCursor.setAttribute("data-visible", visible ? "true" : "false");
-    demoCursor.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) scale(1)`;
-  }
-
-  function moveCursorTo(selector, aimX = 0.62, aimY = 0.58) {
-    const coords = getTargetCoords(selector, aimX, aimY);
-    if (!coords) return null;
-    demoCursor.setAttribute("data-visible", "true");
-    demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(1)`;
-    return coords;
-  }
-
-  function fireRippleAt(x, y) {
-    demoRipple.style.setProperty("--rx", `${Math.round(x)}px`);
-    demoRipple.style.setProperty("--ry", `${Math.round(y)}px`);
-    demoRipple.removeAttribute("data-fire");
-    void demoRipple.offsetWidth;
-    demoRipple.setAttribute("data-fire", "true");
-  }
-
-  function tapTarget(token, selector, aimX = 0.62, aimY = 0.58, onTap) {
-    const coords = moveCursorTo(selector, aimX, aimY);
-    if (!coords) {
-      if (onTap) onTap();
-      return;
-    }
-    schedule(token, 520, () => {
-      demoCursor.setAttribute("data-pressing", "true");
-      demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(0.84)`;
-      coords.el.setAttribute("data-pressed", "true");
-      fireRippleAt(coords.x, coords.y);
-      schedule(token, 170, () => {
-        coords.el.removeAttribute("data-pressed");
-        demoCursor.removeAttribute("data-pressing");
-        demoCursor.style.transform = `translate3d(${Math.round(coords.x)}px, ${Math.round(coords.y)}px, 0) scale(1)`;
-        if (onTap) onTap();
-      });
+    beatDots.forEach((dot, i) => {
+      dot.setAttribute("data-active", i <= Math.min(idx, beatDots.length - 1) ? "true" : "false");
     });
-  }
 
-  function resetSceneSubstates(state) {
-    demoRipple.removeAttribute("data-fire");
-    if (state === "listening") {
-      if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "false");
-      homeWaLaunch.setAttribute("data-open", "false");
-      homeVoiceChip.textContent = 'open_app("WhatsApp")';
-    } else if (state === "acting") {
-      waSearchBar.setAttribute("data-open", "false");
-      waSearchTyped.textContent = "";
-      if (waSearchIconBtn) waSearchIconBtn.removeAttribute("data-active");
-      waChatRows.forEach((row) => {
-        row.removeAttribute("data-dimmed");
-        row.removeAttribute("data-highlight");
-      });
-      waThreadView.setAttribute("data-open", "false");
-      waTreePill.textContent = '#4 · find_and_tap("Search")';
-    } else if (state === "memory") {
-      memAnswerCard.setAttribute("data-open", "false");
-    } else if (state === "shield") {
-      bankAppSurface.setAttribute("data-dimmed", "false");
-      if (bankSendBtn) bankSendBtn.removeAttribute("data-intercepted");
-      shieldScrim.setAttribute("data-open", "false");
-      shieldSheet.setAttribute("data-open", "false");
+    if (demoStepLabel) {
+      demoStepLabel.textContent = `${formatTime(now)} / ${formatTime(total)}`;
     }
   }
 
-  /* Clear, complete poster frame for reduced motion or paused view */
-  function applyPosterFrame(state) {
-    resetSceneSubstates(state);
-    parkCursor(0, 0, false);
-    if (state === "listening") {
-      if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "true");
-      homeWaLaunch.setAttribute("data-open", "true");
-      updateBeatUI("listening", 3);
-    } else if (state === "acting") {
-      waSearchBar.setAttribute("data-open", "true");
-      waSearchTyped.textContent = currentLang === "ar" ? "أحمد" : "Ahmad";
-      waThreadView.setAttribute("data-open", "true");
-      updateBeatUI("acting", 3);
-    } else if (state === "memory") {
-      memAnswerCard.setAttribute("data-open", "true");
-      updateBeatUI("memory", 3);
-    } else if (state === "shield") {
-      bankAppSurface.setAttribute("data-dimmed", "true");
-      if (bankSendBtn) bankSendBtn.setAttribute("data-intercepted", "true");
-      shieldScrim.setAttribute("data-open", "true");
-      shieldSheet.setAttribute("data-open", "true");
-      updateBeatUI("shield", 3);
-    }
+  function playDemoVideo() {
+    if (!demoVideo) return;
+    const p = demoVideo.play();
+    if (p && typeof p.catch === "function") p.catch(() => syncDemoPlayToggle());
   }
 
-  function runDemoSequence(state) {
-    cancelDemoTimers();
-    const token = demoRunToken;
-
-    if (demoAutoPaused || reducedMotionQuery.matches || !demoInView || demoPhone.getAttribute("data-paused") === "true") {
-      applyPosterFrame(state);
-      return;
+  function runDemoSequence() {
+    if (!demoVideo) return;
+    if (demoUserPaused || reducedMotionQuery.matches || !demoInView) {
+      demoVideo.pause();
+    } else {
+      playDemoVideo();
     }
+    syncDemoPlayToggle();
+  }
 
-    resetSceneSubstates(state);
-    updateBeatUI(state, 1);
-    parkCursor(150, 290, false);
+  function setDemoState(state, syncUrl = true) {
+    const chapter = DEMO_CHAPTERS.find((c) => c.state === state) || DEMO_CHAPTERS[0];
+    activeDemoState = chapter.state;
+    if (demoVideo) {
+      try {
+        demoVideo.currentTime = chapter.start;
+      } catch (_) {}
+      demoUserPaused = false;
+      playDemoVideo();
+    }
+    updateDemoTimeline();
+    syncDemoPlayToggle();
 
-    if (state === "listening") {
-      schedule(token, 950, () => {
-        updateBeatUI("listening", 2);
-        homeVoiceChip.textContent = 'open_app("WhatsApp") · 180ms';
-        tapTarget(token, '[data-target="app-whatsapp"]', 0.56, 0.5, () => {
-          schedule(token, 260, () => {
-            homeWaLaunch.setAttribute("data-open", "true");
-            schedule(token, 290, () => {
-              if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "true");
-            });
-            parkCursor(150, 340, false);
-            updateBeatUI("listening", 3);
-            schedule(token, 2400, () => runDemoSequence("listening"));
-          });
-        });
-      });
-    } else if (state === "acting") {
-      schedule(token, 550, () => {
-        tapTarget(token, '[data-target="wa-search"]', 0.5, 0.5, () => {
-          if (waSearchIconBtn) waSearchIconBtn.setAttribute("data-active", "true");
-          waSearchBar.setAttribute("data-open", "true");
-          updateBeatUI("acting", 2);
-          const word = currentLang === "ar" ? "أحمد" : "Ahmad";
-          let idx = 0;
-          const typeNext = () => {
-            if (token !== demoRunToken) return;
-            idx += 1;
-            waSearchTyped.textContent = word.slice(0, idx);
-            if (idx < word.length) {
-              schedule(token, 95, typeNext);
-            } else {
-              waTreePill.textContent = 'search_in_app("Ahmad") · +180ms';
-              waChatRows.forEach((row) => {
-                if (row.getAttribute("data-contact") !== "ahmad") {
-                  row.setAttribute("data-dimmed", "true");
-                } else {
-                  row.setAttribute("data-highlight", "true");
-                }
-              });
-              schedule(token, 380, () => {
-                tapTarget(token, '[data-target="wa-ahmad"]', 0.64, 0.52, () => {
-                  schedule(token, 220, () => {
-                    waThreadView.setAttribute("data-open", "true");
-                    parkCursor(150, 360, false);
-                    updateBeatUI("acting", 3);
-                    schedule(token, 2500, () => runDemoSequence("acting"));
-                  });
-                });
-              });
-            }
-          };
-          schedule(token, 220, typeNext);
-        });
-      });
-    } else if (state === "memory") {
-      schedule(token, 900, () => {
-        updateBeatUI("memory", 2);
-        tapTarget(token, '[data-target="yt-search"]', 0.5, 0.5, () => {
-          schedule(token, 280, () => {
-            memAnswerCard.setAttribute("data-open", "true");
-            parkCursor(150, 340, false);
-            updateBeatUI("memory", 3);
-            schedule(token, 2500, () => runDemoSequence("memory"));
-          });
-        });
-      });
-    } else if (state === "shield") {
-      schedule(token, 850, () => {
-        moveCursorTo('[data-target="bank-send"]', 0.68, 0.5);
-        schedule(token, 680, () => {
-          updateBeatUI("shield", 2);
-          if (bankSendBtn) bankSendBtn.setAttribute("data-intercepted", "true");
-          const coords = getTargetCoords('[data-target="bank-send"]', 0.5, 0.5);
-          if (coords) fireRippleAt(coords.x, coords.y);
-          bankAppSurface.setAttribute("data-dimmed", "true");
-          shieldScrim.setAttribute("data-open", "true");
-          shieldSheet.setAttribute("data-open", "true");
-          parkCursor(150, 290, false);
-          schedule(token, 480, () => {
-            updateBeatUI("shield", 3);
-            schedule(token, 2800, () => runDemoSequence("shield"));
-          });
-        });
-      });
+    if (syncUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("state", chapter.state);
+      history.replaceState(null, "", url.toString());
     }
   }
 
@@ -847,10 +645,7 @@
     });
     if (orbToggleLabel) orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
     syncDemoPlayToggle();
-    updateHudLabel(activeDemoState, demoPhone.getAttribute("data-paused") === "true");
-
-    const currentBeat = Number(demoPhone.getAttribute("data-beat")) || 1;
-    updateBeatUI(activeDemoState, currentBeat);
+    updateDemoTimeline();
 
     const activeShot = document.querySelector('.shot-tab[aria-selected="true"]');
     if (activeShot && galleryImg) {
@@ -866,35 +661,9 @@
       history.replaceState(null, "", url.toString());
     }
 
-    runDemoSequence(activeDemoState);
     if (window.ScrollTrigger) {
       requestAnimationFrame(() => window.ScrollTrigger.refresh());
     }
-  }
-
-  function setDemoState(state, syncUrl = true) {
-    activeDemoState = state;
-    demoPhone.setAttribute("data-active-state", state);
-    demoPhone.setAttribute("data-paused", "false");
-    hudStopFeedback.textContent = "";
-    simShieldFeedback.textContent = "";
-    updateHudLabel(state, false);
-
-    stateTabs.forEach((tab) => {
-      tab.setAttribute("aria-selected", tab.getAttribute("data-state") === state ? "true" : "false");
-    });
-
-    document.querySelectorAll(".phone-scene").forEach((scene) => {
-      scene.setAttribute("data-visible", scene.id === `scene-${state}` ? "true" : "false");
-    });
-
-    if (syncUrl) {
-      const url = new URL(window.location.href);
-      url.searchParams.set("state", state);
-      history.replaceState(null, "", url.toString());
-    }
-
-    runDemoSequence(state);
   }
 
   /* Language Toggle (Hero nav + Scrolled sticky bar) */
@@ -922,7 +691,7 @@
     heroObs.observe(heroEl);
   }
 
-  /* Interactive 4-State Demo Tabs (click + arrow keys) */
+  /* Interactive Video Chapter Tabs (click + arrow keys) */
   stateTabs.forEach((tab, idx) => {
     tab.addEventListener("click", () => setDemoState(tab.getAttribute("data-state")));
     tab.addEventListener("keydown", (e) => {
@@ -938,61 +707,59 @@
     });
   });
 
-  /* Playback Controls */
-  demoReplayBtn.addEventListener("click", () => {
-    demoAutoPaused = false;
-    demoPhone.setAttribute("data-paused", "false");
-    hudStopFeedback.textContent = "";
-    simShieldFeedback.textContent = "";
-    updateHudLabel(activeDemoState, false);
-    syncDemoPlayToggle();
-    runDemoSequence(activeDemoState);
-  });
+  /* Video Events & Playback Controls */
+  if (demoVideo) {
+    demoVideo.addEventListener("timeupdate", updateDemoTimeline);
+    demoVideo.addEventListener("loadedmetadata", updateDemoTimeline);
+    demoVideo.addEventListener("play", syncDemoPlayToggle);
+    demoVideo.addEventListener("pause", syncDemoPlayToggle);
+    demoVideo.addEventListener("click", () => {
+      if (demoVideo.paused) {
+        demoUserPaused = false;
+        playDemoVideo();
+      } else {
+        demoUserPaused = true;
+        demoVideo.pause();
+      }
+      syncDemoPlayToggle();
+    });
+  }
 
-  demoPlayToggle.addEventListener("click", () => {
-    demoAutoPaused = !demoAutoPaused;
-    syncDemoPlayToggle();
-    runDemoSequence(activeDemoState);
-  });
+  if (demoReplayBtn) {
+    demoReplayBtn.addEventListener("click", () => {
+      demoUserPaused = false;
+      if (demoVideo) {
+        demoVideo.currentTime = 0;
+        playDemoVideo();
+      }
+      updateDemoTimeline();
+      syncDemoPlayToggle();
+    });
+  }
 
-  /* Interactive Stop button inside Floating HUD pill */
-  hudStopBtn.addEventListener("click", () => {
-    const paused = demoPhone.getAttribute("data-paused") === "true";
-    const nextPaused = !paused;
-    demoPhone.setAttribute("data-paused", nextPaused ? "true" : "false");
-    updateHudLabel(activeDemoState, nextPaused);
-    hudStopFeedback.textContent = nextPaused ? t("stop_demo_msg") : "";
-    if (nextPaused) {
-      cancelDemoTimers();
-    } else {
-      runDemoSequence(activeDemoState);
-    }
-  });
+  if (demoPlayToggle) {
+    demoPlayToggle.addEventListener("click", () => {
+      if (!demoVideo) return;
+      if (demoVideo.paused) {
+        demoUserPaused = false;
+        playDemoVideo();
+      } else {
+        demoUserPaused = true;
+        demoVideo.pause();
+      }
+      syncDemoPlayToggle();
+    });
+  }
 
-  /* Interactive Safety Shield buttons (hold loop so user reads result) */
-  document.getElementById("sim-cancel-btn").addEventListener("click", () => {
-    demoAutoPaused = true;
-    syncDemoPlayToggle();
-    cancelDemoTimers();
-    simShieldFeedback.textContent = t("sim_cancelled_msg");
-  });
-  document.getElementById("sim-confirm-btn").addEventListener("click", () => {
-    demoAutoPaused = true;
-    syncDemoPlayToggle();
-    cancelDemoTimers();
-    simShieldFeedback.textContent = t("sim_confirmed_msg");
-  });
-
-  /* Pause demo choreography when scrolled out of view */
-  if ("IntersectionObserver" in window && demoSection) {
+  /* Pause demo video when scrolled out of view */
+  if ("IntersectionObserver" in window && demoSection && demoVideo) {
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const nextInView = entry.isIntersecting;
           if (nextInView !== demoInView) {
             demoInView = nextInView;
-            if (demoInView) runDemoSequence(activeDemoState);
-            else cancelDemoTimers();
+            runDemoSequence();
           }
         });
       },
@@ -1202,10 +969,10 @@
 
   reducedMotionQuery.addEventListener("change", (e) => {
     orbPaused = e.matches;
-    demoAutoPaused = e.matches;
+    demoUserPaused = e.matches;
     syncOrbToggleUi();
     syncDemoPlayToggle();
-    runDemoSequence(activeDemoState);
+    runDemoSequence();
   });
 
   if (heroCursorStage) {
