@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -94,7 +95,7 @@ class AgentForegroundService : Service() {
         }
         if (active != null) return START_NOT_STICKY
 
-        val projection = intent?.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
+        val projection = extractProjectionIntent(intent)
         val access = ControlAccessibilityService.instance
         if (projection == null || access == null) {
             stopSelf()
@@ -140,7 +141,13 @@ class AgentForegroundService : Service() {
             (if (mode == SessionMode.GEMINI_LIVE) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         startForeground(1, note, fgTypes)
 
-        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
+        val screenOffFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOffReceiver, screenOffFilter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(screenOffReceiver, screenOffFilter)
+        }
         receiverRegistered = true
 
         try {
@@ -363,4 +370,12 @@ class AgentForegroundService : Service() {
         stopSession()
         super.onDestroy()
     }
+
+    @Suppress("DEPRECATION")
+    private fun extractProjectionIntent(intent: Intent?): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
+        } else {
+            intent?.getParcelableExtra(EXTRA_PROJECTION)
+        }
 }

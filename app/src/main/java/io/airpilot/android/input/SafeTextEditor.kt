@@ -1,18 +1,16 @@
 package io.airpilot.android.input
 
-import android.accessibilityservice.InputMethod
 import android.os.Bundle
-import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.inputmethod.EditorInfo
 import io.airpilot.android.service.ControlAccessibilityService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * Inserts text and sends basic editing keys through the active Accessibility IME
- * connection (with `ACTION_SET_TEXT` fallback), never touching the clipboard and
- * strictly refusing password or sensitive fields.
+ * bridge on Android 13+ (API 33+), falling back cleanly to `ACTION_SET_TEXT` and
+ * `ACTION_IME_ENTER` on Android 11–12 (API 30–32). Never touches the clipboard and
+ * strictly refuses password or sensitive fields.
  */
 object SafeTextEditor {
     suspend fun typeText(
@@ -26,10 +24,13 @@ object SafeTextEditor {
         val focused = findEditableNode(root) ?: return@withContext false
         if (isFieldSensitive(focused)) return@withContext false
 
-        val inserted = commitViaIme(service, target, text, pressEnter) ||
-            setViaAccessibilityAction(focused, text)
+        if (service.commitImeText(target, text, pressEnter)) {
+            return@withContext true
+        }
+
+        val inserted = setViaAccessibilityAction(focused, text)
         if (inserted && pressEnter) {
-            dispatchEnter(service, target)
+            focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
         inserted
     }
@@ -40,20 +41,35 @@ object SafeTextEditor {
         rawKey: String,
     ): Boolean {
         if (SystemGuards.isBlockedPackage(target.appPackage)) return false
-        val conn = service.activeInputConnection(target) ?: return false
-        return when (rawKey.trim().lowercase()) {
-            "enter", "return", "submit", "search" -> dispatchEnter(service, target)
+        val key = rawKey.trim().lowercase()
+        if (service.performImeKey(target, key)) return true
+
+        val root = service.currentRootNode() ?: return false
+        val focused = findEditableNode(root) ?: return false
+        if (isFieldSensitive(focused)) return false
+
+        return when (key) {
+            "enter", "return", "submit", "search" ->
+                focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
             "backspace", "delete" -> {
-                conn.deleteSurroundingText(1, 0)
-                true
+                val updated = computeBackspacedText(
+                    existing = focused.text?.toString().orEmpty(),
+                    isShowingHint = focused.isShowingHintText,
+                ) ?: return false
+                setExactText(focused, updated)
             }
-            "tab" -> sendKeyPair(conn, KeyEvent.KEYCODE_TAB)
-            "space" -> {
-                conn.commitText(" ", 1, null)
-                true
-            }
+            "space" -> setViaAccessibilityAction(focused, " ")
             else -> false
         }
+    }
+
+    internal fun computeAppendedText(existing: String, isShowingHint: Boolean, addition: String): String =
+        if (isShowingHint || existing.isEmpty()) addition else "$existing$addition"
+
+    internal fun computeBackspacedText(existing: String, isShowingHint: Boolean): String? {
+        if (isShowingHint || existing.isEmpty()) return null
+        val trimCount = if (existing.length >= 2 && Character.isLowSurrogate(existing.last())) 2 else 1
+        return existing.dropLast(trimCount)
     }
 
     private fun findEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -66,57 +82,19 @@ object SafeTextEditor {
     private fun isFieldSensitive(node: AccessibilityNodeInfo): Boolean =
         node.isPassword || SystemGuards.isSensitiveInputType(node.inputType)
 
-    private fun commitViaIme(
-        service: ControlAccessibilityService,
-        target: ControlAccessibilityService.TargetWindow,
-        text: String,
-        pressEnter: Boolean,
-    ): Boolean {
-        val editor = service.activeEditorInfo(target) ?: return false
-        if (SystemGuards.isSensitiveInputType(editor.inputType)) return false
-        val conn = service.activeInputConnection(target) ?: return false
-        conn.commitText(text, 1, null)
-        if (pressEnter) {
-            val action = editor.imeOptions and EditorInfo.IME_MASK_ACTION
-            if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-                conn.performEditorAction(action)
-            } else {
-                sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
-            }
-        }
-        return true
+    private fun setViaAccessibilityAction(node: AccessibilityNodeInfo, text: String): Boolean {
+        val combined = computeAppendedText(
+            existing = node.text?.toString().orEmpty(),
+            isShowingHint = node.isShowingHintText,
+            addition = text,
+        )
+        return setExactText(node, combined)
     }
 
-    private fun setViaAccessibilityAction(node: AccessibilityNodeInfo, text: String): Boolean {
-        val existing = node.text?.toString().orEmpty()
-        val isHint = node.isShowingHintText
-        val combined = if (isHint || existing.isEmpty()) text else "$existing$text"
+    private fun setExactText(node: AccessibilityNodeInfo, value: String): Boolean {
         val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, combined)
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-    }
-
-    private fun dispatchEnter(
-        service: ControlAccessibilityService,
-        target: ControlAccessibilityService.TargetWindow,
-    ): Boolean {
-        val conn = service.activeInputConnection(target) ?: return false
-        val editor = service.activeEditorInfo(target)
-        val action = (editor?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_SEND) {
-            conn.performEditorAction(action)
-            return true
-        }
-        return sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
-    }
-
-    private fun sendKeyPair(
-        conn: InputMethod.AccessibilityInputConnection,
-        keyCode: Int,
-    ): Boolean {
-        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-        return true
     }
 }

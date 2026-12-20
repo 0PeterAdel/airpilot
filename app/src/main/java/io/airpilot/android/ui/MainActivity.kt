@@ -237,14 +237,15 @@ class MainActivity : ComponentActivity() {
         )
         col.addView(topRow)
 
-        val headingText = getString(if (triedAccessibility) R.string.setup_restricted_title else R.string.setup_access_title)
+        val showRestrictedGuide = triedAccessibility && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val headingText = getString(if (showRestrictedGuide) R.string.setup_restricted_title else R.string.setup_access_title)
         col.addView(
             UiKit.pageTitle(this, headingText).apply {
                 setPadding(0, UiKit.dp(this@MainActivity, 14), 0, 0)
             },
         )
 
-        val stageArt: View = if (triedAccessibility) RestrictedSettingsGuideView(this) else AppOrbitView(this)
+        val stageArt: View = if (showRestrictedGuide) RestrictedSettingsGuideView(this) else AppOrbitView(this)
         col.addView(
             stageArt,
             LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
@@ -255,8 +256,8 @@ class MainActivity : ComponentActivity() {
 
         val controlsName = getString(R.string.controls_name)
         val bodyText = when {
-            triedAccessibility && isSamsung -> getString(R.string.setup_galaxy_body, controlsName)
-            triedAccessibility -> getString(R.string.setup_restricted_body, controlsName)
+            showRestrictedGuide && isSamsung -> getString(R.string.setup_galaxy_body, controlsName)
+            showRestrictedGuide -> getString(R.string.setup_restricted_body, controlsName)
             else -> getString(R.string.setup_access_body)
         }
         col.addView(
@@ -266,7 +267,7 @@ class MainActivity : ComponentActivity() {
             },
         )
 
-        val primaryBtn: Button = if (triedAccessibility) {
+        val primaryBtn: Button = if (showRestrictedGuide) {
             UiKit.pillButton(this, getString(R.string.open_app_info), primary = true).apply {
                 setOnClickListener { openAppInfo() }
             }
@@ -282,11 +283,11 @@ class MainActivity : ComponentActivity() {
 
         val secondaryBtn = UiKit.pillButton(
             this,
-            if (triedAccessibility) getString(R.string.open_accessibility) else getString(R.string.skip_for_now),
+            if (showRestrictedGuide) getString(R.string.open_accessibility) else getString(R.string.skip_for_now),
             primary = false,
         ).apply {
             setOnClickListener {
-                if (triedAccessibility) {
+                if (showRestrictedGuide) {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
                     showStage(finishOnboarding())

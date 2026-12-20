@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1 (Universal Android 11–16 Support)
+- **Android 11–12 (`API 30–32`) Support**: Lowered `minSdk` from `33` to `30` inside a single universal `AirPilot.apk` supporting **Android 11–16**.
+- **Runtime-Adaptive Accessibility IME Bridge**: Isolated Android 13+'s `InputMethod.AccessibilityInputConnection` inside an `@RequiresApi(33)` helper (`res/xml-v33/accessibility.xml` + `Api33ImeHelper`), falling back cleanly to `ACTION_SET_TEXT` and `ACTION_IME_ENTER` on Android 11–12.
+- **API 30–32 Safety Fixes**: Added version-guarded `getParcelableExtra` and `registerReceiver` in `AgentForegroundService`, added `android:fullBackupContent="false"` for API 30 privacy parity, and hid the Android 13+ Restricted Settings walkthrough on Android 11–12.
+- **Install & Security Docs**: Documented Play Protect sideload behavior, one-line ADB install, and VirusTotal `0/65` scan transparency.
+
 ## v1.0.0 (First Public Release — Apache License 2.0)
 - **License Upgrade**: Switched AirPilot to **Apache License 2.0** (`LICENSE`, `NOTICE`) with full clean-room implementations across every source file in `app/src/main/`.
 - **Clean-Room Rewrites**: Rewrote `SystemGuards`, `SafeTextEditor`, `ControlAccessibilityService`, `BannerView`, `PointerView`, `InkView`, and `OverlayManager` from scratch using AirPilot's own OLED capsule/glider design and removed legacy unused helpers (`CursorIdle`, `InkMarks`, `BubbleDrawable`).

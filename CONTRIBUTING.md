@@ -10,7 +10,7 @@ All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md
 ### Requirements
 - **JDK 21** (or JDK 17+)
 - **Android SDK 36** (`platforms;android-36`, `build-tools;36.0.0`) with `ANDROID_HOME` configured
-- **Android device (Android 10+)** or emulator with USB debugging enabled for on-device verification (`adb`)
+- **Android device (Android 11+ / API 30+)** or emulator with USB debugging enabled for on-device verification (`adb`)
 
 ### Clone & Build
 ```bash
