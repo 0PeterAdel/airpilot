@@ -11,10 +11,10 @@
 (() => {
   "use strict";
 
-  const HASH_V110 = "118cbf39872b4a15123267cb6d322e2f31d77c1eb2bf835660ab01d2e79abfca";
+  const HASH_V120 = "376e4195cf59f05d9713437b28e36bf7485dc4e8d139a441628fbd53c45191e7";
   const ADB_COMMANDS = {
-    unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V110}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
-    win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.1.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
+    unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V120}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
+    win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.2.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
   };
 
   const I18N = {
@@ -31,10 +31,10 @@
       lang_btn_aria: "Switch language to Arabic",
       hero_title: "Speak to your phone.<br>Keep your keys.",
       hero_lead:
-        "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 750 KB total.",
-      hero_cta_download: "Download APK · 750 KB",
+        "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 814 KB total.",
+      hero_cta_download: "Download APK · 814 KB",
       hero_cta_adb: "Install via ADB",
-      spec_size: "0.75 MB APK",
+      spec_size: "0.81 MB APK",
       spec_live: "Free Gemini Live",
       spec_vt: "0/65 VirusTotal (v1.0.0)",
       spec_android: "Android 11–16",
@@ -56,7 +56,7 @@
         "Real-time Gemini Live voice with 5-band FFT bars and bilingual open_app shortcuts that skip home-screen swiping.",
       state_acting_title: "Acting",
       state_acting_desc:
-        "Cyan glider cursor taps exact UI tree controls with +300 ms screen refresh and on-device Anti-Loop detection.",
+        "Compound macros, deep-links, event-driven UI settle, and adaptive 512p frames keep actions fast even on slow connections.",
       state_memory_title: "Memory",
       state_memory_desc:
         "Private SQLite database stores preferences and learned app playbooks on your phone — zero cloud memory sync.",
@@ -91,7 +91,7 @@
       chat_mina: "Mina Nabil",
       chat_mina_msg: "Check the PR screenshot",
       chat_ops: "Cloud Ops",
-      chat_ops_msg: "Release v1.1.0 verified",
+      chat_ops_msg: "Release v1.2.0 verified",
       wa_nav_chats: "Chats",
       wa_nav_updates: "Updates",
       wa_nav_calls: "Calls",
@@ -199,12 +199,12 @@
       cmp_privacy_ap: "Apache 2.0 · CI-signed · 0/65 VT",
       cmp_privacy_paid: "Closed source",
       cmp_privacy_heavy: "MIT open source",
-      install_title: "Install and verify v1.1.0.",
+      install_title: "Install and verify v1.2.0.",
       install_sub:
         "One signed universal APK for Android 11 through 16. Verify its SHA-256 checksum or install directly via ADB.",
       inst_apk_title: "Install directly on Android",
-      inst_apk_desc: "Download the signed release binary (750 KB) directly from GitHub Releases.",
-      inst_apk_btn: "Download AirPilot v1.1.0",
+      inst_apk_desc: "Download the signed release binary (814 KB) directly from GitHub Releases.",
+      inst_apk_btn: "Download AirPilot v1.2.0",
       copy_sha: "Copy SHA-256",
       copy_cmd: "Copy command",
       copied: "Copied",
@@ -222,7 +222,7 @@
       faq_sub: "Answers on free API keys, Play Protect, security, and device compatibility.",
       faq_ask_link: "Ask on GitHub Discussions",
       closing_title: "Your phone, on voice.",
-      closing_meta: "Android 11–16 · v1.1.0",
+      closing_meta: "Android 11–16 · v1.2.0",
       closing_notes: "Release notes",
       faq_1_q: "Is AirPilot really free to run?",
       faq_1_a:
@@ -261,10 +261,10 @@
       lang_btn_aria: "Switch language to English",
       hero_title: "تحدّث لهاتفك.<br>واحتفظ بمفاتيحك.",
       hero_lead:
-        "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 700\u00a0KB فقط.",
-      hero_cta_download: "تحميل APK · 750 KB",
+        "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 814\u00a0KB فقط.",
+      hero_cta_download: "تحميل APK · 814 KB",
       hero_cta_adb: "التثبيت عبر ADB",
-      spec_size: "حجم 0.75 MB",
+      spec_size: "حجم 0.81 MB",
       spec_live: "Gemini Live مجاني",
       spec_vt: "0/65 VirusTotal (v1.0.0)",
       spec_android: "أندرويد 11–16",
@@ -286,7 +286,7 @@
         "صوت Gemini Live لحظي مع أشرطة FFT واختصارات open_app بالعربي والإنجليزي بدون التمرير عبر صفحات الشاشة.",
       state_acting_title: "التنفيذ الدقيق",
       state_acting_desc:
-        "مؤشر سماوي ينقر على عناصر شجرة الواجهة بدقة مع تحديث فوري بعد 300 مللي ثانية وكاشف منع التكرار.",
+        "أدوات مركّبة وروابط عميقة واستقرار فوري بالحدث مع ضغط تكيّفي للفريمات حتى على الإنترنت البطيء.",
       state_memory_title: "الذاكرة المحلية",
       state_memory_desc:
         "قاعدة SQLite خاصة تحفظ تفضيلاتك وخطط التطبيقات على هاتفك فقط — صفر مزامنة سحابية.",
@@ -321,7 +321,7 @@
       chat_mina: "مينا نبيل",
       chat_mina_msg: "شوف لقطة الشاشة في الـ PR",
       chat_ops: "العمليات السحابية",
-      chat_ops_msg: "تم التحقق من v1.1.0",
+      chat_ops_msg: "تم التحقق من v1.2.0",
       wa_nav_chats: "الدردشات",
       wa_nav_updates: "التحديثات",
       wa_nav_calls: "المكالمات",
@@ -429,12 +429,12 @@
       cmp_privacy_ap: "Apache 2.0 · موقّع · 0/65 VT",
       cmp_privacy_paid: "مغلق المصدر",
       cmp_privacy_heavy: "MIT مفتوح المصدر",
-      install_title: "التثبيت والتحقق من v1.1.0.",
+      install_title: "التثبيت والتحقق من v1.2.0.",
       install_sub:
         "ملف APK واحد موقّع يدعم أندرويد 11 حتى 16 — تحقّق من بصمة SHA-256 أو ثبّته فورًا عبر ADB.",
       inst_apk_title: "التثبيت المباشر على أندرويد",
-      inst_apk_desc: "حمّل النسخة الموقّعة (750 KB) مباشرة من صفحة GitHub Releases.",
-      inst_apk_btn: "تحميل AirPilot v1.1.0",
+      inst_apk_desc: "حمّل النسخة الموقّعة (814 KB) مباشرة من صفحة GitHub Releases.",
+      inst_apk_btn: "تحميل AirPilot v1.2.0",
       copy_sha: "نسخ SHA-256",
       copy_cmd: "نسخ الأمر",
       copied: "تم النسخ",
@@ -452,7 +452,7 @@
       faq_sub: "إجابات حول المفاتيح المجانية وPlay Protect والأمان وتوافق الأجهزة.",
       faq_ask_link: "اسأل في GitHub Discussions",
       closing_title: "هاتفك، بصوتك.",
-      closing_meta: "أندرويد 11–16 · v1.1.0",
+      closing_meta: "أندرويد 11–16 · v1.2.0",
       closing_notes: "ملاحظات الإصدار",
       faq_1_q: "هل AirPilot مجاني فعلًا؟",
       faq_1_a:
@@ -482,7 +482,7 @@
 
   const HUD_META = {
     listening: "180ms",
-    acting: "+300ms",
+    acting: "+180ms",
     memory: "SQLite",
     shield: "Blocked",
   };
@@ -767,7 +767,7 @@
             if (idx < word.length) {
               schedule(token, 95, typeNext);
             } else {
-              waTreePill.textContent = 'find_and_tap("Ahmad") · +300ms';
+              waTreePill.textContent = 'search_in_app("Ahmad") · +180ms';
               waChatRows.forEach((row) => {
                 if (row.getAttribute("data-contact") !== "ahmad") {
                   row.setAttribute("data-dimmed", "true");
