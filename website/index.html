@@ -248,37 +248,37 @@
             <div class="section-head demo-head">
               <h2 id="demo-title" class="section-title" data-i18n="demo_title">Four states.<br>One clear HUD.</h2>
               <p class="section-sub" data-i18n="demo_sub">
-                Switch states below to see how AirPilot listens, acts across apps, recalls local memory, and pauses before risky taps.
+                Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.2.0.
               </p>
             </div>
 
-            <div class="state-list" role="tablist" aria-label="AirPilot interaction states">
-              <button class="state-tab" role="tab" type="button" id="tab-listening" data-state="listening" aria-selected="true" aria-controls="scene-listening">
-                <span class="state-name" data-i18n="state_listening_title">Listening</span>
-                <span class="state-desc" data-i18n="state_listening_desc">Real-time Gemini Live voice with 5-band FFT bars and bilingual open_app shortcuts that skip home-screen swiping.</span>
+            <div class="state-list" role="group" aria-label="Demo video chapters">
+              <button class="state-tab" type="button" id="tab-listening" data-state="listening" data-time="0" aria-selected="true" aria-pressed="true">
+                <span class="state-name" data-i18n="state_listening_title">0:00 · Voice &amp; YouTube</span>
+                <span class="state-desc" data-i18n="state_listening_desc">Taps the AirPilot Orb, opens YouTube directly, searches lo-fi beats, and skips the ad hands-free.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" role="tab" type="button" id="tab-acting" data-state="acting" aria-selected="false" aria-controls="scene-acting">
-                <span class="state-name" data-i18n="state_acting_title">Acting</span>
-                <span class="state-desc" data-i18n="state_acting_desc">Compound macros, deep-links, event-driven UI settle, and adaptive 512p frames keep actions fast even on slow connections.</span>
+              <button class="state-tab" type="button" id="tab-acting" data-state="acting" data-time="65" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_acting_title">1:05 · Maps Deep-Link</span>
+                <span class="state-desc" data-i18n="state_acting_desc">Jumps directly into Google Maps for “coffee near me” with live local pins — zero home-screen swiping.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" role="tab" type="button" id="tab-memory" data-state="memory" aria-selected="false" aria-controls="scene-memory">
-                <span class="state-name" data-i18n="state_memory_title">Memory</span>
-                <span class="state-desc" data-i18n="state_memory_desc">Private SQLite database stores preferences and learned app playbooks on your phone — zero cloud memory sync.</span>
+              <button class="state-tab" type="button" id="tab-memory" data-state="memory" data-time="75" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_memory_title">1:15 · Control on X</span>
+                <span class="state-desc" data-i18n="state_memory_desc">Scrolls X, taps with the live Cyan Glider cursor, and keeps the floating Acting… HUD pill clear on top.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" role="tab" type="button" id="tab-shield" data-state="shield" aria-selected="false" aria-controls="scene-shield">
-                <span class="state-name" data-i18n="state_shield_title">Safety Shield</span>
-                <span class="state-desc" data-i18n="state_shield_desc">Asks before Send, Delete, or Pay actions, and automatically excludes password fields, OTPs, and banking apps.</span>
+              <button class="state-tab" type="button" id="tab-shield" data-state="shield" data-time="95" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_shield_title">1:35 · Timer &amp; Stop</span>
+                <span class="state-desc" data-i18n="state_shield_desc">Launches an instant 2-minute Android Clock timer via device_shortcut and ends cleanly with 1-tap Stop.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
             </div>
 
-            <p class="demo-meta-note" data-i18n="demo_badge">Interactive scripted UI simulation · Local Accessibility + Gemini Live</p>
+            <p class="demo-meta-note" data-i18n="demo_badge">Real unedited recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.2.0</p>
             <p class="sim-feedback demo-stop-feedback" id="hud-stop-feedback" aria-live="polite"></p>
           </div>
 
@@ -289,467 +289,26 @@
               <span class="hw-btn hw-power" aria-hidden="true"></span>
 
               <div class="phone-frame">
-                <div class="phone-screen" id="demo-phone" data-active-state="listening" data-paused="false" data-beat="1">
-                  <!-- Android 15 Status Bar -->
-                  <div class="phone-statusbar">
-                    <div class="sb-left">
-                      <span class="sb-time" translate="no">9:41</span>
-                      <span class="sb-dot" aria-hidden="true"></span>
-                    </div>
-                    <span class="phone-camera" aria-hidden="true"></span>
-                    <div class="sb-right" aria-hidden="true">
-                      <span class="sb-5g" translate="no">5G</span>
-                      <svg class="sb-icon"><use href="#ic-signal"/></svg>
-                      <svg class="sb-icon"><use href="#ic-wifi"/></svg>
-                      <svg class="sb-icon sb-battery"><use href="#ic-battery"/></svg>
-                    </div>
-                  </div>
-
-                  <!-- Floating AirPilot HUD Pill -->
-                  <div class="hud-pill">
-                    <div class="hud-left">
-                      <span class="fft-bars" aria-hidden="true">
-                        <span class="fft-bar"></span>
-                        <span class="fft-bar"></span>
-                        <span class="fft-bar"></span>
-                        <span class="fft-bar"></span>
-                        <span class="fft-bar"></span>
-                      </span>
-                      <span class="hud-label" id="hud-label" data-i18n="hud_listening">Listening…</span>
-                    </div>
-                    <div class="hud-right">
-                      <span class="hud-meta" id="hud-meta" translate="no">180ms</span>
-                      <button class="hud-stop" id="hud-stop-btn" type="button" aria-label="Test instant stop button">
-                        <span class="hud-stop-square" aria-hidden="true"></span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Dynamic Glider Cursor & Ripple -->
-                  <div class="demo-ripple" id="demo-ripple" aria-hidden="true"></div>
-                  <div class="demo-cursor" id="demo-cursor" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><use href="#ic-cursor"/></svg>
-                  </div>
-
-                  <!-- 4 Opaque Android 15 App Scenes (Zero Ghost Double-Exposure) -->
-                  <div class="scene-stack">
-                    <!-- Scene 1: Listening -->
-                    <div class="phone-scene" id="scene-listening" role="tabpanel" aria-labelledby="tab-listening" data-visible="true">
-                      <div class="os-home" id="os-home-layer" data-hidden="false">
-                        <div class="os-widget">
-                          <div class="os-clock" translate="no">09:41</div>
-                          <div class="os-date" data-i18n="os_date">Sun, Dec 20 · Cairo 24°</div>
-                        </div>
-
-                        <div class="os-search">
-                          <svg class="os-search-ic" aria-hidden="true"><use href="#ic-search"/></svg>
-                          <span class="os-search-txt" data-i18n="os_search_hint">Search apps or web</span>
-                        </div>
-
-                        <div class="os-app-grid">
-                          <div class="os-app" data-target="app-whatsapp">
-                            <span class="os-icon os-ic-wa" aria-hidden="true"><svg><use href="#ic-wa"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_whatsapp">WhatsApp</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-yt" aria-hidden="true"><svg><use href="#ic-yt"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_youtube">YouTube</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-mail" aria-hidden="true"><svg><use href="#ic-mail"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_mail">Mail</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-maps" aria-hidden="true"><svg><use href="#ic-pin"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_maps">Maps</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-set" aria-hidden="true"><svg><use href="#ic-gear"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_settings">Settings</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-cam" aria-hidden="true"><svg><use href="#ic-camera"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_camera">Camera</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-cal" aria-hidden="true"><svg><use href="#ic-cal"/></svg></span>
-                            <span class="os-app-name" data-i18n="app_calendar">Calendar</span>
-                          </div>
-                          <div class="os-app">
-                            <span class="os-icon os-ic-bank" aria-hidden="true"><svg><use href="#ic-bank"/></svg></span>
-                            <span class="os-app-name" translate="no">NilePay</span>
-                          </div>
-                        </div>
-
-                        <div class="os-voice-ribbon" id="home-voice-ribbon">
-                          <div class="os-voice-label" data-i18n="sim_voice_label">Live voice request</div>
-                          <div class="os-voice-quote" id="home-voice-text" data-i18n="sim_voice_quote">“Open WhatsApp and search Ahmad”</div>
-                          <div class="os-voice-chip" id="home-voice-chip" translate="no">open_app("WhatsApp")</div>
-                        </div>
-
-                        <div class="os-dock" aria-hidden="true">
-                          <span class="os-dock-ic"><svg><use href="#ic-call"/></svg></span>
-                          <span class="os-dock-ic"><svg><use href="#ic-chat"/></svg></span>
-                          <span class="os-dock-ic"><svg><use href="#ic-globe"/></svg></span>
-                          <span class="os-dock-ic"><svg><use href="#ic-camera"/></svg></span>
-                        </div>
-                      </div>
-
-                      <!-- Solid opaque launched WhatsApp sheet (Beat 3) -->
-                      <div class="os-app-launch" id="home-wa-launch" data-open="false" aria-hidden="true">
-                        <div class="wa-header">
-                          <span class="wa-brand" data-i18n="app_whatsapp">WhatsApp</span>
-                          <div class="wa-header-actions">
-                            <svg><use href="#ic-camera"/></svg>
-                            <svg><use href="#ic-search"/></svg>
-                            <svg><use href="#ic-more"/></svg>
-                          </div>
-                        </div>
-                        <div class="wa-launch-body">
-                          <div class="wa-row">
-                            <span class="wa-av wa-av-a" translate="no">AH</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_ahmad">Ahmad Hassan</span>
-                                <span class="wa-time wa-time-unread" translate="no">9:40</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_ahmad_msg">Sending the APK notes now</span>
-                                <span class="wa-badge" translate="no">2</span>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="wa-row">
-                            <span class="wa-av wa-av-b" translate="no">PT</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_team">Product Team</span>
-                                <span class="wa-time" translate="no">9:12</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_team_msg">Android 15 build passed CI</span>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="wa-row">
-                            <span class="wa-av wa-av-c" translate="no">SA</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_sara">Sara Adel</span>
-                                <span class="wa-time" translate="no">8:48</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_sara_msg">Voice speed feels instant</span>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="wa-row">
-                            <span class="wa-av wa-av-d" translate="no">MN</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_mina">Mina Nabil</span>
-                                <span class="wa-time" translate="no">Yesterday</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_mina_msg">Check the PR screenshot</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <div class="os-launch-badge">
-                          <svg class="icon-sm"><use href="#ic-check"/></svg>
-                          <span data-i18n="launch_done">Opened in 180 ms — zero swiping</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Scene 2: Acting -->
-                    <div class="phone-scene" id="scene-acting" role="tabpanel" aria-labelledby="tab-acting" data-visible="false">
-                      <div class="wa-app">
-                        <div class="wa-header">
-                          <span class="wa-brand" data-i18n="wa_title">Chats</span>
-                          <div class="wa-header-actions">
-                            <svg aria-hidden="true"><use href="#ic-camera"/></svg>
-                            <span class="wa-icon-btn" data-target="wa-search" aria-hidden="true">
-                              <svg><use href="#ic-search"/></svg>
-                            </span>
-                            <svg aria-hidden="true"><use href="#ic-more"/></svg>
-                          </div>
-                        </div>
-
-                        <div class="wa-search-bar" id="wa-search-bar" data-open="false">
-                          <svg class="wa-search-ic" aria-hidden="true"><use href="#ic-search"/></svg>
-                          <span class="wa-search-value" id="wa-search-typed"></span>
-                          <span class="wa-caret" aria-hidden="true"></span>
-                        </div>
-
-                        <div class="wa-chips">
-                          <span class="wa-chip wa-chip-active" data-i18n="wa_chip_all">All</span>
-                          <span class="wa-chip" data-i18n="wa_chip_unread">Unread</span>
-                          <span class="wa-chip" data-i18n="wa_chip_groups">Groups</span>
-                        </div>
-
-                        <div class="wa-list" id="wa-chat-list">
-                          <div class="wa-row wa-row-focus" data-target="wa-ahmad" data-contact="ahmad">
-                            <span class="wa-av wa-av-a" translate="no">AH</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_ahmad">Ahmad Hassan</span>
-                                <span class="wa-time wa-time-unread" translate="no">9:40</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_ahmad_msg">Sending the APK notes now</span>
-                                <span class="wa-badge" translate="no">2</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="wa-row" data-contact="other">
-                            <span class="wa-av wa-av-b" translate="no">PT</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_team">Product Team</span>
-                                <span class="wa-time" translate="no">9:12</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_team_msg">Android 15 build passed CI</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="wa-row" data-contact="other">
-                            <span class="wa-av wa-av-c" translate="no">SA</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_sara">Sara Adel</span>
-                                <span class="wa-time" translate="no">8:48</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_sara_msg">Voice speed feels instant</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="wa-row" data-contact="other">
-                            <span class="wa-av wa-av-d" translate="no">MN</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_mina">Mina Nabil</span>
-                                <span class="wa-time" translate="no">Yesterday</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_mina_msg">Check the PR screenshot</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="wa-row" data-contact="other">
-                            <span class="wa-av wa-av-e" translate="no">CO</span>
-                            <div class="wa-row-main">
-                              <div class="wa-row-top">
-                                <span class="wa-name" data-i18n="chat_ops">Cloud Ops</span>
-                                <span class="wa-time" translate="no">Mon</span>
-                              </div>
-                              <div class="wa-row-sub">
-                                <span class="wa-preview" data-i18n="chat_ops_msg">Release v1.2.0 verified</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class="wa-tree-pill" id="wa-tree-pill" translate="no">#4 · find_and_tap("Search")</div>
-                        <div class="wa-fab" aria-hidden="true"><svg><use href="#ic-chat"/></svg></div>
-
-                        <div class="wa-bottom-nav" aria-hidden="true">
-                          <span class="wa-nav-item wa-nav-active"><svg><use href="#ic-chat"/></svg><span data-i18n="wa_nav_chats">Chats</span></span>
-                          <span class="wa-nav-item"><svg><use href="#ic-play-circle"/></svg><span data-i18n="wa_nav_updates">Updates</span></span>
-                          <span class="wa-nav-item"><svg><use href="#ic-call"/></svg><span data-i18n="wa_nav_calls">Calls</span></span>
-                        </div>
-                      </div>
-
-                      <!-- Solid opaque thread slide-in (Beat 3) -->
-                      <div class="wa-thread" id="wa-thread-view" data-open="false" aria-hidden="true">
-                        <div class="wa-thread-head">
-                          <svg class="wa-back-ic"><use href="#ic-back"/></svg>
-                          <span class="wa-av wa-av-a wa-av-sm" translate="no">AH</span>
-                          <div class="wa-thread-meta">
-                            <span class="wa-name" data-i18n="chat_ahmad">Ahmad Hassan</span>
-                            <span class="wa-online" data-i18n="wa_online">online</span>
-                          </div>
-                          <svg class="wa-head-ic"><use href="#ic-call"/></svg>
-                        </div>
-
-                        <div class="wa-messages">
-                          <div class="wa-bubble wa-bubble-in">
-                            <span data-i18n="wa_msg_in_1">Did you test the new APK on Android 11?</span>
-                            <span class="wa-msg-time" translate="no">9:40</span>
-                          </div>
-                          <div class="wa-bubble wa-bubble-in">
-                            <span data-i18n="wa_msg_in_2">Let me know if Arabic shortcuts work.</span>
-                            <span class="wa-msg-time" translate="no">9:40</span>
-                          </div>
-                          <div class="wa-bubble wa-bubble-out">
-                            <span data-i18n="wa_msg_out_1">Just verified — opens WhatsApp directly in under 200 ms.</span>
-                            <span class="wa-msg-meta"><span translate="no">9:41</span><svg class="wa-checks"><use href="#ic-check-double"/></svg></span>
-                          </div>
-                        </div>
-
-                        <div class="wa-composer">
-                          <span class="wa-input-pill" data-i18n="wa_composer_hint">Message</span>
-                          <span class="wa-send-fab"><svg><use href="#ic-send"/></svg></span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Scene 3: Memory Recall -->
-                    <div class="phone-scene" id="scene-memory" role="tabpanel" aria-labelledby="tab-memory" data-visible="false">
-                      <div class="yt-app">
-                        <div class="yt-header">
-                          <div class="yt-brand">
-                            <span class="yt-logo" aria-hidden="true"><svg><use href="#ic-yt"/></svg></span>
-                            <span data-i18n="yt_title">Watch</span>
-                          </div>
-                          <div class="yt-head-actions">
-                            <span class="yt-search-btn" data-target="yt-search" aria-hidden="true"><svg><use href="#ic-search"/></svg></span>
-                            <span class="yt-avatar" translate="no">P</span>
-                          </div>
-                        </div>
-
-                        <div class="mem-strip" id="mem-recall-strip">
-                          <div class="mem-strip-top">
-                            <svg class="icon-sm"><use href="#ic-db"/></svg>
-                            <span translate="no">airpilot_memory.db</span>
-                          </div>
-                          <div class="mem-strip-line" data-i18n="sim_mem_quote">Pinned: “Prefer Egyptian Arabic replies”</div>
-                          <div class="mem-strip-sub" data-i18n="sim_mem_playbook">Playbook: Tap Search directly</div>
-                        </div>
-
-                        <div class="yt-chips">
-                          <span class="yt-chip yt-chip-active" data-i18n="yt_chip_all">All</span>
-                          <span class="yt-chip" data-i18n="yt_chip_android">Android</span>
-                          <span class="yt-chip" data-i18n="yt_chip_agents">Agents</span>
-                          <span class="yt-chip" data-i18n="yt_chip_ar">Arabic</span>
-                        </div>
-
-                        <div class="yt-feed">
-                          <div class="yt-card">
-                            <div class="yt-thumb yt-thumb-a">
-                              <svg class="yt-thumb-play" aria-hidden="true"><use href="#ic-yt"/></svg>
-                              <span class="yt-duration" translate="no">08:24</span>
-                            </div>
-                            <div class="yt-meta">
-                              <span class="yt-ch-av wa-av-b" translate="no">AP</span>
-                              <div class="yt-meta-text">
-                                <div class="yt-v-title" data-i18n="yt_vid_1">Voice-first Android workflows on OLED</div>
-                                <div class="yt-v-sub" data-i18n="yt_vid_1_sub">Open Mobile · 12K views</div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="yt-card">
-                            <div class="yt-thumb yt-thumb-b">
-                              <svg class="yt-thumb-play" aria-hidden="true"><use href="#ic-yt"/></svg>
-                              <span class="yt-duration" translate="no">14:05</span>
-                            </div>
-                            <div class="yt-meta">
-                              <span class="yt-ch-av wa-av-c" translate="no">LL</span>
-                              <div class="yt-meta-text">
-                                <div class="yt-v-title" data-i18n="yt_vid_2">Local SQLite memory for mobile agents</div>
-                                <div class="yt-v-sub" data-i18n="yt_vid_2_sub">Dev Guild · 8.4K views</div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class="yt-bottom-nav" aria-hidden="true">
-                          <span class="yt-nav-item yt-nav-active"><svg><use href="#ic-home"/></svg><span data-i18n="yt_nav_home">Home</span></span>
-                          <span class="yt-nav-item"><svg><use href="#ic-play-circle"/></svg><span data-i18n="yt_nav_shorts">Shorts</span></span>
-                          <span class="yt-nav-item"><svg><use href="#ic-db"/></svg><span data-i18n="yt_nav_lib">Library</span></span>
-                        </div>
-                      </div>
-
-                      <div class="answer-card" id="mem-answer-card" data-open="false">
-                        <div class="answer-card-head">
-                          <span class="answer-badge" data-i18n="ans_card_label">Memory recalled</span>
-                          <span class="answer-tag" translate="no">SQLite</span>
-                        </div>
-                        <div class="answer-card-body" data-i18n="ans_card_body">“Done — tapped Search directly without scrolling and kept replies in Egyptian Arabic.”</div>
-                        <div class="answer-card-foot" data-i18n="sim_mem_badge">Local only · prompt-injection fenced</div>
-                      </div>
-                    </div>
-
-                    <!-- Scene 4: Banking Safety Shield -->
-                    <div class="phone-scene" id="scene-shield" role="tabpanel" aria-labelledby="tab-shield" data-visible="false">
-                      <div class="bank-app" id="bank-app-surface" data-dimmed="false">
-                        <div class="bank-header">
-                          <svg class="bank-ic" aria-hidden="true"><use href="#ic-back"/></svg>
-                          <span class="bank-brand" translate="no">NilePay</span>
-                          <svg class="bank-ic" aria-hidden="true"><use href="#ic-lock"/></svg>
-                        </div>
-
-                        <div class="bank-page-title" data-i18n="bank_title">Instant Transfer</div>
-
-                        <div class="bank-card">
-                          <div class="bank-card-row">
-                            <span class="bank-card-label" data-i18n="bank_acct">Main Checking · •••• 4821</span>
-                            <span class="bank-redact-pill" data-i18n="bank_redacted">Redacted</span>
-                          </div>
-                          <div class="bank-balance" translate="no">••••••</div>
-                        </div>
-
-                        <div class="bank-field">
-                          <span class="bank-field-label" data-i18n="bank_to_label">Recipient</span>
-                          <div class="bank-recipient">
-                            <span class="wa-av wa-av-a wa-av-sm" translate="no">OK</span>
-                            <div class="bank-rec-meta">
-                              <span class="bank-rec-name" data-i18n="bank_to_name">Omar Khaled</span>
-                              <span class="bank-rec-iban" translate="no">EG•• •••• 9034</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class="bank-field bank-amount-box">
-                          <span class="bank-field-label" data-i18n="bank_amt_label">Amount</span>
-                          <div class="bank-amount" translate="no">
-                            <span class="bank-amount-val"><span class="bank-currency">$</span>450.00</span>
-                          </div>
-                          <span class="bank-note" data-i18n="bank_note">Monthly rent</span>
-                        </div>
-
-                        <div class="bank-otp-row">
-                          <span class="bank-otp-dots" translate="no">• • • • • •</span>
-                          <span class="bank-otp-pill" data-i18n="bank_otp_blocked">OTP blocked</span>
-                        </div>
-
-                        <div class="bank-send-btn" data-target="bank-send" data-i18n="bank_send_btn">Send transfer</div>
-                      </div>
-
-                      <div class="shield-scrim" id="shield-scrim" data-open="false" aria-hidden="true"></div>
-
-                      <div class="shield-sheet" id="shield-sheet" data-open="false">
-                        <div class="shield-handle" aria-hidden="true"></div>
-                        <div class="shield-head">
-                          <span class="shield-icon-wrap" aria-hidden="true"><svg class="icon"><use href="#ic-shield"/></svg></span>
-                          <span class="shield-label" data-i18n="sim_shield_label">OnDeviceSafetyGate intercepted</span>
-                        </div>
-                        <div class="shield-quote" data-i18n="sim_shield_quote">Confirm “Send transfer” before AirPilot taps?</div>
-                        <div class="sim-chip sim-chip-danger" data-i18n="sim_shield_badge">Passwords, OTPs &amp; banks blocked</div>
-                        <div class="sim-actions-row">
-                          <button class="sim-btn sim-btn-cancel" id="sim-cancel-btn" type="button" data-i18n="sim_cancel">Cancel</button>
-                          <button class="sim-btn sim-btn-confirm" id="sim-confirm-btn" type="button" data-i18n="sim_confirm">Allow once</button>
-                        </div>
-                        <div class="sim-feedback" id="sim-shield-feedback" aria-live="polite"></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="phone-homebar" aria-hidden="true"></div>
+                <div class="phone-screen phone-screen-video" id="demo-phone" data-paused="false">
+                  <video
+                    id="demo-video"
+                    class="demo-video"
+                    autoplay
+                    muted
+                    loop
+                    playsinline
+                    preload="metadata"
+                    poster="assets/airpilot-demo-poster.webp"
+                    aria-label="AirPilot v1.2.0 real Android 15 voice and vision demo"
+                  >
+                    <source src="assets/airpilot-demo.mp4" type="video/mp4" />
+                  </video>
                 </div>
               </div>
             </div>
 
             <!-- Quiet corner playback controls matching studio plinth aesthetic -->
-            <button class="plinth-ctrl plinth-ctrl-start" id="demo-replay-btn" type="button" aria-label="Replay animation">
+            <button class="plinth-ctrl plinth-ctrl-start" id="demo-replay-btn" type="button" aria-label="Replay video">
               <svg class="icon-sm" aria-hidden="true"><use href="#ic-replay"/></svg>
             </button>
 
@@ -762,7 +321,7 @@
               <span class="demo-step-label" id="demo-step-label"></span>
             </div>
 
-            <button class="plinth-ctrl plinth-ctrl-end" id="demo-play-toggle" type="button" aria-pressed="false" aria-label="Pause simulation">
+            <button class="plinth-ctrl plinth-ctrl-end" id="demo-play-toggle" type="button" aria-pressed="false" aria-label="Pause video">
               <svg class="icon-sm" aria-hidden="true"><use id="demo-play-icon" href="#ic-pause"/></svg>
               <span class="sr-only" id="demo-play-label" data-i18n="demo_pause">Pause</span>
             </button>
