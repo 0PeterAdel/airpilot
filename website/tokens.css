@@ -1,70 +1,101 @@
 /* ==========================================================================
-   AirPilot Web Design System — Three-Layer Token Architecture
-   Synced with Android DESIGN.md (Quiet OLED Precision + Selective Liquid Glass)
+   AirPilot Web Design System — Daylight Studio × Pure OLED Hardware
+   Three-Layer Token Architecture (ZERO raw hex literals in styles.css)
    ========================================================================== */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Layer 1: Primitive Tokens */
-  --raw-black: #000000;
-  --raw-obsidian-950: #07090e;
-  --raw-obsidian-900: #0c1017;
-  --raw-obsidian-800: #111318;
-  --raw-obsidian-700: #181c24;
-  --raw-slate-600: #232836;
-  --raw-slate-400: #a1a8b3;
+  /* ---------- Layer 1: Primitive Palette ---------- */
+  --raw-alabaster: #f7f6f2;
+  --raw-limestone: #eeede7;
   --raw-white: #ffffff;
+  --raw-sky-mist: #e2ecf7;
+  --raw-sky-pale: #edf2f8;
+  --raw-paper-mist: #f4f5f2;
+  --raw-titanium-a: #e5ecf4;
+  --raw-titanium-b: #edeff2;
+  --raw-titanium-c: #e6e9ee;
+
+  --raw-ink-950: #090c11;
+  --raw-ink-900: #0b0f17;
+  --raw-ink-800: #12161f;
+  --raw-ink-700: #1a202c;
+  --raw-slate-700: #475162;
+  --raw-slate-600: #5c6678;
+  --raw-slate-400: #a1a9b8;
   --raw-ink-50: #f4f6fa;
-  --raw-ink-950: #0a0d12;
+
+  --raw-cyan-800: #02677e;
+  --raw-cyan-700: #025568;
+  --raw-cyan-400: #22d3ee;
   --raw-cobalt-500: #3b82f6;
   --raw-cobalt-600: #2563eb;
-  --raw-cyan-400: #22d3ee;
+  --raw-emerald-800: #166534;
   --raw-emerald-500: #22c55e;
-  --raw-amber-500: #f59e0b;
+  --raw-red-700: #b91c1c;
   --raw-red-500: #ef4444;
 
-  /* Layer 2: Semantic Tokens */
-  --bg-canvas: var(--raw-black);
-  --bg-elevated: var(--raw-obsidian-900);
-  --bg-surface: var(--raw-obsidian-800);
-  --bg-surface-alt: var(--raw-obsidian-700);
-  --border-hairline: var(--raw-slate-600);
-  --border-strong: rgba(244, 246, 250, 0.16);
-  --border-cyan: rgba(34, 211, 238, 0.35);
+  /* ---------- Layer 2: Semantic Web Tokens (Light Editorial Canvas) ---------- */
+  --bg-page: var(--raw-alabaster);
+  --bg-subtle: var(--raw-limestone);
+  --bg-surface: var(--raw-white);
+  --bg-hero: radial-gradient(90% 85% at 78% 82%, #cfe3f4 0%, rgba(207, 227, 244, 0) 62%), linear-gradient(160deg, var(--raw-sky-mist) 0%, var(--raw-sky-pale) 54%, var(--raw-paper-mist) 100%);
+  --bg-plinth: linear-gradient(155deg, var(--raw-titanium-a) 0%, var(--raw-titanium-b) 58%, var(--raw-titanium-c) 100%);
+  --bg-oled: var(--raw-ink-950);
+  --bg-oled-surface: var(--raw-ink-800);
+  --bg-sticky: rgba(247, 246, 242, 0.98);
 
-  --text-primary: var(--raw-ink-50);
-  --text-secondary: var(--raw-slate-400);
-  --cta-fill: var(--raw-white);
-  --cta-ink: var(--raw-ink-950);
+  --border-hairline: rgba(11, 15, 23, 0.11);
+  --border-strong: rgba(11, 15, 23, 0.22);
+  --border-on-dark: rgba(244, 246, 250, 0.14);
 
-  --accent-primary: var(--raw-cobalt-500);
-  --accent-primary-hover: var(--raw-cobalt-600);
-  --accent-live: var(--raw-cyan-400);
-  --accent-live-tint: rgba(34, 211, 238, 0.12);
+  --ink-primary: var(--raw-ink-900);
+  --ink-secondary: var(--raw-slate-700);
+  --ink-muted: var(--raw-slate-600);
+  --ink-on-dark: var(--raw-ink-50);
+  --ink-on-dark-muted: var(--raw-slate-400);
+
+  --accent: var(--raw-cyan-800);
+  --accent-hover: var(--raw-cyan-700);
+  --accent-bright: var(--raw-cyan-400);
+  --accent-soft: rgba(2, 103, 126, 0.075);
+  --accent-soft-strong: rgba(2, 103, 126, 0.13);
+  --accent-live-tint: rgba(34, 211, 238, 0.14);
+  --border-cyan: rgba(34, 211, 238, 0.38);
+
+  --cta-dark-bg: var(--raw-ink-900);
+  --cta-dark-ink: var(--raw-white);
+  --cta-dark-hover: var(--raw-ink-700);
+  --cta-light-bg: var(--raw-white);
+  --cta-light-ink: var(--raw-ink-950);
+
+  --status-ok-light: var(--raw-emerald-800);
+  --status-stop-light: var(--raw-red-700);
   --status-ok: var(--raw-emerald-500);
-  --status-ok-tint: rgba(34, 197, 94, 0.14);
-  --status-warn: var(--raw-amber-500);
-  --status-warn-tint: rgba(245, 158, 11, 0.14);
+  --status-ok-tint: rgba(34, 197, 94, 0.16);
   --status-stop: var(--raw-red-500);
   --status-stop-tint: rgba(239, 68, 68, 0.16);
-  --focus-ring: var(--raw-cyan-400);
+  --focus-ring: var(--raw-cyan-800);
+  --focus-ring-dark: var(--raw-cyan-400);
 
-  /* Typography */
-  --font-latin: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* ---------- Typography ---------- */
+  --font-display-latin: "Bricolage Grotesque", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body-latin: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-arabic: "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
-  --font-sans: var(--font-latin);
+  --font-display: var(--font-display-latin);
+  --font-sans: var(--font-body-latin);
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-hero: clamp(2.1rem, 4.05vw, 3.45rem);
-  --text-h2: clamp(1.65rem, 3.1vw, 2.5rem);
-  --text-h3: clamp(1.08rem, 1.6vw, 1.25rem);
-  --text-lead: clamp(1rem, 1.4vw, 1.16rem);
-  --text-body: 0.96rem;
-  --text-small: 0.86rem;
+  --text-hero: clamp(2.65rem, 4.75vw, 4.45rem);
+  --text-h2: clamp(2.15rem, 3.9vw, 3.3rem);
+  --text-h3: clamp(1.1rem, 1.4vw, 1.28rem);
+  --text-lead: clamp(1.03rem, 1.25vw, 1.16rem);
+  --text-body: 0.97rem;
+  --text-small: 0.875rem;
   --text-xs: 0.78rem;
 
-  /* Spacing & Radii */
+  /* ---------- Spacing & Radii ---------- */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -73,59 +104,59 @@
   --space-6: 2rem;
   --space-8: 3.25rem;
   --space-10: 5rem;
-  --space-12: 6.5rem;
+  --space-12: 6.75rem;
 
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 24px;
-  --radius-xl: 36px;
+  --radius-xl: 28px;
   --radius-pill: 999px;
+  --container-max: 1180px;
+  --frame-inset: clamp(10px, 1.35vw, 18px);
 
-  /* Motion Tokens (animate, interrupt-ui, transitions-polish & stageshow skills) */
+  /* ---------- Motion Tokens ---------- */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
-  --ease-phone: cubic-bezier(0.3, 0.75, 0.1, 1);
+  --ease-phone: cubic-bezier(0.28, 0.85, 0.22, 1);
   --dur-fast: 150ms;
-  --dur-quick: 150ms;
   --dur-ui: 220ms;
-  --dur-sheet: 280ms;
-  --dur-slow: 400ms;
+  --dur-sheet: 300ms;
+  --dur-slow: 420ms;
 
-  /* Layer 3: Component Tokens (Selective Liquid Glass — Nav, Satellites & HUD Pill) */
-  --glass-backup: #111622;
-  --glass-fill: rgba(17, 22, 34, 0.74);
-  --glass-edge: rgba(244, 246, 250, 0.14);
-  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 48%);
-  --glass-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
+  /* ---------- Hardware Frame & Studio Shadow Tokens ---------- */
+  --bezel-bg: var(--raw-ink-950);
+  --bezel-rim-light: rgba(255, 255, 255, 0.16);
+  --bezel-rim-studio: linear-gradient(150deg, #3c4657 0%, #1a202b 42%, #0c0f15 100%);
+  --bezel-btn: #2d3544;
+  --shadow-phone-hero: 0 38px 72px rgba(11, 15, 23, 0.24), 0 12px 24px rgba(11, 15, 23, 0.12);
+  --shadow-phone-plinth: 0 30px 60px rgba(11, 15, 23, 0.2), 0 8px 18px rgba(11, 15, 23, 0.1);
+  --shadow-phone-dark: 0 36px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(244, 246, 250, 0.14);
+  --shadow-ctrl: 0 8px 20px rgba(11, 15, 23, 0.1), 0 1px 2px rgba(11, 15, 23, 0.06);
+  --shadow-cursor-hero: drop-shadow(0 22px 28px rgba(11, 15, 23, 0.26)) drop-shadow(0 6px 12px rgba(2, 103, 126, 0.22));
+  --cursor-ripple-stroke: rgba(2, 103, 126, 0.72);
+  --cursor-wake-stroke: rgba(2, 103, 126, 0.34);
 
-  /* Hero Spatial Lighting & Sculptural Rounded Cursor Tokens */
-  --hero-bloom-cyan: rgba(34, 211, 238, 0.14);
-  --hero-bloom-cobalt: rgba(59, 130, 246, 0.16);
-  --hero-ring-hairline: rgba(244, 246, 250, 0.08);
-  --hero-ring-cyan: rgba(34, 211, 238, 0.22);
-  --cta-shadow: 0 12px 32px rgba(255, 255, 255, 0.14);
-  --cursor-hero-glow: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.24) 0%, rgba(59, 130, 246, 0.1) 46%, transparent 74%);
-  --cursor-hero-drop: drop-shadow(0 28px 46px rgba(34, 211, 238, 0.2)) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.72));
-  --cursor-ripple-stroke: rgba(34, 211, 238, 0.78);
-  --cursor-wake-stroke: rgba(34, 211, 238, 0.34);
-  --cursor-hint-text: rgba(161, 168, 179, 0.78);
-  --sat-fill: rgba(12, 16, 23, 0.82);
-  --sat-edge: rgba(244, 246, 250, 0.14);
-  --sat-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  /* ---------- OLED Phone Interior Tokens (Isolated Dark Surface) ---------- */
+  --phone-text: var(--raw-ink-50);
+  --phone-muted: var(--raw-slate-400);
+  --phone-surface: #111318;
+  --phone-surface-alt: #181c24;
+  --phone-hairline: #232836;
+  --phone-hairline-strong: rgba(244, 246, 250, 0.16);
+  --phone-glass-backup: #111622;
+  --phone-glass-fill: rgba(17, 22, 34, 0.88);
+  --phone-glass-edge: rgba(244, 246, 250, 0.16);
+  --phone-glass-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
 
-  /* Android 15 Hardware Chassis & OS Wallpaper Tokens */
-  --chassis-rim: linear-gradient(155deg, rgba(244, 246, 250, 0.24) 0%, rgba(148, 163, 184, 0.1) 38%, rgba(24, 28, 36, 0.92) 100%);
-  --chassis-body: #090c12;
-  --chassis-btn: #252b38;
-  --os-wallpaper: radial-gradient(120% 80% at 80% 15%, rgba(34, 211, 238, 0.26) 0%, rgba(37, 99, 235, 0.22) 38%, rgba(10, 14, 24, 0.98) 76%, #05070c 100%);
-  --os-dock-fill: rgba(18, 24, 38, 0.72);
-  --os-search-fill: rgba(24, 30, 44, 0.86);
-  --os-ribbon-fill: rgba(10, 14, 22, 0.88);
-  --homebar-fill: rgba(244, 246, 250, 0.42);
-  --ripple-ring: rgba(34, 211, 238, 0.75);
-  --ripple-fill: rgba(34, 211, 238, 0.22);
+  --os-wallpaper: radial-gradient(115% 75% at 82% 16%, #13394a 0%, #10203a 42%, #070a12 78%, #05070c 100%);
+  --os-dock-fill: #121826;
+  --os-search-fill: #181e2c;
+  --os-ribbon-fill: #0e1420;
+  --homebar-fill: rgba(244, 246, 250, 0.44);
+  --ripple-ring: rgba(34, 211, 238, 0.82);
+  --ripple-fill: rgba(34, 211, 238, 0.24);
+  --cursor-glow: drop-shadow(0 6px 14px rgba(34, 211, 238, 0.6));
 
   /* App Icon Accent Tokens */
   --ic-wa: #25d366;
@@ -138,7 +169,7 @@
   --ic-cal: #6366f1;
   --ic-bank: #0ea5e9;
 
-  /* WhatsApp Dark OLED App Tokens */
+  /* WhatsApp Dark OLED Tokens */
   --wa-bg: #0b141a;
   --wa-bar: #111b21;
   --wa-surface: #182229;
@@ -158,7 +189,7 @@
   --yt-chip-active: #f4f6fa;
   --yt-thumb-a: linear-gradient(135deg, #0e293d 0%, #164e63 55%, #0b1320 100%);
   --yt-thumb-b: linear-gradient(135deg, #172554 0%, #1e3a8a 52%, #0c1017 100%);
-  --yt-duration-bg: rgba(0, 0, 0, 0.78);
+  --yt-duration-bg: rgba(0, 0, 0, 0.8);
 
   /* Banking App (NilePay) Tokens */
   --bank-bg: #090e18;
@@ -166,35 +197,31 @@
   --bank-card: linear-gradient(145deg, #131d31 0%, #0d1424 100%);
   --bank-accent: #38bdf8;
   --bank-btn: #2563eb;
-  --bank-scrim: rgba(0, 0, 0, 0.62);
-  --bank-edge: rgba(56, 189, 248, 0.2);
+  --bank-scrim: rgba(0, 0, 0, 0.68);
+  --bank-edge: rgba(56, 189, 248, 0.22);
 
-  /* Avatar Solid Step Tokens */
+  /* Avatar Step Tokens */
   --av-a: #1e3a8a;
   --av-b: #0e7490;
   --av-c: #3730a3;
   --av-d: #115e59;
   --av-e: #334155;
 
-  /* Danger / Shield Tokens */
+  /* Shield / Status Edges */
   --shield-sheet-bg: #12151d;
-  --shield-sheet-edge: rgba(239, 68, 68, 0.42);
-  --shield-ring: rgba(239, 68, 68, 0.55);
-  --ok-card-edge: rgba(34, 197, 94, 0.4);
-  --compare-tint: rgba(34, 211, 238, 0.045);
-
-  --nav-height: 64px;
-  --phone-frame-bg: var(--raw-obsidian-950);
-  --phone-frame-edge: rgba(244, 246, 250, 0.16);
-  --phone-bezel-shadow: 0 34px 86px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(244, 246, 250, 0.08);
-  --container-max: 1140px;
-
-  --code-bg: var(--raw-obsidian-950);
-  --row-hover: rgba(244, 246, 250, 0.035);
-  --overlay-scrim: rgba(0, 0, 0, 0.65);
-  --cursor-glow: drop-shadow(0 6px 14px rgba(34, 211, 238, 0.55));
+  --shield-sheet-edge: rgba(239, 68, 68, 0.44);
+  --shield-ring: rgba(239, 68, 68, 0.6);
+  --ok-card-edge: rgba(34, 197, 94, 0.42);
+  --row-hover-light: rgba(11, 15, 23, 0.045);
+  --row-hover-dark: rgba(244, 246, 250, 0.08);
+  --toast-bg: var(--raw-ink-900);
+  --toast-ink: var(--raw-white);
+  --toast-shadow: 0 14px 32px rgba(11, 15, 23, 0.26);
+  --code-selection: rgba(34, 211, 238, 0.28);
+  --selection-bg: rgba(2, 103, 126, 0.16);
 }
 
 html[lang="ar"] {
-  --font-sans: var(--font-arabic), var(--font-latin);
+  --font-display: var(--font-arabic);
+  --font-sans: var(--font-arabic);
 }
