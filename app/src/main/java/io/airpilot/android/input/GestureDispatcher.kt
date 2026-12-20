@@ -37,7 +37,7 @@ class GestureDispatcher(
         return dispatchStroke(stroke)
     }
 
-    suspend fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 260L): Boolean {
+    suspend fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 200L): Boolean {
         val maxX = (screenBounds.width() - 2).coerceAtLeast(1).toFloat()
         val maxY = (screenBounds.height() - 2).coerceAtLeast(1).toFloat()
         val sx = fromX.coerceIn(1f, maxX)

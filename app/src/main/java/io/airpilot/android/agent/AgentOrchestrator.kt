@@ -43,7 +43,7 @@ class AgentOrchestrator(
     private val onSpeak: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val memory: MemoryEngine? = null,
-    private val onPostActionFramePush: () -> Unit = {},
+    private val onPostActionFramePush: suspend (settledAtMs: Long) -> Unit = {},
 ) {
     data class ActionOutcome(
         val ok: Boolean,
@@ -56,6 +56,9 @@ class AgentOrchestrator(
     private val cancelled = AtomicBoolean(false)
     private val liveLoopDetector = LoopDetector()
     @Volatile private var latestElements: List<UiElement> = emptyList()
+    @Volatile private var lastUiFingerprint: String = ""
+
+    fun latestUiFingerprint(): String = lastUiFingerprint
 
     fun cancel() {
         cancelled.set(true)
@@ -68,6 +71,8 @@ class AgentOrchestrator(
         val root = service.currentRootNode()
         val extracted = UiTreeExtractor.extract(root, screenBounds.width(), screenBounds.height())
         latestElements = extracted
+        val pkg = service.currentTarget()?.appPackage ?: "unknown"
+        lastUiFingerprint = LoopDetector.fingerprint(pkg, extracted)
         return extracted
     }
 
@@ -106,6 +111,7 @@ class AgentOrchestrator(
         var lastApp = initialApp
         var consecutiveFailures = 0
         var lastLoopWarning: String? = null
+        var lastActionCompletedMs = 0L
 
         for (step in 1..config.maxSteps) {
             if (cancelled.get()) {
@@ -120,7 +126,11 @@ class AgentOrchestrator(
             if (pkg != "unknown") lastApp = pkg
             val elements = refreshUiElements()
             val uiTable = UiTreeExtractor.formatTable(elements, screenBounds.width(), screenBounds.height())
-            val frame = waitForFrame()
+            val frame = if (step > 1 && lastActionCompletedMs > 0L) {
+                capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 240L) ?: waitForFrame()
+            } else {
+                waitForFrame()
+            }
             val prompt = PromptBuilder.buildTurnPrompt(
                 task = task,
                 step = step,
@@ -158,6 +168,8 @@ class AgentOrchestrator(
                     recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
                     return "Stopped"
                 }
+                val preRev = service.currentUiRevision()
+                val prePkg = service.currentTarget()?.appPackage
                 val outcome = executeAction(action)
                 lastActionSig = actionSignature(action)
                 history += "${action.typeName} -> ${if (outcome.ok) "ok" else "failed"} (${outcome.detail})"
@@ -172,10 +184,20 @@ class AgentOrchestrator(
                     turnHadFailure = true
                     break
                 }
-                delay(if (outcome.mutatesScreen) 140L else 40L)
+                if (outcome.mutatesScreen) {
+                    val appSwitch = expectsAppSwitch(action)
+                    service.awaitUiSettle(
+                        sinceRevision = preRev,
+                        expectPackageChangeFrom = if (appSwitch) prePkg else null,
+                        minSettleMs = 60L,
+                        maxWaitMs = if (appSwitch) 750L else 240L,
+                    )
+                    lastActionCompletedMs = System.currentTimeMillis()
+                } else {
+                    delay(25L)
+                }
             }
             consecutiveFailures = if (turnHadFailure) consecutiveFailures + 1 else 0
-            delay(220L)
             val postElements = refreshUiElements()
             val postPkg = service.currentTarget()?.appPackage ?: pkg
             lastLoopWarning = loopDetector.observe(lastActionSig, postPkg, postElements).warning
@@ -230,11 +252,20 @@ class AgentOrchestrator(
     suspend fun executeLiveToolCall(name: String, args: JSONObject): JSONObject {
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
+        val preRev = service.currentUiRevision()
+        val prePkg = service.currentTarget()?.appPackage
         val outcome = executeAction(action)
-        // Settle 300ms after UI-mutating actions so the new screen renders, then push a fresh frame immediately.
-        delay(if (outcome.mutatesScreen) 300L else 60L)
         if (outcome.mutatesScreen) {
-            onPostActionFramePush()
+            val appSwitch = expectsAppSwitch(action)
+            service.awaitUiSettle(
+                sinceRevision = preRev,
+                expectPackageChangeFrom = if (appSwitch) prePkg else null,
+                minSettleMs = if (appSwitch) 100L else 65L,
+                maxWaitMs = if (appSwitch) 850L else 340L,
+            )
+            onPostActionFramePush(System.currentTimeMillis())
+        } else {
+            delay(25L)
         }
         val refreshed = refreshUiElements()
         val activePkg = service.currentTarget()?.appPackage ?: "unknown"
@@ -254,6 +285,13 @@ class AgentOrchestrator(
             }
             .put("ui_elements", uiSummary)
     }
+
+    private fun expectsAppSwitch(action: AgentAction): Boolean =
+        action is AgentAction.OpenApp ||
+            action is AgentAction.OpenSettings ||
+            action is AgentAction.WebSearch ||
+            action is AgentAction.OpenUrl ||
+            (action is AgentAction.PressKey && action.key.equals("home", ignoreCase = true))
 
     suspend fun executeAction(action: AgentAction): ActionOutcome {
         if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)

@@ -30,7 +30,7 @@ class AudioStreamer(
     companion object {
         const val IN_SAMPLE_RATE = 16_000
         const val OUT_SAMPLE_RATE = 24_000
-        private const val CHUNK_BYTES = 3200 // 100 ms of 16 kHz 16-bit mono PCM
+        internal const val CHUNK_BYTES = 1280 // 40 ms of 16 kHz 16-bit mono PCM
     }
 
     private var recorder: AudioRecord? = null
@@ -48,7 +48,7 @@ class AudioStreamer(
             IN_SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(CHUNK_BYTES * 2)
+        ).coerceAtLeast(CHUNK_BYTES * 4)
 
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_COMMUNICATION,

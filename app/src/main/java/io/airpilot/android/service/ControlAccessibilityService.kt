@@ -19,7 +19,12 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 import io.airpilot.android.input.SystemGuards
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * AirPilot's rootless Android Accessibility and IME bridge service.
@@ -70,6 +75,37 @@ class ControlAccessibilityService : AccessibilityService() {
     @Volatile
     private var inputBridge: Any? = null
 
+    private val uiRevisionCounter = AtomicLong(0L)
+    private val uiRevisionFlow = MutableStateFlow(0L)
+
+    fun currentUiRevision(): Long = uiRevisionCounter.get()
+
+    /**
+     * Waits for an Accessibility window/content revision newer than [sinceRevision]
+     * (and optionally a foreground package transition away from [expectPackageChangeFrom]),
+     * then waits [minSettleMs] for the compositor to finish painting before capture.
+     */
+    suspend fun awaitUiSettle(
+        sinceRevision: Long,
+        expectPackageChangeFrom: String? = null,
+        minSettleMs: Long = 70L,
+        maxWaitMs: Long = 360L,
+    ): Boolean {
+        val changed = withTimeoutOrNull(maxWaitMs) {
+            uiRevisionFlow.first { rev ->
+                if (rev <= sinceRevision) return@first false
+                if (expectPackageChangeFrom == null) return@first true
+                val currentPkg = focusedPackage ?: currentTarget()?.appPackage
+                currentPkg != null && currentPkg != expectPackageChangeFrom
+            }
+            true
+        } ?: false
+        if (changed && minSettleMs > 0L) {
+            delay(minSettleMs)
+        }
+        return changed
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -110,7 +146,11 @@ class ControlAccessibilityService : AccessibilityService() {
             -> {
                 val pkg = event.packageName?.toString()
                 if (!pkg.isNullOrBlank()) focusedPackage = pkg
+                uiRevisionFlow.value = uiRevisionCounter.incrementAndGet()
                 AgentForegroundService.active?.onWindowStateChanged()
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                uiRevisionFlow.value = uiRevisionCounter.incrementAndGet()
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 AgentForegroundService.active?.onHumanTouchTakeover()
