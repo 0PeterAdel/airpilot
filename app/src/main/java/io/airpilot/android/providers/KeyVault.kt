@@ -89,6 +89,8 @@ class ProviderStore(context: Context) {
             speakReplies = prefs.getBoolean("speak_replies", true),
             maxSteps = prefs.getInt("max_steps", 15).coerceIn(3, 40),
             memoryEnabled = prefs.getBoolean("memory_enabled", true),
+            useAnswerCard = prefs.getBoolean("use_answer_card", false),
+            stayInCurrentApp = prefs.getBoolean("stay_in_current_app", false),
         )
     }
 
@@ -107,6 +109,8 @@ class ProviderStore(context: Context) {
             .putBoolean("speak_replies", config.speakReplies)
             .putInt("max_steps", config.maxSteps.coerceIn(3, 40))
             .putBoolean("memory_enabled", config.memoryEnabled)
+            .putBoolean("use_answer_card", config.useAnswerCard)
+            .putBoolean("stay_in_current_app", config.stayInCurrentApp)
         if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
             editor.putBoolean("configured_${type.id}", true)
         }

@@ -56,6 +56,7 @@ class AgentForegroundService : Service() {
         const val EXTRA_PROJECTION = "projection"
         const val EXTRA_MODE = "mode"
         const val EXTRA_TASK = "task"
+        const val EXTRA_STAY_IN_APP = "stay_in_app"
         private const val SESSION_MAX_MS = 10 * 60 * 1000L
 
         private val _status = MutableStateFlow("Idle")
@@ -155,7 +156,11 @@ class AgentForegroundService : Service() {
             screenBounds = Rect(wm.maximumWindowMetrics.bounds)
             val density = resources.displayMetrics.densityDpi
 
-            val ov = OverlayManager(ax, onStopRequested = { main.post { stopSession("Stopped") } }).also { overlay = it }
+            val ov = OverlayManager(
+                service = ax,
+                useAnswerCard = config.useAnswerCard,
+                onStopRequested = { main.post { stopSession("Stopped") } },
+            ).also { overlay = it }
             val gestures = GestureDispatcher(ax, screenBounds, ov)
             val memoryEngine = if (config.memoryEnabled) MemoryEngine(MemoryDatabase(this)) else null
             AirPilotWidget.refresh(this)
@@ -168,7 +173,8 @@ class AgentForegroundService : Service() {
                 onStopped = { main.post { stopSession("Screen sharing stopped") } },
             ).also {
                 capturer = it
-                it.start(minIntervalMs = if (mode == SessionMode.GEMINI_LIVE) 900L else 300L)
+                // Keep fresh frames hot (250ms) so post-action Gemini Live refreshes deliver immediately.
+                it.start(minIntervalMs = 250L)
             }
 
             if (config.speakReplies && mode == SessionMode.SMART_VISION) {
@@ -193,9 +199,17 @@ class AgentForegroundService : Service() {
                     }
                 },
                 memory = memoryEngine,
+                onPostActionFramePush = {
+                    cap.latestFrame()?.let { frame ->
+                        liveTransport?.sendScreenFrame(frame.jpeg, force = true)
+                    }
+                },
             ).also { orchestrator = it }
 
-            ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
+            if (!stayInApp) {
+                ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            }
             main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, SESSION_MAX_MS)
 
             if (mode == SessionMode.GEMINI_LIVE) {

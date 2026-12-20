@@ -46,13 +46,45 @@ class ActionParserAndInstantTest {
         assertEquals(listOf(AgentAction.PressKey("back")), InstantCommands.match("ارجع"))
         assertEquals(listOf(AgentAction.PressKey("home")), InstantCommands.match("الصفحة الرئيسية"))
         assertEquals(listOf(AgentAction.PressKey("app_drawer")), InstantCommands.match("افتح التطبيقات"))
+        assertEquals(listOf(AgentAction.OpenApp("WhatsApp")), InstantCommands.match("open WhatsApp"))
+        assertEquals(listOf(AgentAction.OpenApp("واتساب")), InstantCommands.match("افتح واتساب"))
         assertNull(InstantCommands.match("افتح الإعدادات وغير اللغة"))
+        assertNull(InstantCommands.match("open YouTube and search music"))
     }
 
     @Test
-    fun liveToolDeclarationsIncludeCoreTools() {
+    fun parsesShortcutToolsAndIncludesThemInLiveDeclarations() {
+        assertEquals(
+            AgentAction.OpenApp("واتساب"),
+            ActionParser.parseToolCall("open_app", JSONObject().put("query", "واتساب")),
+        )
+        assertEquals(
+            AgentAction.OpenSettings("wifi"),
+            ActionParser.parseToolCall("open_settings", JSONObject().put("section", "wifi")),
+        )
+        assertEquals(
+            AgentAction.WebSearch("Cairo weather"),
+            ActionParser.parseToolCall("web_search", JSONObject().put("query", "Cairo weather")),
+        )
+        assertEquals(
+            AgentAction.FindAndTap("Search", longPress = false),
+            ActionParser.parseToolCall("find_and_tap", JSONObject().put("label", "Search")),
+        )
+        assertEquals(
+            AgentAction.ShowAnswer("Result", "63"),
+            ActionParser.parseToolCall("show_answer", JSONObject().put("title", "Result").put("text", "63")),
+        )
+
         val tools = ActionParser.liveToolDeclarations()
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }.toSet()
-        assertTrue(names.containsAll(setOf("tap_element", "tap", "swipe", "type_text", "press_back", "press_home")))
+        assertTrue(
+            names.containsAll(
+                setOf(
+                    "open_app", "list_installed_apps", "open_settings", "web_search",
+                    "open_url", "find_and_tap", "show_answer", "tap_element", "tap",
+                    "swipe", "type_text", "press_back", "press_home",
+                ),
+            ),
+        )
     }
 }

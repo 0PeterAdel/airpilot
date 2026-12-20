@@ -51,6 +51,8 @@ class ProviderConfigTest {
     fun defaultsToGeminiLiveAndSharesAiStudioKeyWithMasking() {
         val defaultCfg = ProviderConfig()
         org.junit.Assert.assertEquals(SessionMode.GEMINI_LIVE, defaultCfg.mode)
+        org.junit.Assert.assertFalse(defaultCfg.useAnswerCard)
+        org.junit.Assert.assertFalse(defaultCfg.stayInCurrentApp)
 
         val shared = ProviderConfig(
             providerType = ProviderType.OPENROUTER,

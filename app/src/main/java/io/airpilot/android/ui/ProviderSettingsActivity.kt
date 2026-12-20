@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -96,6 +97,8 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var confirmSwitch: Switch
     private lateinit var speakSwitch: Switch
     private lateinit var memorySwitch: Switch
+    private lateinit var answerCardSwitch: Switch
+    private lateinit var stayInAppSwitch: Switch
     private lateinit var maxStepsInput: EditText
 
     private var currentVisionModel: String = ""
@@ -350,11 +353,38 @@ class ProviderSettingsActivity : ComponentActivity() {
                 text = "Enable on-device memory & learning"
                 setTextColor(UiKit.TEXT)
                 isChecked = currentConfig.memoryEnabled
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
+            answerCardSwitch = Switch(this).apply {
+                text = getString(R.string.setting_answer_card)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.useAnswerCard
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
+            stayInAppSwitch = Switch(this).apply {
+                text = getString(R.string.setting_stay_in_app)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.stayInCurrentApp
                 setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
             }
             safetyCard.addView(confirmSwitch)
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
+            safetyCard.addView(answerCardSwitch)
+            safetyCard.addView(stayInAppSwitch)
+
+            val assistantBtn = UiKit.pillButton(this, getString(R.string.setting_digital_assistant), primary = false).apply {
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                        .onFailure { runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } }
+                }
+            }
+            safetyCard.addView(
+                assistantBtn,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = UiKit.dp(this@ProviderSettingsActivity, 10)
+                },
+            )
 
             safetyCard.addView(UiKit.caption(this, "Max steps per automated task (3..40)"))
             maxStepsInput = UiKit.field(this, "15").apply {
@@ -367,6 +397,8 @@ class ProviderSettingsActivity : ComponentActivity() {
             confirmSwitch = Switch(this).apply { isChecked = currentConfig.confirmationsEnabled }
             speakSwitch = Switch(this).apply { isChecked = currentConfig.speakReplies }
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
+            answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
+            stayInAppSwitch = Switch(this).apply { isChecked = currentConfig.stayInCurrentApp }
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
@@ -875,6 +907,8 @@ class ProviderSettingsActivity : ComponentActivity() {
             confirmationsEnabled = confirmSwitch.isChecked,
             speakReplies = speakSwitch.isChecked,
             memoryEnabled = memorySwitch.isChecked,
+            useAnswerCard = answerCardSwitch.isChecked,
+            stayInCurrentApp = stayInAppSwitch.isChecked,
             maxSteps = steps,
         )
     }

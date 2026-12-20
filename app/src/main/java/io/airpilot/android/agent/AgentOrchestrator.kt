@@ -25,8 +25,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * On-device Android Agent Brain.
- * Coordinates ScreenCapturer + UiTreeExtractor + OnDeviceSafetyGate + GestureDispatcher + SafeTextEditor
- * for both Smart Vision Mode (multi-provider) and Gemini Live Mode (real-time tool calls).
+ * Coordinates ScreenCapturer + UiTreeExtractor + AppLauncher + LoopDetector +
+ * OnDeviceSafetyGate + GestureDispatcher + SafeTextEditor for both Smart Vision
+ * Mode (multi-provider) and Gemini Live Mode (real-time tool calls).
  */
 class AgentOrchestrator(
     private val service: ControlAccessibilityService,
@@ -38,15 +39,18 @@ class AgentOrchestrator(
     private val onSpeak: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val memory: MemoryEngine? = null,
+    private val onPostActionFramePush: () -> Unit = {},
 ) {
     data class ActionOutcome(
         val ok: Boolean,
         val detail: String,
         val terminal: Boolean = false,
+        val mutatesScreen: Boolean = true,
     )
 
     private val main = Handler(Looper.getMainLooper())
     private val cancelled = AtomicBoolean(false)
+    private val liveLoopDetector = LoopDetector()
     @Volatile private var latestElements: List<UiElement> = emptyList()
 
     fun cancel() {
@@ -92,17 +96,19 @@ class AgentOrchestrator(
         val memoryBlock = recalled?.toFencedBlock().orEmpty()
         val matchedPlaybooks = recalled?.playbooks?.map { it.id }.orEmpty()
 
+        val loopDetector = LoopDetector()
         val history = mutableListOf<String>()
         val learnedSteps = mutableListOf<String>()
         var lastApp = initialApp
         var consecutiveFailures = 0
+        var lastLoopWarning: String? = null
 
         for (step in 1..config.maxSteps) {
             if (cancelled.get()) {
                 recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
                 return "Stopped"
             }
-            val useThinking = thinkingProvider != null && consecutiveFailures >= 2
+            val useThinking = thinkingProvider != null && (consecutiveFailures >= 2 || lastLoopWarning != null)
             onStatus(if (useThinking) "Thinking deeply ($step/${config.maxSteps})…" else "Step $step/${config.maxSteps}…")
 
             val target = service.currentTarget()
@@ -119,6 +125,7 @@ class AgentOrchestrator(
                 uiTable = uiTable,
                 history = history,
                 memoryBlock = memoryBlock,
+                loopWarning = lastLoopWarning,
             )
 
             val activeProvider = if (useThinking) thinkingProvider!! else provider
@@ -141,12 +148,14 @@ class AgentOrchestrator(
             }
 
             var turnHadFailure = false
+            var lastActionSig = ""
             for (action in plan.actions) {
                 if (cancelled.get()) {
                     recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
                     return "Stopped"
                 }
                 val outcome = executeAction(action)
+                lastActionSig = actionSignature(action)
                 history += "${action.typeName} -> ${if (outcome.ok) "ok" else "failed"} (${outcome.detail})"
                 if (outcome.ok && action !is AgentAction.Wait && action !is AgentAction.Done && action !is AgentAction.Say) {
                     learnedSteps += summarizeStep(action, outcome.detail)
@@ -159,10 +168,13 @@ class AgentOrchestrator(
                     turnHadFailure = true
                     break
                 }
-                delay(280L)
+                delay(if (outcome.mutatesScreen) 140L else 40L)
             }
             consecutiveFailures = if (turnHadFailure) consecutiveFailures + 1 else 0
-            delay(450L)
+            delay(220L)
+            val postElements = refreshUiElements()
+            val postPkg = service.currentTarget()?.appPackage ?: pkg
+            lastLoopWarning = loopDetector.observe(lastActionSig, postPkg, postElements).warning
         }
         val msg = "Reached max steps (${config.maxSteps})"
         recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
@@ -170,10 +182,22 @@ class AgentOrchestrator(
     }
 
     private fun summarizeStep(action: AgentAction, detail: String): String = when (action) {
+        is AgentAction.OpenApp -> "open_app:${action.query.take(30)}"
+        is AgentAction.OpenSettings -> "open_settings:${action.section.take(24)}"
+        is AgentAction.FindAndTap -> "find_and_tap:${action.label.take(40)}"
         is AgentAction.TapElement -> detail.take(60)
         is AgentAction.TypeText -> "type_text"
         is AgentAction.Swipe -> "swipe"
         is AgentAction.PressKey -> action.typeName
+        else -> action.typeName
+    }
+
+    private fun actionSignature(action: AgentAction): String = when (action) {
+        is AgentAction.OpenApp -> "open_app:${action.query}"
+        is AgentAction.FindAndTap -> "find_and_tap:${action.label}"
+        is AgentAction.TapElement -> "tap_element:${action.elementId}"
+        is AgentAction.TapPoint -> "tap:${action.normX.toInt() / 20},${action.normY.toInt() / 20}"
+        is AgentAction.Swipe -> "swipe:${if (action.toY < action.fromY) "down" else if (action.toY > action.fromY) "up" else if (action.toX < action.fromX) "left" else "right"}"
         else -> action.typeName
     }
 
@@ -203,21 +227,43 @@ class AgentOrchestrator(
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
         val outcome = executeAction(action)
-        delay(220L)
+        // Settle 300ms after UI-mutating actions so the new screen renders, then push a fresh frame immediately.
+        delay(if (outcome.mutatesScreen) 300L else 60L)
+        if (outcome.mutatesScreen) {
+            onPostActionFramePush()
+        }
         val refreshed = refreshUiElements()
-        val uiSummary = UiTreeExtractor.formatTable(refreshed.take(25), screenBounds.width(), screenBounds.height())
+        val activePkg = service.currentTarget()?.appPackage ?: "unknown"
+        val obs = if (outcome.mutatesScreen) {
+            liveLoopDetector.observe(actionSignature(action), activePkg, refreshed)
+        } else {
+            LoopDetector.Observation(screenChanged = true, unchangedStreak = 0, repeatedActionStreak = 0)
+        }
+        val uiSummary = UiTreeExtractor.formatTable(refreshed.take(30), screenBounds.width(), screenBounds.height())
         return JSONObject()
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
-            .put("active_app", service.currentTarget()?.appPackage ?: "unknown")
+            .put("active_app", activePkg)
+            .put("screen_changed", obs.screenChanged)
+            .apply {
+                if (!obs.warning.isNullOrBlank()) put("loop_warning", obs.warning)
+            }
             .put("ui_elements", uiSummary)
     }
 
     suspend fun executeAction(action: AgentAction): ActionOutcome {
-        if (cancelled.get()) return ActionOutcome(false, "Cancelled")
+        if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
         val target = service.currentTarget()
 
+        // Resolve FindAndTap element before safety evaluation so risky labels still require user confirmation.
+        val matchedFindElement = if (action is AgentAction.FindAndTap) {
+            val fresh = if (latestElements.isEmpty()) refreshUiElements() else latestElements
+            AppLauncher.findBestElement(action.label, fresh)
+                ?: AppLauncher.findBestElement(action.label, refreshUiElements())
+        } else null
+
         val labelForSafety = when (action) {
+            is AgentAction.FindAndTap -> matchedFindElement?.label ?: action.label
             is AgentAction.TapElement -> latestElements.firstOrNull { it.id == action.elementId }?.label
             is AgentAction.TapPoint -> findElementNearNormalized(action.normX, action.normY)?.label
             else -> null
@@ -235,23 +281,49 @@ class AgentOrchestrator(
         when (verdict.decision) {
             OnDeviceSafetyGate.Decision.DENY -> {
                 announce("Blocked: ${verdict.reason}")
-                return ActionOutcome(false, "Denied: ${verdict.reason}")
+                return ActionOutcome(false, "Denied: ${verdict.reason}", mutatesScreen = false)
             }
             OnDeviceSafetyGate.Decision.CONFIRM -> {
                 val summary = describeAction(action, labelForSafety)
                 val approved = overlay.confirm.ask(summary, verdict.reason)
                 if (!approved || cancelled.get()) {
                     announce("Cancelled by user")
-                    return ActionOutcome(false, "User declined confirmation")
+                    return ActionOutcome(false, "User declined confirmation", mutatesScreen = false)
                 }
             }
             OnDeviceSafetyGate.Decision.ALLOW -> Unit
         }
 
         return when (action) {
+            is AgentAction.OpenApp -> {
+                val (ok, detail) = AppLauncher.openApp(service, action.query)
+                ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            is AgentAction.ListApps -> {
+                val list = AppLauncher.listInstalledAppsSummary(service, action.filter)
+                ActionOutcome(true, list, mutatesScreen = false)
+            }
+            is AgentAction.OpenSettings -> {
+                val (ok, detail) = AppLauncher.openSettings(service, action.section)
+                ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            is AgentAction.WebSearch -> {
+                val (ok, detail) = AppLauncher.openWebSearch(service, action.query)
+                ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            is AgentAction.OpenUrl -> {
+                val (ok, detail) = AppLauncher.openSafeUrl(service, action.url)
+                ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            is AgentAction.FindAndTap -> {
+                val el = matchedFindElement
+                    ?: return ActionOutcome(false, "No visible control matching \"${action.label}\"", mutatesScreen = false)
+                val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = action.longPress)
+                ActionOutcome(ok, if (ok) "Tapped \"${el.label}\" (#${el.id})" else "Tap failed")
+            }
             is AgentAction.TapElement -> {
                 val el = latestElements.firstOrNull { it.id == action.elementId }
-                    ?: return ActionOutcome(false, "Element #${action.elementId} not found")
+                    ?: return ActionOutcome(false, "Element #${action.elementId} not found", mutatesScreen = false)
                 val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = false)
                 ActionOutcome(ok, if (ok) "Tapped #${el.id} ${el.label}" else "Tap failed")
             }
@@ -272,7 +344,7 @@ class AgentOrchestrator(
                 ActionOutcome(ok, if (ok) "Swiped" else "Swipe failed")
             }
             is AgentAction.TypeText -> {
-                val win = target ?: return ActionOutcome(false, "No editable target window")
+                val win = target ?: return ActionOutcome(false, "No editable target window", mutatesScreen = false)
                 val ok = SafeTextEditor.typeText(service, win, action.text, pressEnter = action.pressEnter)
                 ActionOutcome(ok, if (ok) "Typed text" else "No focused non-sensitive text field")
             }
@@ -280,21 +352,25 @@ class AgentOrchestrator(
             is AgentAction.Highlight -> {
                 val (px, py) = CoordinateMapper.norm1000ToScreen(action.normX, action.normY, screenBounds.width(), screenBounds.height())
                 main.post { overlay.highlight(px, py, label = action.label) }
-                ActionOutcome(true, "Highlighted")
+                ActionOutcome(true, "Highlighted", mutatesScreen = false)
+            }
+            is AgentAction.ShowAnswer -> {
+                main.post { overlay.showAnswer(action.title, action.text) }
+                ActionOutcome(true, action.text, mutatesScreen = false)
             }
             is AgentAction.Wait -> {
                 delay(action.ms)
-                ActionOutcome(true, "Waited ${action.ms}ms")
+                ActionOutcome(true, "Waited ${action.ms}ms", mutatesScreen = false)
             }
             is AgentAction.Say -> {
                 announce(action.message)
                 if (config.speakReplies) onSpeak(action.message)
-                ActionOutcome(true, action.message)
+                ActionOutcome(true, action.message, mutatesScreen = false)
             }
             is AgentAction.Done -> {
                 announce(action.summary)
                 if (config.speakReplies) onSpeak(action.summary)
-                ActionOutcome(true, action.summary, terminal = true)
+                ActionOutcome(true, action.summary, terminal = true, mutatesScreen = false)
             }
         }
     }
@@ -324,7 +400,7 @@ class AgentOrchestrator(
                 ActionOutcome(ok, if (ok) "Opened app drawer" else "Could not open app drawer")
             }
             else -> {
-                val win = target ?: return ActionOutcome(false, "No focused editor for key $rawKey")
+                val win = target ?: return ActionOutcome(false, "No focused editor for key $rawKey", mutatesScreen = false)
                 val ok = SafeTextEditor.pressKey(service, win, rawKey)
                 ActionOutcome(ok, if (ok) "Pressed $rawKey" else "Key $rawKey not accepted")
             }
@@ -332,9 +408,9 @@ class AgentOrchestrator(
     }
 
     private suspend fun waitForFrame(): ScreenCapturer.CapturedFrame? {
-        repeat(15) {
+        repeat(20) {
             capturer.latestFrame()?.let { return it }
-            delay(100L)
+            delay(50L)
         }
         return capturer.latestFrame()
     }
@@ -347,6 +423,7 @@ class AgentOrchestrator(
     }
 
     private fun describeAction(action: AgentAction, label: String?): String = when (action) {
+        is AgentAction.FindAndTap -> "Tap \"${label?.ifBlank { action.label } ?: action.label}\""
         is AgentAction.TapElement -> "Tap ${label?.ifBlank { "#${action.elementId}" } ?: "#${action.elementId}"}"
         is AgentAction.TapPoint -> "Tap ${label ?: "(${action.normX.toInt()}, ${action.normY.toInt()})"}"
         is AgentAction.TypeText -> "Type \"${action.text.take(40)}\""

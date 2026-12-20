@@ -25,17 +25,19 @@ import kotlin.math.roundToInt
 /**
  * Coordinates AirPilot's Accessibility overlay windows:
  * floating HUD pill (touchable Stop button), cyan glider cursor, highlight ink rings,
- * transient reply capsule, and confirmation card.
+ * transient reply capsule (default), opt-in draggable OLED Answer Card, and confirmation card.
  */
 class OverlayManager(
     private val service: ControlAccessibilityService,
     announcementMs: Long = 3500L,
+    private val useAnswerCard: Boolean = false,
     private val onStopRequested: () -> Unit = {},
 ) : AutoCloseable {
     private val windowMgr = service.getSystemService(WindowManager::class.java)!!
     private val density = service.resources.displayMetrics.density
     private fun px(dp: Int): Int = (dp * density).roundToInt()
 
+    private val screenHeight = windowMgr.maximumWindowMetrics.bounds.height()
     private val safeTop = windowMgr.maximumWindowMetrics.windowInsets
         .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())
         .top
@@ -45,6 +47,9 @@ class OverlayManager(
     private val statusBanner = BannerView(service, displayDurationMs = announcementMs)
     private val floatingPill = FloatingHudPill(service, onStopRequested)
     val confirm = ConfirmOverlay(service)
+
+    private var answerCard: AnswerCardView? = null
+    private var answerCardParams: WindowManager.LayoutParams? = null
 
     private val passthroughRoot = FrameLayout(service).apply {
         clipChildren = false
@@ -79,10 +84,65 @@ class OverlayManager(
         if (voice) cursorOverlay.greet() else cursorOverlay.finishConnecting()
     }
 
-    fun announce(message: String): Boolean =
-        statusBanner.show(message).also { shown ->
+    fun announce(message: String): Boolean {
+        val cleaned = message.trim()
+        if (cleaned.isEmpty()) return false
+        if (useAnswerCard) {
+            return showAnswer("", cleaned)
+        }
+        return statusBanner.show(cleaned).also { shown ->
             if (shown) cursorOverlay.dismissGreeting()
         }
+    }
+
+    fun showAnswer(title: String, text: String): Boolean {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return false
+        cursorOverlay.dismissGreeting()
+        if (!useAnswerCard) {
+            val combined = if (title.isNotBlank()) "$title: $cleaned" else cleaned
+            return statusBanner.show(combined)
+        }
+        statusBanner.dismiss()
+        val existing = answerCard
+        if (existing != null && existing.parent != null) {
+            existing.setContent(title, cleaned)
+            return true
+        }
+        val cardWidth = (windowMgr.maximumWindowMetrics.bounds.width() - px(32)).coerceIn(px(260), px(420))
+        val params = makeParams(cardWidth, WRAP_CONTENT, 0).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = safeTop + px(62)
+        }
+        val card = AnswerCardView(
+            context = service,
+            onDragDeltaY = { dy ->
+                val p = answerCardParams ?: return@AnswerCardView
+                val maxY = (screenHeight - px(160)).coerceAtLeast(safeTop + px(62))
+                p.y = (p.y + dy).coerceIn(safeTop + px(56), maxY)
+                answerCard?.takeIf { it.parent != null }?.let { v ->
+                    runCatching { windowMgr.updateViewLayout(v, p) }
+                }
+            },
+            onDismissRequested = { dismissAnswerCard() },
+        )
+        card.setContent(title, cleaned)
+        answerCard = card
+        answerCardParams = params
+        return runCatching {
+            windowMgr.addView(card, params)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun dismissAnswerCard() {
+        val card = answerCard ?: return
+        answerCard = null
+        answerCardParams = null
+        if (card.parent != null) {
+            runCatching { windowMgr.removeViewImmediate(card) }
+        }
+    }
 
     fun highlight(x: Float, y: Float, radius: Float = 36f, label: String = "", colorHex: String = "#22D3EE"): Boolean {
         if (!passthroughRoot.isAttachedToWindow) return false
@@ -96,7 +156,7 @@ class OverlayManager(
         statusBanner.dismiss()
     }
 
-    fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 110L) {
+    fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 65L) {
         cursorOverlay.point(x, y, press, travelMs)
     }
 
@@ -138,6 +198,7 @@ class OverlayManager(
 
     override fun close() {
         confirm.dismiss()
+        dismissAnswerCard()
         VoiceLevels.reset()
         targetChanged(false)
         if (floatingPill.parent != null) {

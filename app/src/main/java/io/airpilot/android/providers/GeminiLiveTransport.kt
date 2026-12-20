@@ -45,7 +45,8 @@ class GeminiLiveTransport(
     }
 
     companion object {
-        const val MIN_FRAME_INTERVAL_MS = 1000L // Gemini Live video cap: <= 1 FPS
+        const val MIN_FRAME_INTERVAL_MS = 1000L // Idle Gemini Live video cap: <= 1 FPS
+        const val FORCE_FRAME_INTERVAL_MS = 300L // Immediate post-action screen refresh guard
 
         fun defaultWsClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -163,10 +164,15 @@ class GeminiLiveTransport(
         ws?.send(msg.toString())
     }
 
-    fun sendScreenFrame(jpeg: ByteArray, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun sendScreenFrame(
+        jpeg: ByteArray,
+        nowMs: Long = System.currentTimeMillis(),
+        force: Boolean = false,
+    ): Boolean {
         if (closed.get() || !ready.get() || jpeg.isEmpty()) return false
+        val minGap = if (force) FORCE_FRAME_INTERVAL_MS else MIN_FRAME_INTERVAL_MS
         val prev = lastFrameAtMs.get()
-        if (nowMs - prev < MIN_FRAME_INTERVAL_MS) return false
+        if (nowMs - prev < minGap) return false
         if (!lastFrameAtMs.compareAndSet(prev, nowMs)) return false
         val msg = JSONObject().put(
             "realtimeInput",
