@@ -1,0 +1,112 @@
+/* ==========================================================================
+   AirPilot Web Design System — Three-Layer Token Architecture
+   Synced with Android DESIGN.md (Quiet OLED Precision + Selective Liquid Glass)
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Layer 1: Primitive Tokens */
+  --raw-black: #000000;
+  --raw-obsidian-950: #07090e;
+  --raw-obsidian-900: #0c1017;
+  --raw-obsidian-800: #111318;
+  --raw-obsidian-700: #181c24;
+  --raw-slate-600: #232836;
+  --raw-slate-400: #a1a8b3;
+  --raw-white: #ffffff;
+  --raw-ink-50: #f4f6fa;
+  --raw-ink-950: #0a0d12;
+  --raw-cobalt-500: #3b82f6;
+  --raw-cobalt-600: #2563eb;
+  --raw-cyan-400: #22d3ee;
+  --raw-emerald-500: #22c55e;
+  --raw-amber-500: #f59e0b;
+  --raw-red-500: #ef4444;
+
+  /* Layer 2: Semantic Tokens */
+  --bg-canvas: var(--raw-black);
+  --bg-elevated: var(--raw-obsidian-900);
+  --bg-surface: var(--raw-obsidian-800);
+  --bg-surface-alt: var(--raw-obsidian-700);
+  --border-hairline: var(--raw-slate-600);
+  --border-strong: rgba(244, 246, 250, 0.16);
+  --border-cyan: rgba(34, 211, 238, 0.35);
+
+  --text-primary: var(--raw-ink-50);
+  --text-secondary: var(--raw-slate-400);
+  --cta-fill: var(--raw-white);
+  --cta-ink: var(--raw-ink-950);
+
+  --accent-primary: var(--raw-cobalt-500);
+  --accent-primary-hover: var(--raw-cobalt-600);
+  --accent-live: var(--raw-cyan-400);
+  --accent-live-tint: rgba(34, 211, 238, 0.12);
+  --status-ok: var(--raw-emerald-500);
+  --status-ok-tint: rgba(34, 197, 94, 0.14);
+  --status-warn: var(--raw-amber-500);
+  --status-warn-tint: rgba(245, 158, 11, 0.14);
+  --status-stop: var(--raw-red-500);
+  --status-stop-tint: rgba(239, 68, 68, 0.16);
+  --focus-ring: var(--raw-cyan-400);
+
+  /* Typography */
+  --font-latin: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, sans-serif;
+  --font-sans: var(--font-latin);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-hero: clamp(2.05rem, 4.35vw, 3.6rem);
+  --text-h2: clamp(1.65rem, 3.1vw, 2.5rem);
+  --text-h3: clamp(1.08rem, 1.6vw, 1.25rem);
+  --text-lead: clamp(1rem, 1.4vw, 1.16rem);
+  --text-body: 0.96rem;
+  --text-small: 0.86rem;
+  --text-xs: 0.78rem;
+
+  /* Spacing & Radii */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3.25rem;
+  --space-10: 5rem;
+  --space-12: 6.5rem;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 36px;
+  --radius-pill: 999px;
+
+  /* Motion Tokens (animate & interrupt-ui skills) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 150ms;
+  --dur-ui: 220ms;
+  --dur-sheet: 280ms;
+
+  /* Layer 3: Component Tokens (Selective Liquid Glass — Nav & HUD Pill Only) */
+  --glass-backup: #111622;
+  --glass-fill: rgba(17, 22, 34, 0.74);
+  --glass-edge: rgba(244, 246, 250, 0.14);
+  --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 48%);
+  --glass-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
+
+  --nav-height: 64px;
+  --phone-frame-bg: var(--raw-obsidian-950);
+  --phone-frame-edge: rgba(244, 246, 250, 0.16);
+  --phone-bezel-shadow: 0 30px 70px rgba(0, 0, 0, 0.75);
+  --container-max: 1140px;
+
+  --code-bg: var(--raw-obsidian-950);
+  --row-hover: rgba(244, 246, 250, 0.035);
+  --overlay-scrim: rgba(0, 0, 0, 0.65);
+  --cursor-glow: drop-shadow(0 6px 14px rgba(34, 211, 238, 0.45));
+}
+
+html[lang="ar"] {
+  --font-sans: var(--font-arabic), var(--font-latin);
+}
