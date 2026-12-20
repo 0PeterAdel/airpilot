@@ -2,3 +2,4 @@
 - Compound macros & deep-links: search_in_app (YouTube/Maps/Play Store/Web), tap_and_type, scroll_to_text, run_steps, and safe device shortcuts.
 - Modular per-app skills, priority UI tree, and expanded bilingual Arabic/English instant commands.
 - Latency-aware 60s model circuit breaker, slow-network Text-First fast path, Speed mode picker, and Pick fastest model probe.
+- Automatic mandatory in-app updates from GitHub Releases with non-dismissible OLED modal, SHA-256 verification, and native installer.
