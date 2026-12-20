@@ -16,18 +16,22 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Bidirectional WebSocket transport for Google Gemini Live API (`BidiGenerateContent`).
  * Supports:
  * - Real-time 16 kHz PCM16LE mic audio streaming
- * - Strictly <= 1 FPS JPEG screen frame streaming
+ * - Adaptive <= 1 FPS JPEG screen frame streaming with WS backpressure guard
  * - 24 kHz PCM16LE assistant audio playback + barge-in interruption
  * - Tool calling (`toolCall` -> `toolResponse`)
- * - Context window compression and automatic session resumption on `goAway`
+ * - Low-latency VAD, mediaResolution, sliding-window context compression & safe setup fallback
+ * - Session resumption with exponential backoff reconnect
  */
 class GeminiLiveTransport(
     private val model: String,
@@ -36,6 +40,8 @@ class GeminiLiveTransport(
     private val callbacks: Callbacks,
     private val client: OkHttpClient = defaultWsClient(),
     private val memoryBlock: String = "",
+    private val mediaResolution: String? = DEFAULT_MEDIA_RESOLUTION,
+    private val networkMonitor: NetworkQualityMonitor? = null,
 ) : AutoCloseable {
 
     interface Callbacks {
@@ -50,7 +56,11 @@ class GeminiLiveTransport(
 
     companion object {
         const val MIN_FRAME_INTERVAL_MS = 1000L // Idle Gemini Live video cap: <= 1 FPS
-        const val FORCE_FRAME_INTERVAL_MS = 300L // Immediate post-action screen refresh guard
+        const val FORCE_FRAME_INTERVAL_MS = 180L // Immediate post-action screen refresh guard
+        const val MAX_WS_QUEUE_BYTES_FOR_VIDEO = 48_000L
+        const val DEFAULT_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_LOW"
+        const val MAX_RECONNECT_ATTEMPTS = 3
+        internal val RECONNECT_BACKOFF_MS = longArrayOf(300L, 900L, 2000L)
 
         fun defaultWsClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -75,32 +85,93 @@ class GeminiLiveTransport(
             systemInstruction: String = PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT,
             tools: JSONArray = ActionParser.liveToolDeclarations(),
             resumptionHandle: String? = null,
+            mediaResolution: String? = DEFAULT_MEDIA_RESOLUTION,
+            includeLatencyTuning: Boolean = true,
         ): JSONObject {
             val resource = if (model.startsWith("models/")) model else "models/$model"
             val resumption = JSONObject()
             if (!resumptionHandle.isNullOrBlank()) {
                 resumption.put("handle", resumptionHandle)
             }
+            val generationConfig = JSONObject()
+                .put("responseModalities", JSONArray().put("AUDIO"))
+            if (includeLatencyTuning && !mediaResolution.isNullOrBlank()) {
+                generationConfig.put("mediaResolution", mediaResolution)
+            }
+            val realtimeInputConfig = JSONObject()
+                .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
+            if (includeLatencyTuning) {
+                realtimeInputConfig.put(
+                    "automaticActivityDetection",
+                    JSONObject()
+                        .put("disabled", false)
+                        .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                        .put("silenceDurationMs", 450),
+                )
+            }
+            val compression = if (includeLatencyTuning) {
+                JSONObject()
+                    .put("triggerTokens", 24000)
+                    .put("slidingWindow", JSONObject().put("targetTokens", 12000))
+            } else {
+                JSONObject().put("slidingWindow", JSONObject())
+            }
             val setup = JSONObject()
                 .put("model", resource)
-                .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
+                .put("generationConfig", generationConfig)
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction))))
                 .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
                 .put("outputAudioTranscription", JSONObject())
                 .put("inputAudioTranscription", JSONObject())
-                .put("realtimeInputConfig", JSONObject().put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS"))
-                .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
+                .put("realtimeInputConfig", realtimeInputConfig)
+                .put("contextWindowCompression", compression)
                 .put("sessionResumption", resumption)
             return JSONObject().put("setup", setup)
+        }
+
+        internal fun shouldSendFrame(
+            nowMs: Long,
+            lastFrameAtMs: Long,
+            force: Boolean,
+            queueSizeBytes: Long,
+            networkTier: NetworkTier,
+            visualHash: Long,
+            lastSentVisualHash: Long,
+            uiFingerprint: String,
+            lastSentUiFingerprint: String,
+        ): Boolean {
+            if (queueSizeBytes >= MAX_WS_QUEUE_BYTES_FOR_VIDEO) return false
+            if (!force && networkTier == NetworkTier.SLOW) return false
+            val minGap = if (force) FORCE_FRAME_INTERVAL_MS else MIN_FRAME_INTERVAL_MS
+            if (nowMs - lastFrameAtMs < minGap) return false
+            if (!force &&
+                visualHash != 0L &&
+                visualHash == lastSentVisualHash &&
+                (uiFingerprint.isEmpty() || uiFingerprint == lastSentUiFingerprint)
+            ) {
+                return false
+            }
+            return true
         }
     }
 
     private val closed = AtomicBoolean(false)
     private val ready = AtomicBoolean(false)
+    private val useMinimalSetup = AtomicBoolean(false)
+    private val reconnectAttempts = AtomicInteger(0)
     private val lastFrameAtMs = AtomicLong(0L)
+    private val lastSentVisualHash = AtomicLong(0L)
+    @Volatile private var lastSentUiFingerprint: String = ""
     @Volatile private var ws: WebSocket? = null
     @Volatile private var resumptionHandle: String? = null
     @Volatile private var rotating = false
+    private val reconnectScheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "AirPilot-LiveReconnect").apply { isDaemon = true }
+    }
+
+    fun queueSizeBytes(): Long = ws?.queueSize() ?: 0L
+
+    internal fun isUsingMinimalSetup(): Boolean = useMinimalSetup.get()
 
     fun connect() {
         if (closed.get()) return
@@ -123,7 +194,13 @@ class GeminiLiveTransport(
                     } else {
                         PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT
                     }
-                    val setup = buildSetupPayload(model = model, systemInstruction = sysPrompt, resumptionHandle = resumptionHandle)
+                    val setup = buildSetupPayload(
+                        model = model,
+                        systemInstruction = sysPrompt,
+                        resumptionHandle = resumptionHandle,
+                        mediaResolution = mediaResolution,
+                        includeLatencyTuning = !useMinimalSetup.get(),
+                    )
                     webSocket.send(setup.toString())
                 }
 
@@ -138,9 +215,23 @@ class GeminiLiveTransport(
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     if (closed.get()) return
                     val code = response?.code
-                    if (!rotating && resumptionHandle != null && ready.get()) {
-                        rotateSocket()
+                    if (!ready.get() && !useMinimalSetup.get() && useMinimalSetup.compareAndSet(false, true)) {
+                        Log.w("AirPilot", "Gemini Live setup failed before ready; retrying minimal setup")
+                        rotateSocket(immediate = true)
                         return
+                    }
+                    if (!rotating && resumptionHandle != null && ready.get()) {
+                        val attempt = reconnectAttempts.getAndIncrement()
+                        if (attempt < MAX_RECONNECT_ATTEMPTS) {
+                            val delayMs = RECONNECT_BACKOFF_MS[attempt]
+                            Log.i("AirPilot", "Scheduling Gemini Live reconnect attempt ${attempt + 1} in ${delayMs}ms")
+                            runCatching {
+                                reconnectScheduler.schedule({ rotateSocket(immediate = true) }, delayMs, TimeUnit.MILLISECONDS)
+                            }.onFailure {
+                                callbacks.onError("Gemini Live reconnect failed: ${sanitizeError(t.message ?: t.javaClass.simpleName, apiKey)}")
+                            }
+                            return
+                        }
                     }
                     val detail = sanitizeError(t.message ?: t.javaClass.simpleName, apiKey)
                     callbacks.onError(if (code != null) "Gemini Live HTTP $code: $detail" else "Gemini Live error: $detail")
@@ -148,6 +239,11 @@ class GeminiLiveTransport(
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     if (closed.get() || rotating) return
+                    if (!ready.get() && !useMinimalSetup.get() && useMinimalSetup.compareAndSet(false, true)) {
+                        Log.w("AirPilot", "Gemini Live closed before setupComplete (code=$code); retrying minimal setup")
+                        rotateSocket(immediate = true)
+                        return
+                    }
                     callbacks.onClosed()
                 }
             },
@@ -172,12 +268,31 @@ class GeminiLiveTransport(
         jpeg: ByteArray,
         nowMs: Long = System.currentTimeMillis(),
         force: Boolean = false,
+        visualHash: Long = 0L,
+        uiFingerprint: String = "",
     ): Boolean {
         if (closed.get() || !ready.get() || jpeg.isEmpty()) return false
-        val minGap = if (force) FORCE_FRAME_INTERVAL_MS else MIN_FRAME_INTERVAL_MS
+        val queued = ws?.queueSize() ?: 0L
+        networkMonitor?.recordQueueBytes(queued)
+        val tier = networkMonitor?.currentTier() ?: NetworkTier.FAST
         val prev = lastFrameAtMs.get()
-        if (nowMs - prev < minGap) return false
+        if (!shouldSendFrame(
+                nowMs = nowMs,
+                lastFrameAtMs = prev,
+                force = force,
+                queueSizeBytes = queued,
+                networkTier = tier,
+                visualHash = visualHash,
+                lastSentVisualHash = lastSentVisualHash.get(),
+                uiFingerprint = uiFingerprint,
+                lastSentUiFingerprint = lastSentUiFingerprint,
+            )
+        ) {
+            return false
+        }
         if (!lastFrameAtMs.compareAndSet(prev, nowMs)) return false
+        if (visualHash != 0L) lastSentVisualHash.set(visualHash)
+        if (uiFingerprint.isNotEmpty()) lastSentUiFingerprint = uiFingerprint
         val msg = JSONObject().put(
             "realtimeInput",
             JSONObject().put(
@@ -214,6 +329,11 @@ class GeminiLiveTransport(
         val msg = runCatching { JSONObject(raw) }.getOrNull() ?: return
 
         msg.optJSONObject("error")?.let { err ->
+            if (!ready.get() && !closed.get() && useMinimalSetup.compareAndSet(false, true)) {
+                Log.w("AirPilot", "Gemini Live setup rejected optional tuning; retrying minimal setup")
+                if (ws != null) rotateSocket(immediate = true)
+                return
+            }
             val detail = sanitizeError(err.optString("message", err.optString("status", "unknown")), apiKey)
             callbacks.onError("Gemini Live error: $detail")
             return
@@ -226,12 +346,13 @@ class GeminiLiveTransport(
         }
 
         if (msg.has("goAway") || msg.has("go_away")) {
-            if (resumptionHandle != null) rotateSocket()
+            if (resumptionHandle != null) rotateSocket(immediate = true)
         }
 
         if (msg.has("setupComplete") || msg.has("setup_complete")) {
             val wasReady = ready.getAndSet(true)
             rotating = false
+            reconnectAttempts.set(0)
             if (!wasReady) callbacks.onReady()
             return
         }
@@ -277,19 +398,22 @@ class GeminiLiveTransport(
         }
     }
 
-    private fun rotateSocket() {
+    private fun rotateSocket(immediate: Boolean = true) {
         if (closed.get() || rotating) return
         rotating = true
-        Log.i("AirPilot", "Rotating Gemini Live WebSocket using resumption handle")
+        Log.i("AirPilot", "Rotating Gemini Live WebSocket (minimal=${useMinimalSetup.get()}, resume=${resumptionHandle != null})")
         val old = ws
         ws = null
         old?.close(1000, "resuming")
-        connect()
+        if (immediate) {
+            connect()
+        }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         ready.set(false)
+        runCatching { reconnectScheduler.shutdownNow() }
         ws?.close(1000, "session ended")
         ws = null
     }

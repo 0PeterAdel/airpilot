@@ -34,6 +34,7 @@ import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.overlay.OverlayManager
 import io.airpilot.android.overlay.VoiceLevels
 import io.airpilot.android.providers.GeminiLiveTransport
+import io.airpilot.android.providers.NetworkQualityMonitor
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.VisionProviderFactory
@@ -81,6 +82,7 @@ class AgentForegroundService : Service() {
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null
     private var liveTransport: GeminiLiveTransport? = null
+    private var networkMonitor: NetworkQualityMonitor? = null
     private var framePumpJob: Job? = null
     private var tts: TextToSpeech? = null
     private var receiverRegistered = false
@@ -167,6 +169,10 @@ class AgentForegroundService : Service() {
             ).also { overlay = it }
             val gestures = GestureDispatcher(ax, screenBounds, ov)
             val memoryEngine = if (config.memoryEnabled) MemoryEngine(MemoryDatabase(this)) else null
+            val netMon = NetworkQualityMonitor(this).also {
+                it.refreshFromSystem()
+                networkMonitor = it
+            }
             AirPilotWidget.refresh(this)
             val cap = ScreenCapturer(
                 context = this,
@@ -177,6 +183,7 @@ class AgentForegroundService : Service() {
                 onStopped = { main.post { stopSession("Screen sharing stopped") } },
             ).also {
                 capturer = it
+                it.setLowBandwidth(netMon.isSlowNetwork())
                 // Keep fresh frames hot (250ms) so post-action Gemini Live refreshes deliver immediately.
                 it.start(minIntervalMs = 250L)
             }
@@ -203,14 +210,24 @@ class AgentForegroundService : Service() {
                     }
                 },
                 memory = memoryEngine,
-                onPostActionFramePush = {
-                    cap.latestFrame()?.let { frame ->
-                        liveTransport?.sendScreenFrame(frame.jpeg, force = true)
+                onPostActionFramePush = { settledAtMs ->
+                    netMon.refreshFromSystem()
+                    liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
+                    cap.setLowBandwidth(netMon.isSlowNetwork())
+                    val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 220L) ?: cap.latestFrame()
+                    frame?.let {
+                        liveTransport?.sendScreenFrame(
+                            jpeg = it.jpeg,
+                            force = true,
+                            visualHash = it.visualHash,
+                            uiFingerprint = orchestrator?.latestUiFingerprint().orEmpty(),
+                        )
                     }
                 },
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
+            val preHomeRev = ax.currentUiRevision()
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             }
@@ -219,7 +236,7 @@ class AgentForegroundService : Service() {
             if (mode == SessionMode.GEMINI_LIVE) {
                 startGeminiLive(config, brain, cap, ov, memoryEngine)
             } else {
-                startSmartVision(config, task, brain, ov)
+                startSmartVision(config, task, brain, ov, waitForHome = !stayInApp, preHomeRev = preHomeRev)
             }
         } catch (e: Exception) {
             Log.e("AirPilot", "Failed to start session", e)
@@ -234,6 +251,8 @@ class AgentForegroundService : Service() {
         task: String,
         brain: AgentOrchestrator,
         ov: OverlayManager,
+        waitForHome: Boolean,
+        preHomeRev: Long,
     ) {
         if (task.isBlank()) {
             stopSession("Enter or speak a task first")
@@ -254,7 +273,14 @@ class AgentForegroundService : Service() {
         }
 
         scope.launch {
-            delay(500L) // Let Home screen settle before first screenshot.
+            if (waitForHome) {
+                ax.awaitUiSettle(
+                    sinceRevision = preHomeRev,
+                    expectPackageChangeFrom = packageName,
+                    minSettleMs = 80L,
+                    maxWaitMs = 450L,
+                )
+            }
             val provider = VisionProviderFactory.createResilient(config) { from, to, _ ->
                 main.post { ov.setPillState("Switching to ${to.substringAfter(':')}", 0xfff59e0b.toInt()) }
                 Log.i("AirPilot", "Fallback from $from to $to")
@@ -279,6 +305,7 @@ class AgentForegroundService : Service() {
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),
             memoryBlock = memBlock,
+            networkMonitor = networkMonitor,
             callbacks = object : GeminiLiveTransport.Callbacks {
                 override fun onReady() {
                     main.post {
@@ -294,8 +321,19 @@ class AgentForegroundService : Service() {
 
                     framePumpJob = scope.launch {
                         while (isActive) {
-                            cap.latestFrame()?.let { frame ->
-                                liveTransport?.sendScreenFrame(frame.jpeg)
+                            networkMonitor?.let { nm ->
+                                nm.refreshFromSystem()
+                                liveTransport?.queueSizeBytes()?.let(nm::recordQueueBytes)
+                                cap.setLowBandwidth(nm.isSlowNetwork())
+                            }
+                            if (networkMonitor?.isSlowNetwork() != true) {
+                                cap.latestFrame()?.let { frame ->
+                                    liveTransport?.sendScreenFrame(
+                                        jpeg = frame.jpeg,
+                                        visualHash = frame.visualHash,
+                                        uiFingerprint = brain.latestUiFingerprint(),
+                                    )
+                                }
                             }
                             delay(1000L)
                         }
