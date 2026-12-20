@@ -54,13 +54,13 @@
       state_listening_title: "0:00 · Voice & YouTube",
       state_listening_desc:
         "Taps the AirPilot Orb, opens YouTube directly, searches lo-fi beats, and skips the ad hands-free.",
-      state_acting_title: "1:01 · Maps Deep-Link",
+      state_acting_title: "1:05 · Maps Deep-Link",
       state_acting_desc:
         "Jumps directly into Google Maps for “coffee near me” with live local pins — zero home-screen swiping.",
-      state_memory_title: "1:13 · Control on X",
+      state_memory_title: "1:15 · Control on X",
       state_memory_desc:
         "Scrolls X, taps with the live Cyan Glider cursor, and keeps the floating Acting… HUD pill clear on top.",
-      state_shield_title: "1:34 · Timer & Stop",
+      state_shield_title: "1:35 · Timer & Stop",
       state_shield_desc:
         "Launches an instant 2-minute Android Clock timer via device_shortcut and ends cleanly with 1-tap Stop.",
       hud_listening: "Listening…",
@@ -285,13 +285,13 @@
       state_listening_title: "0:00 · الصوت ويوتيوب",
       state_listening_desc:
         "يضغط الأورب ويفتح يوتيوب مباشرة، يبحث عن موسيقى هادئة ويتخطى الإعلان بدون لمس الشاشة.",
-      state_acting_title: "1:01 · بحث خرائط فوري",
+      state_acting_title: "1:05 · بحث خرائط فوري",
       state_acting_desc:
         "يقفز مباشرة إلى خرائط جوجل للبحث عن أقرب كافيه بنتائج فورية وبدون تقليب الشاشة.",
-      state_memory_title: "1:13 · تحكم مباشر داخل X",
+      state_memory_title: "1:15 · تحكم مباشر داخل X",
       state_memory_desc:
         "يتصفح X وينقر بمؤشر AirPilot السماوي الحي مع بقاء شريط الحالة العائم واضحاً في الأعلى.",
-      state_shield_title: "1:34 · مؤقت فوري وإيقاف",
+      state_shield_title: "1:35 · مؤقت فوري وإيقاف",
       state_shield_desc:
         "يضبط مؤقت دقيقتين فوراً عبر اختصار النظام ويُنهي الجلسة بضغطة واحدة على Stop.",
       hud_listening: "أستمع إليك…",
@@ -483,10 +483,10 @@
   };
 
   const DEMO_CHAPTERS = [
-    { state: "listening", start: 0, end: 61 },
-    { state: "acting", start: 61, end: 73 },
-    { state: "memory", start: 73, end: 94 },
-    { state: "shield", start: 94, end: 121.4 },
+    { state: "listening", start: 0, end: 65 },
+    { state: "acting", start: 65, end: 75 },
+    { state: "memory", start: 75, end: 95 },
+    { state: "shield", start: 95, end: 121.4 },
   ];
 
   let currentLang = "en";
