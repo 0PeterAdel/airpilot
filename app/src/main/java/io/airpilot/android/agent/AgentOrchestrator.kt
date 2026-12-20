@@ -57,6 +57,7 @@ class AgentOrchestrator(
     private val liveLoopDetector = LoopDetector()
     @Volatile private var latestElements: List<UiElement> = emptyList()
     @Volatile private var lastUiFingerprint: String = ""
+    @Volatile private var lastSkillPackage: String = ""
 
     fun latestUiFingerprint(): String = lastUiFingerprint
 
@@ -140,6 +141,7 @@ class AgentOrchestrator(
                 history = history,
                 memoryBlock = memoryBlock,
                 loopWarning = lastLoopWarning,
+                appSkill = AppSkillsRegistry.skillFor(pkg),
             )
 
             val activeProvider = if (useThinking) thinkingProvider!! else provider
@@ -211,6 +213,10 @@ class AgentOrchestrator(
         is AgentAction.OpenApp -> "open_app:${action.query.take(30)}"
         is AgentAction.OpenSettings -> "open_settings:${action.section.take(24)}"
         is AgentAction.FindAndTap -> "find_and_tap:${action.label.take(40)}"
+        is AgentAction.TapAndType -> "tap_and_type:${action.label.take(24)}"
+        is AgentAction.SearchInApp -> "search_in_app:${action.app.take(20)}"
+        is AgentAction.ScrollToText -> "scroll_to_text:${action.label.take(24)}"
+        is AgentAction.DeviceShortcut -> "device_shortcut:${action.kind}"
         is AgentAction.TapElement -> detail.take(60)
         is AgentAction.TypeText -> "type_text"
         is AgentAction.Swipe -> "swipe"
@@ -221,6 +227,10 @@ class AgentOrchestrator(
     private fun actionSignature(action: AgentAction): String = when (action) {
         is AgentAction.OpenApp -> "open_app:${action.query}"
         is AgentAction.FindAndTap -> "find_and_tap:${action.label}"
+        is AgentAction.TapAndType -> "tap_and_type:${action.label}"
+        is AgentAction.SearchInApp -> "search_in_app:${action.app}:${action.query}"
+        is AgentAction.ScrollToText -> "scroll_to_text:${action.label}:${action.direction}"
+        is AgentAction.DeviceShortcut -> "device_shortcut:${action.kind}:${action.value}"
         is AgentAction.TapElement -> "tap_element:${action.elementId}"
         is AgentAction.TapPoint -> "tap:${action.normX.toInt() / 20},${action.normY.toInt() / 20}"
         is AgentAction.Swipe -> "swipe:${if (action.toY < action.fromY) "down" else if (action.toY > action.fromY) "up" else if (action.toX < action.fromX) "left" else "right"}"
@@ -275,12 +285,19 @@ class AgentOrchestrator(
             LoopDetector.Observation(screenChanged = true, unchangedStreak = 0, repeatedActionStreak = 0)
         }
         val uiSummary = UiTreeExtractor.formatTable(refreshed.take(30), screenBounds.width(), screenBounds.height())
+        val skillHint = if (activePkg != lastSkillPackage) {
+            lastSkillPackage = activePkg
+            AppSkillsRegistry.skillFor(activePkg)
+        } else {
+            null
+        }
         return JSONObject()
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
             .put("active_app", activePkg)
             .put("screen_changed", obs.screenChanged)
             .apply {
+                if (!skillHint.isNullOrBlank()) put("app_skill", skillHint)
                 if (!obs.warning.isNullOrBlank()) put("loop_warning", obs.warning)
             }
             .put("ui_elements", uiSummary)
@@ -291,6 +308,8 @@ class AgentOrchestrator(
             action is AgentAction.OpenSettings ||
             action is AgentAction.WebSearch ||
             action is AgentAction.OpenUrl ||
+            action is AgentAction.SearchInApp ||
+            (action is AgentAction.DeviceShortcut && action.kind.lowercase() in setOf("set_timer", "set_alarm", "open_dialer")) ||
             (action is AgentAction.PressKey && action.key.equals("home", ignoreCase = true))
 
     suspend fun executeAction(action: AgentAction): ActionOutcome {
@@ -363,6 +382,14 @@ class AgentOrchestrator(
                 val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = action.longPress)
                 ActionOutcome(ok, if (ok) "Tapped \"${el.label}\" (#${el.id})" else "Tap failed")
             }
+            is AgentAction.TapAndType -> executeTapAndType(action)
+            is AgentAction.SearchInApp -> executeSearchInApp(action)
+            is AgentAction.ScrollToText -> executeScrollToText(action)
+            is AgentAction.RunSteps -> executeRunSteps(action)
+            is AgentAction.DeviceShortcut -> {
+                val (ok, detail) = AppLauncher.executeDeviceShortcut(service, action.kind, action.value, action.label)
+                ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
             is AgentAction.TapElement -> {
                 val el = latestElements.firstOrNull { it.id == action.elementId }
                     ?: return ActionOutcome(false, "Element #${action.elementId} not found", mutatesScreen = false)
@@ -416,6 +443,192 @@ class AgentOrchestrator(
             }
         }
     }
+
+    private suspend fun executeTapAndType(action: AgentAction.TapAndType): ActionOutcome {
+        val currentTarget = service.currentTarget()
+        val elements = latestElements.ifEmpty { refreshUiElements() }
+        val genericHints = setOf("input", "search", "field", "text")
+        val el = AppLauncher.findBestElement(action.label, elements)
+            ?: AppLauncher.findBestElement(action.label, refreshUiElements())
+            ?: (if (action.label.lowercase() in genericHints) {
+                latestElements.firstOrNull { it.editable && it.focused }
+                    ?: latestElements.firstOrNull { it.editable }
+            } else null)
+            ?: return ActionOutcome(false, "No visible control matching \"${action.label}\"", mutatesScreen = false)
+
+        // Safety gate step 1: check target control before tapping.
+        val tapVerdict = OnDeviceSafetyGate.evaluate(
+            actionType = "find_and_tap",
+            targetPackage = currentTarget?.appPackage,
+            targetLabel = el.label,
+            confirmationsEnabled = config.confirmationsEnabled,
+        )
+        if (!enforceVerdict(tapVerdict, "Tap \"${el.label}\"")) {
+            return ActionOutcome(false, "Blocked or declined: ${tapVerdict.reason}", mutatesScreen = false)
+        }
+
+        val preRev = service.currentUiRevision()
+        if (!gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = false)) {
+            return ActionOutcome(false, "Failed to tap \"${el.label}\"")
+        }
+        service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 80L, maxWaitMs = 280L)
+
+        // Safety gate step 2: check text payload before typing.
+        val postTarget = service.currentTarget()
+            ?: return ActionOutcome(false, "No editable target window after tapping \"${el.label}\"")
+        val typeVerdict = OnDeviceSafetyGate.evaluate(
+            actionType = "type_text",
+            targetPackage = postTarget.appPackage,
+            typedText = action.text,
+            confirmationsEnabled = config.confirmationsEnabled,
+        )
+        if (!enforceVerdict(typeVerdict, "Type \"${action.text.take(40)}\"")) {
+            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = false)
+        }
+        val typed = SafeTextEditor.typeText(service, postTarget, action.text, pressEnter = action.pressEnter)
+        return ActionOutcome(
+            typed,
+            if (typed) "Tapped \"${el.label}\" and typed text" else "Could not type into \"${el.label}\"",
+        )
+    }
+
+    private suspend fun executeSearchInApp(action: AgentAction.SearchInApp): ActionOutcome {
+        if (action.app.isNotBlank()) {
+            AppLauncher.buildAppSearchDeepLink(action.app, action.query)?.let { spec ->
+                val (ok, detail) = AppLauncher.openDeepLink(service, spec)
+                return ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            val preRev = service.currentUiRevision()
+            val prePkg = service.currentTarget()?.appPackage
+            val (opened, openDetail) = AppLauncher.openApp(service, action.app)
+            if (!opened) return ActionOutcome(false, openDetail, mutatesScreen = false)
+            service.awaitUiSettle(
+                sinceRevision = preRev,
+                expectPackageChangeFrom = prePkg,
+                minSettleMs = 150L,
+                maxWaitMs = 950L,
+            )
+        }
+
+        val elements = refreshUiElements()
+        val searchCtrl = AppLauncher.findSearchControl(elements)
+            ?: return ActionOutcome(
+                false,
+                if (action.app.isNotBlank()) "Opened ${action.app} but could not locate Search bar" else "Could not locate Search bar on screen",
+            )
+
+        val currentTarget = service.currentTarget()
+        val typeVerdict = OnDeviceSafetyGate.evaluate(
+            actionType = "type_text",
+            targetPackage = currentTarget?.appPackage,
+            typedText = action.query,
+            confirmationsEnabled = config.confirmationsEnabled,
+        )
+        if (!enforceVerdict(typeVerdict, "Search \"${action.query.take(40)}\"")) {
+            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = false)
+        }
+
+        val tapRev = service.currentUiRevision()
+        if (!gestures.tap(searchCtrl.centerX.toFloat(), searchCtrl.centerY.toFloat(), longPress = false)) {
+            return ActionOutcome(false, "Failed to tap Search control")
+        }
+        service.awaitUiSettle(sinceRevision = tapRev, minSettleMs = 80L, maxWaitMs = 300L)
+
+        var target = service.currentTarget()
+            ?: return ActionOutcome(false, "Lost active window after tapping Search")
+        if (SafeTextEditor.typeText(service, target, action.query, pressEnter = true)) {
+            return ActionOutcome(true, "Searched for \"${action.query}\"")
+        }
+        // Tapping a Search icon often reveals a separate editable input; retry once on it.
+        val refreshed = refreshUiElements()
+        val editNode = refreshed.firstOrNull { it.editable && it.focused }
+            ?: refreshed.firstOrNull { it.editable }
+            ?: return ActionOutcome(false, "Tapped Search but no editable field appeared")
+        val retryRev = service.currentUiRevision()
+        gestures.tap(editNode.centerX.toFloat(), editNode.centerY.toFloat(), longPress = false)
+        service.awaitUiSettle(sinceRevision = retryRev, minSettleMs = 70L, maxWaitMs = 260L)
+        target = service.currentTarget()
+            ?: return ActionOutcome(false, "Lost active window after focusing search input")
+        val ok = SafeTextEditor.typeText(service, target, action.query, pressEnter = true)
+        return ActionOutcome(ok, if (ok) "Searched for \"${action.query}\"" else "Could not submit search query")
+    }
+
+    private suspend fun executeScrollToText(action: AgentAction.ScrollToText): ActionOutcome {
+        val (fx, fy, tx, ty) = when (action.direction.lowercase()) {
+            "up" -> listOf(500.0, 260.0, 500.0, 740.0)
+            "left" -> listOf(800.0, 500.0, 200.0, 500.0)
+            "right" -> listOf(200.0, 500.0, 800.0, 500.0)
+            else -> listOf(500.0, 740.0, 500.0, 260.0)
+        }
+        val (sx, sy) = CoordinateMapper.norm1000ToScreen(fx, fy, screenBounds.width(), screenBounds.height())
+        val (ex, ey) = CoordinateMapper.norm1000ToScreen(tx, ty, screenBounds.width(), screenBounds.height())
+        for (attempt in 0..action.maxSwipes) {
+            if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
+            val elements = refreshUiElements()
+            val found = AppLauncher.findBestElement(action.label, elements)
+            if (found != null) {
+                return if (!action.tapWhenFound) {
+                    ActionOutcome(true, "Found \"${found.label}\" (#${found.id})", mutatesScreen = false)
+                } else {
+                    executeAction(AgentAction.FindAndTap(found.label))
+                }
+            }
+            if (attempt < action.maxSwipes) {
+                val preRev = service.currentUiRevision()
+                gestures.swipe(sx, sy, ex, ey, 200L)
+                service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 65L, maxWaitMs = 260L)
+            }
+        }
+        return ActionOutcome(false, "Could not find \"${action.label}\" after ${action.maxSwipes} swipes")
+    }
+
+    private suspend fun executeRunSteps(action: AgentAction.RunSteps): ActionOutcome {
+        val summary = mutableListOf<String>()
+        var mutated = false
+        for (step in action.steps.take(4)) {
+            if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = mutated)
+            if (step is AgentAction.RunSteps) continue
+            val preRev = service.currentUiRevision()
+            val prePkg = service.currentTarget()?.appPackage
+            val res = executeAction(step)
+            summary += "${step.typeName}:${if (res.ok) "ok" else "fail"}"
+            if (res.mutatesScreen) mutated = true
+            if (res.terminal) {
+                return ActionOutcome(res.ok, res.detail, terminal = true, mutatesScreen = mutated)
+            }
+            if (!res.ok) {
+                return ActionOutcome(false, "${res.detail} [after ${summary.joinToString(", ")}]", mutatesScreen = mutated)
+            }
+            if (res.mutatesScreen) {
+                val appSwitch = expectsAppSwitch(step)
+                service.awaitUiSettle(
+                    sinceRevision = preRev,
+                    expectPackageChangeFrom = if (appSwitch) prePkg else null,
+                    minSettleMs = 60L,
+                    maxWaitMs = if (appSwitch) 750L else 240L,
+                )
+            }
+        }
+        return ActionOutcome(true, "Completed ${summary.joinToString(", ")}", mutatesScreen = mutated)
+    }
+
+    private suspend fun enforceVerdict(verdict: OnDeviceSafetyGate.Verdict, summary: String): Boolean =
+        when (verdict.decision) {
+            OnDeviceSafetyGate.Decision.DENY -> {
+                announce("Blocked: ${verdict.reason}")
+                false
+            }
+            OnDeviceSafetyGate.Decision.CONFIRM -> {
+                val approved = overlay.confirm.ask(summary, verdict.reason)
+                if (!approved || cancelled.get()) {
+                    announce("Cancelled by user")
+                    false
+                } else {
+                    true
+                }
+            }
+            OnDeviceSafetyGate.Decision.ALLOW -> true
+        }
 
     private fun handlePressKey(rawKey: String, target: ControlAccessibilityService.TargetWindow?): ActionOutcome {
         return when (rawKey.lowercase()) {
