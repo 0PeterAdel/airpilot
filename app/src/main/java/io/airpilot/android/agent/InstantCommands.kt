@@ -33,7 +33,8 @@ object InstantCommands {
     private val OPEN_APP_AR = Regex(
         "^(?:افتح|شغل|شغّل)\\s+(?:تطبيق\\s+|برنامج\\s+)?([\\p{L}0-9][\\p{L}0-9 ._-]{1,28})$",
     )
-    private val MULTI_STEP_HINTS = Regex("\\b(and|then|search|send|play|message|call)\\b|\\s+(?:ثم|و\\S+)")
+    private val MULTI_STEP_EN = Regex("\\b(and|then|search|send|play|message|call)\\b")
+    private val MULTI_STEP_AR_VERB = Regex("^(?:ثم|و(?:غير|غيّر|عدل|عدّل|ابحث|ابعت|ارسل|أرسل|اكتب|شغل|شغّل|افتح|اعمل|دور|دوّر|اتصل|كلم|كلّم))$")
 
     fun match(raw: String): List<AgentAction>? {
         val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
@@ -44,11 +45,14 @@ object InstantCommands {
             GO_BACK.matches(text) -> listOf(AgentAction.PressKey("back"))
             GO_HOME.matches(text) -> listOf(AgentAction.PressKey("home"))
             OPEN_DRAWER.matches(text) -> listOf(AgentAction.PressKey("app_drawer"))
-            !MULTI_STEP_HINTS.containsMatchIn(text.lowercase()) -> {
+            !MULTI_STEP_EN.containsMatchIn(text.lowercase()) -> {
                 val en = OPEN_APP_EN.matchEntire(text)?.groupValues?.getOrNull(1)?.trim()
                 val ar = OPEN_APP_AR.matchEntire(text)?.groupValues?.getOrNull(1)?.trim()
                 val appQuery = en ?: ar
-                if (!appQuery.isNullOrBlank()) listOf(AgentAction.OpenApp(appQuery)) else null
+                if (appQuery.isNullOrBlank()) return null
+                val words = appQuery.split(Regex("\\s+"))
+                val hasMultiStepAr = words.drop(1).any { it == "و" || MULTI_STEP_AR_VERB.matches(it) } || words.size > 3
+                if (hasMultiStepAr) null else listOf(AgentAction.OpenApp(appQuery))
             }
             else -> null
         }
