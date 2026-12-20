@@ -3,20 +3,26 @@ package io.airpilot.android.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
+import androidx.annotation.RequiresApi
 import io.airpilot.android.input.SystemGuards
 
 /**
  * AirPilot's rootless Android Accessibility and IME bridge service.
  * Tracks the active non-sensitive app window, blocks password/system surfaces,
  * detects human touch takeover immediately, and manages session end notices.
+ *
+ * Supports Android 11–16 (API 30–36): uses Android 13+'s Accessibility InputMethod
+ * bridge when running on API 33+ and falls back cleanly on Android 11–12.
  */
 class ControlAccessibilityService : AccessibilityService() {
     data class TargetWindow(
@@ -44,8 +50,9 @@ class ControlAccessibilityService : AccessibilityService() {
     @Volatile
     private var focusedInputInfo: EditorInfo? = null
 
+    // Stored as Any? so ART on Android 11–12 (API 30–32) never resolves the API 33 InputMethod class.
     @Volatile
-    private var inputBridge: InputMethod? = null
+    private var inputBridge: Any? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -81,17 +88,13 @@ class ControlAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
-        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
-            super.onStartInput(attribute, restarting)
-            focusedInputInfo = attribute
-        }
-
-        override fun onFinishInput() {
-            focusedInputInfo = null
-            super.onFinishInput()
-        }
-    }.also { inputBridge = it }
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreateInputMethod(): InputMethod =
+        Api33ImeHelper.create(
+            service = this,
+            onStart = { focusedInputInfo = it },
+            onFinish = { focusedInputInfo = null },
+        ).also { inputBridge = it }
 
     fun activeEditorInfo(target: TargetWindow): EditorInfo? {
         val info = focusedInputInfo ?: return null
@@ -100,9 +103,18 @@ class ControlAccessibilityService : AccessibilityService() {
         return info
     }
 
-    fun activeInputConnection(target: TargetWindow): InputMethod.AccessibilityInputConnection? {
-        if (activeEditorInfo(target) == null) return null
-        return inputBridge?.currentInputConnection
+    fun commitImeText(target: TargetWindow, text: String, pressEnter: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val editor = activeEditorInfo(target) ?: return false
+        val bridge = inputBridge ?: return false
+        return Api33ImeHelper.commitText(bridge, editor, text, pressEnter)
+    }
+
+    fun performImeKey(target: TargetWindow, normalizedKey: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val editor = activeEditorInfo(target) ?: return false
+        val bridge = inputBridge ?: return false
+        return Api33ImeHelper.performKey(bridge, editor, normalizedKey)
     }
 
     fun clearBinding() {
@@ -150,5 +162,74 @@ class ControlAccessibilityService : AccessibilityService() {
             (it.isFocused || it.isActive) && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
         }
         return appWin?.root ?: rootInActiveWindow
+    }
+
+    /**
+     * Isolated API 33+ helper class so Android 11–12 ART never verifies InputMethod symbols.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private object Api33ImeHelper {
+        fun create(
+            service: AccessibilityService,
+            onStart: (EditorInfo) -> Unit,
+            onFinish: () -> Unit,
+        ): InputMethod = object : InputMethod(service) {
+            override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+                super.onStartInput(attribute, restarting)
+                onStart(attribute)
+            }
+
+            override fun onFinishInput() {
+                onFinish()
+                super.onFinishInput()
+            }
+        }
+
+        fun commitText(bridge: Any, editor: EditorInfo, text: String, pressEnter: Boolean): Boolean {
+            val conn = (bridge as? InputMethod)?.currentInputConnection ?: return false
+            conn.commitText(text, 1, null)
+            if (pressEnter) {
+                dispatchEnter(conn, editor)
+            }
+            return true
+        }
+
+        fun performKey(bridge: Any, editor: EditorInfo, normalizedKey: String): Boolean {
+            val conn = (bridge as? InputMethod)?.currentInputConnection ?: return false
+            return when (normalizedKey) {
+                "enter", "return", "submit", "search" -> dispatchEnter(conn, editor)
+                "backspace", "delete" -> {
+                    conn.deleteSurroundingText(1, 0)
+                    true
+                }
+                "tab" -> sendKeyPair(conn, KeyEvent.KEYCODE_TAB)
+                "space" -> {
+                    conn.commitText(" ", 1, null)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        private fun dispatchEnter(
+            conn: InputMethod.AccessibilityInputConnection,
+            editor: EditorInfo,
+        ): Boolean {
+            val action = editor.imeOptions and EditorInfo.IME_MASK_ACTION
+            if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                conn.performEditorAction(action)
+                return true
+            }
+            return sendKeyPair(conn, KeyEvent.KEYCODE_ENTER)
+        }
+
+        private fun sendKeyPair(
+            conn: InputMethod.AccessibilityInputConnection,
+            keyCode: Int,
+        ): Boolean {
+            conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            return true
+        }
     }
 }

@@ -41,7 +41,8 @@
 
 ## Quick Start
 
-1. Download and install the latest APK from [Releases](https://github.com/0PeterAdel/airpilot/releases) (or Actions artifacts).
+1. Download and install the latest universal APK (**Android 11–16**) from [Releases](https://github.com/0PeterAdel/airpilot/releases) (or Actions artifacts).
+   - *Google Play Protect notice (sideloaded APK)*: Because AirPilot uses Android's `AccessibilityService` and is distributed outside Google Play, Play Protect Enhanced Fraud Protection may block browser downloads. You can verify the APK against `SHA256SUMS`, install cleanly via ADB (`adb install -r AirPilot.apk`), or temporarily pause Play Protect scanning during install and re-enable it immediately after.
 2. Open **AirPilot** → tap **Get started**.
 3. Sign in with **OpenRouter** (1 tap) or paste a free **Gemini** / **Groq** key — models load and auto-select automatically.
 4. Enable **AirPilot Controls** in **Accessibility Settings**:
@@ -52,7 +53,8 @@
 
 ## البدء السريع بالعربية
 
-1. حمّل وثبّت أحدث نسخة APK من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases).
+1. حمّل وثبّت أحدث نسخة APK موحّدة (**أندرويد 11–16**) من صفحة [Releases](https://github.com/0PeterAdel/airpilot/releases).
+   - *ملاحظة Google Play Protect*: لأن التطبيق يستخدم `AccessibilityService` ومُحمَّل خارج متجر Google Play، قد يحظر Play Protect التثبيت من المتصفح مؤقتًا. يمكنك التحقق من `SHA256SUMS` والتثبيت عبر ADB (`adb install -r AirPilot.apk`)، أو إيقاف فحص Play Protect مؤقتًا أثناء التثبيت ثم إعادة تفعيله فورًا.
 2. افتح تطبيق **AirPilot** واضغط **ابدأ الآن**.
 3. سجّل الدخول عبر **OpenRouter** بضغطة واحدة، أو الصق مفتاح **Gemini** / **Groq** المجاني (أو رابط **Ollama** المحلي) — سيتم جلب أفضل وأسرع الموديلات واختيارها تلقائياً.
 4. فعّل **تحكم AirPilot** من **إعدادات إمكانية الوصول**:
