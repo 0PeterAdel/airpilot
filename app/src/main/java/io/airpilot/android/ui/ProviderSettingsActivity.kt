@@ -395,7 +395,11 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(answerCardSwitch)
             safetyCard.addView(stayInAppSwitch)
 
-            safetyCard.addView(UiKit.caption(this, getString(R.string.setting_speed_mode)))
+            safetyCard.addView(
+                UiKit.caption(this, getString(R.string.setting_speed_mode)).apply {
+                    setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 8), 0, 0)
+                },
+            )
             speedProfileRow = UiKit.selectorRow(this, currentSpeedProfile.label) {
                 showSpeedProfileSheet()
             }
