@@ -340,16 +340,63 @@
             <div class="shot-device">
               <div class="shot-viewport">
                 <img
-                  id="gallery-img"
-                  class="shot-img"
+                  class="shot-layer"
+                  data-shot-index="0"
+                  data-active="true"
+                  data-alt-key="alt_welcome"
                   src="assets/screen-welcome.webp"
                   width="640"
                   height="1423"
-                  loading="lazy"
+                  loading="eager"
                   alt="AirPilot welcome screen on Android 15 showing the glowing cobalt-cyan orb and Get started button"
+                >
+                <img
+                  class="shot-layer"
+                  data-shot-index="1"
+                  data-active="false"
+                  data-alt-key="alt_providers"
+                  src="assets/screen-providers.webp"
+                  width="640"
+                  height="1423"
+                  loading="lazy"
+                  alt="AirPilot multi-provider bottom sheet listing Google Gemini, OpenRouter, Groq, Ollama, and custom APIs"
+                >
+                <img
+                  class="shot-layer"
+                  data-shot-index="2"
+                  data-active="false"
+                  data-alt-key="alt_openrouter"
+                  src="assets/screen-openrouter.webp"
+                  width="640"
+                  height="1423"
+                  loading="lazy"
+                  alt="AirPilot one-tap OpenRouter OAuth PKCE sign-in screen on Android 15"
+                >
+                <img
+                  class="shot-layer"
+                  data-shot-index="3"
+                  data-active="false"
+                  data-alt-key="alt_models"
+                  src="assets/screen-live-models.webp"
+                  width="640"
+                  height="1423"
+                  loading="lazy"
+                  alt="AirPilot live model discovery dropdown showing active Gemini Live Voice models"
+                >
+                <img
+                  class="shot-layer"
+                  data-shot-index="4"
+                  data-active="false"
+                  data-alt-key="alt_access"
+                  src="assets/screen-access.webp"
+                  width="640"
+                  height="1423"
+                  loading="lazy"
+                  alt="AirPilot guided Accessibility setup screen with installed apps orbiting the glider"
                 >
               </div>
             </div>
+            <div class="shot-counter" id="shot-counter" translate="no">01 / 05</div>
           </div>
 
           <div class="screens-copy">
@@ -360,26 +407,31 @@
               </p>
             </div>
 
-            <div class="shot-tabs" role="tablist" aria-label="Android app screenshots">
-              <button class="shot-tab" role="tab" type="button" aria-selected="true" data-src="assets/screen-welcome.webp" data-alt-key="alt_welcome">
+            <div class="shot-tabs" role="group" aria-label="Android app screenshots">
+              <button class="shot-tab" type="button" data-index="0" aria-selected="true">
+                <span class="shot-num" translate="no">01</span>
                 <strong data-i18n="shot_welcome_t">Pure OLED onboarding</strong>
-                <span data-i18n="shot_welcome_d">True black canvas with the animated AirPilot Orb and zero clutter.</span>
+                <span class="shot-desc" data-i18n="shot_welcome_d">True black canvas with the animated AirPilot Orb and zero clutter.</span>
               </button>
-              <button class="shot-tab" role="tab" type="button" aria-selected="false" data-src="assets/screen-providers.webp" data-alt-key="alt_providers">
+              <button class="shot-tab" type="button" data-index="1" aria-selected="false">
+                <span class="shot-num" translate="no">02</span>
                 <strong data-i18n="shot_providers_t">Multi-provider picker sheet</strong>
-                <span data-i18n="shot_providers_d">Full-width dark bottom sheet covering Gemini, OpenRouter, Groq, Ollama, and custom APIs.</span>
+                <span class="shot-desc" data-i18n="shot_providers_d">Full-width dark bottom sheet covering Gemini, OpenRouter, Groq, Ollama, and custom APIs.</span>
               </button>
-              <button class="shot-tab" role="tab" type="button" aria-selected="false" data-src="assets/screen-openrouter.webp" data-alt-key="alt_openrouter">
+              <button class="shot-tab" type="button" data-index="2" aria-selected="false">
+                <span class="shot-num" translate="no">03</span>
                 <strong data-i18n="shot_openrouter_t">One-tap OpenRouter OAuth PKCE</strong>
-                <span data-i18n="shot_openrouter_d">Sign in straight from the phone with zero backend server and zero client secret.</span>
+                <span class="shot-desc" data-i18n="shot_openrouter_d">Sign in straight from the phone with zero backend server and zero client secret.</span>
               </button>
-              <button class="shot-tab" role="tab" type="button" aria-selected="false" data-src="assets/screen-live-models.webp" data-alt-key="alt_models">
+              <button class="shot-tab" type="button" data-index="3" aria-selected="false">
+                <span class="shot-num" translate="no">04</span>
                 <strong data-i18n="shot_models_t">Live model discovery</strong>
-                <span data-i18n="shot_models_d">Fetches active models the moment you connect a key and auto-picks the fastest Live Voice model.</span>
+                <span class="shot-desc" data-i18n="shot_models_d">Fetches active models the moment you connect a key and auto-picks the fastest Live Voice model.</span>
               </button>
-              <button class="shot-tab" role="tab" type="button" aria-selected="false" data-src="assets/screen-access.webp" data-alt-key="alt_access">
+              <button class="shot-tab" type="button" data-index="4" aria-selected="false">
+                <span class="shot-num" translate="no">05</span>
                 <strong data-i18n="shot_access_t">Guided Accessibility setup</strong>
-                <span data-i18n="shot_access_d">Shows your real installed apps orbiting the glider with device-aware Restricted Settings help.</span>
+                <span class="shot-desc" data-i18n="shot_access_d">Shows your real installed apps orbiting the glider with device-aware Restricted Settings help.</span>
               </button>
             </div>
           </div>

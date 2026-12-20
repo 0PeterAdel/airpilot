@@ -647,10 +647,10 @@
     syncDemoPlayToggle();
     updateDemoTimeline();
 
-    const activeShot = document.querySelector('.shot-tab[aria-selected="true"]');
-    if (activeShot && galleryImg) {
-      galleryImg.alt = t(activeShot.getAttribute("data-alt-key"));
-    }
+    shotLayers.forEach((layer) => {
+      const altKey = layer.getAttribute("data-alt-key");
+      if (altKey) layer.alt = t(altKey);
+    });
 
     if (persist) {
       try {
@@ -768,37 +768,82 @@
     observer.observe(demoSection);
   }
 
-  /* Screenshot Gallery Tabs + idle preload */
+  /* Screenshot Gallery — Automatic Scroll-Driven Showcase + Click Jump */
   const shotTabs = Array.from(document.querySelectorAll(".shot-tab"));
-  const preloadGallery = () => {
-    shotTabs.forEach((tab) => {
-      const src = tab.getAttribute("data-src");
-      if (!src) return;
-      const img = new Image();
-      img.src = src;
+  const shotLayers = Array.from(document.querySelectorAll(".shot-layer"));
+  const shotCounter = document.getElementById("shot-counter");
+  const screensSection = document.getElementById("screens");
+  const screensPlinth = document.querySelector(".screens-plinth");
+  let activeShotIndex = 0;
+  let scrollSpyLockedUntil = 0;
+  let shotScrollRaf = null;
+
+  function selectShot(index) {
+    const safeIdx = Math.max(0, Math.min(shotTabs.length - 1, index));
+    activeShotIndex = safeIdx;
+    shotTabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", i === safeIdx ? "true" : "false");
     });
-  };
-  if ("requestIdleCallback" in window) {
-    requestIdleCallback(preloadGallery, { timeout: 2500 });
-  } else {
-    setTimeout(preloadGallery, 1200);
+    shotLayers.forEach((layer, i) => {
+      layer.setAttribute("data-active", i === safeIdx ? "true" : "false");
+    });
+    if (shotCounter) {
+      shotCounter.textContent = `${String(safeIdx + 1).padStart(2, "0")} / ${String(shotTabs.length).padStart(2, "0")}`;
+    }
   }
-  let swapTimer = null;
-  shotTabs.forEach((tab) => {
+
+  function updateShotFromScroll() {
+    shotScrollRaf = null;
+    if (!screensSection || !shotTabs.length) return;
+    if (Date.now() < scrollSpyLockedUntil) return;
+    const secRect = screensSection.getBoundingClientRect();
+    if (secRect.bottom < 0 || secRect.top > window.innerHeight * 1.1) return;
+
+    let activationY = window.innerHeight * 0.46;
+    if (window.innerWidth <= 960 && screensPlinth) {
+      const pRect = screensPlinth.getBoundingClientRect();
+      activationY = Math.min(window.innerHeight * 0.72, Math.max(pRect.bottom + 72, window.innerHeight * 0.48));
+    }
+
+    let bestIdx = activeShotIndex;
+    let bestDist = Infinity;
+    shotTabs.forEach((tab, i) => {
+      const r = tab.getBoundingClientRect();
+      const center = r.top + r.height * 0.5;
+      const dist = Math.abs(center - activationY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    });
+    if (bestIdx !== activeShotIndex) {
+      selectShot(bestIdx);
+    }
+  }
+
+  function scheduleShotScrollUpdate() {
+    if (shotScrollRaf !== null) return;
+    shotScrollRaf = requestAnimationFrame(updateShotFromScroll);
+  }
+
+  window.addEventListener("scroll", scheduleShotScrollUpdate, { passive: true });
+  window.addEventListener("resize", scheduleShotScrollUpdate, { passive: true });
+
+  shotTabs.forEach((tab, idx) => {
     tab.addEventListener("click", () => {
-      shotTabs.forEach((b) => b.setAttribute("aria-selected", b === tab ? "true" : "false"));
-      const src = tab.getAttribute("data-src");
-      const altKey = tab.getAttribute("data-alt-key");
-      if (galleryImg.getAttribute("src") === src) return;
-      clearTimeout(swapTimer);
-      galleryImg.setAttribute("data-swapping", "true");
-      swapTimer = setTimeout(() => {
-        galleryImg.src = src;
-        galleryImg.alt = t(altKey);
-        galleryImg.setAttribute("data-swapping", "false");
-      }, 95);
+      selectShot(idx);
+      scrollSpyLockedUntil = Date.now() + 600;
+      const offsetTop = window.innerWidth <= 960 && screensPlinth
+        ? screensPlinth.getBoundingClientRect().bottom + 24
+        : window.innerHeight * 0.36;
+      const targetY = window.scrollY + tab.getBoundingClientRect().top - offsetTop;
+      window.scrollTo({ top: Math.max(0, targetY), behavior: reducedMotionQuery.matches ? "auto" : "smooth" });
     });
   });
+
+  // Ensure initial active shot & alt texts are synced
+  selectShot(0);
+  updateShotFromScroll();
 
   /* ADB OS Tabs */
   const osTabs = Array.from(document.querySelectorAll(".os-tab"));
@@ -1049,7 +1094,7 @@
       ["#demo", "#screens", "#compare", "#install", "#faq"].forEach((sel) => {
         const section = document.querySelector(sel);
         if (!section) return;
-        const targets = section.querySelectorAll(".section-head, .editorial-row, .demo-stage-plinth, .screens-plinth, .table-wrap, .install-grid, .faq-grid");
+        const targets = section.querySelectorAll(".section-head, .editorial-row, .demo-stage-plinth, .table-wrap, .install-grid, .faq-grid");
         if (!targets.length) return;
         window.gsap.from(targets, {
           y: 18,

@@ -1764,21 +1764,25 @@ html[dir="rtl"] .bank-header .bank-ic:first-child { transform: scaleX(-1); }
   pointer-events: none;
 }
 
-/* ---------- Section 3: #screens Flipped Limestone Gallery ---------- */
+/* ---------- Section 3: #screens Scroll-Driven Gallery ---------- */
 .gallery-grid {
   display: grid;
   grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(2.5rem, 5.5vw, 5.5rem);
 }
 
 .screens-plinth {
-  display: grid;
-  place-items: center;
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--radius-xl);
   background: var(--bg-page);
   border: 1px solid var(--border-hairline);
-  padding: clamp(24px, 3vw, 38px);
+  padding: clamp(24px, 3vw, 36px) clamp(24px, 3vw, 36px) 20px;
 }
 
 .shot-device {
@@ -1793,6 +1797,7 @@ html[dir="rtl"] .bank-header .bank-ic:first-child { transform: scaleX(-1); }
 }
 
 .shot-viewport {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: 28px;
@@ -1800,15 +1805,38 @@ html[dir="rtl"] .bank-header .bank-ic:first-child { transform: scaleX(-1); }
   background: var(--bezel-bg);
 }
 
-.shot-img {
+.shot-layer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transition: opacity 160ms var(--ease-smooth-out);
+  opacity: 0;
+  transform: scale(0.985);
+  transition: opacity 280ms var(--ease-smooth-out), transform 340ms var(--ease-smooth-out);
+  pointer-events: none;
 }
 
-.shot-img[data-swapping="true"] {
-  opacity: 0;
+.shot-layer[data-active="true"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.shot-counter {
+  margin-top: 14px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.screens-copy {
+  padding-bottom: 18vh;
 }
 
 .screens-head {
@@ -1824,46 +1852,67 @@ html[dir="rtl"] .bank-header .bank-ic:first-child { transform: scaleX(-1); }
 .shot-tab {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  justify-content: center;
+  gap: 5px;
   width: 100%;
+  min-height: 190px;
   text-align: start;
-  padding: 16px 2px;
+  padding: 28px 2px;
   border-bottom: 1px solid var(--border-hairline);
-  transition: border-color var(--dur-fast) ease;
+  opacity: 0.42;
+  transition: opacity 240ms ease, border-color 240ms ease;
+}
+
+.shot-num {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+  transition: color var(--dur-fast) ease;
 }
 
 .shot-tab strong {
   font-family: var(--font-display);
-  font-size: 1.02rem;
+  font-size: 1.12rem;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
   transition: color var(--dur-fast) ease;
 }
 
-.shot-tab span {
-  font-size: 0.9rem;
-  line-height: 1.48;
+.shot-tab .shot-desc {
+  font-size: 0.94rem;
+  line-height: 1.52;
   color: var(--ink-muted);
   transition: color var(--dur-fast) ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .shot-tab:hover strong {
-    color: var(--ink-primary);
+  .shot-tab:hover {
+    opacity: 0.85;
   }
 }
 
 .shot-tab[aria-selected="true"] {
+  opacity: 1;
   border-bottom-color: var(--accent);
 }
 
+.shot-tab[aria-selected="true"] .shot-num,
 .shot-tab[aria-selected="true"] strong {
   color: var(--accent);
 }
 
-.shot-tab[aria-selected="true"] span {
+.shot-tab[aria-selected="true"] .shot-desc {
   color: var(--ink-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shot-layer {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* ---------- Section 4: #compare Open Architectural Spec Table ---------- */
@@ -2429,11 +2478,39 @@ html[dir="rtl"] .closing-phone {
   }
 
   .screens-plinth {
-    order: 2;
+    order: 1;
+    position: sticky;
+    top: 56px;
+    z-index: 6;
+    padding: 16px 14px 10px;
+    background: var(--bg-subtle);
+    border-radius: 0 0 24px 24px;
+    border-top: 0;
+    box-shadow: 0 10px 24px -18px rgba(10, 13, 18, 0.22);
+  }
+
+  .screens-plinth .shot-device {
+    height: clamp(230px, 34svh, 310px);
+    padding: 6px;
+    border-radius: 26px;
+  }
+
+  .screens-plinth .shot-viewport {
+    border-radius: 20px;
+  }
+
+  .shot-counter {
+    margin-top: 8px;
   }
 
   .screens-copy {
-    order: 1;
+    order: 2;
+    padding-bottom: 12vh;
+  }
+
+  .shot-tab {
+    min-height: 118px;
+    padding: 20px 2px;
   }
 }
 
