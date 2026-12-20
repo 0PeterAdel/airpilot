@@ -82,7 +82,7 @@ object VisionProviderFactory {
     /** Primary model plus automatic fallbacks with latency tracking & circuit breaker. */
     fun createResilient(
         config: ProviderConfig,
-        client: OkHttpClient = if (config.speedProfile == SpeedProfile.DATA_SAVER) slowOrThinkingClient() else fastHttpClient(),
+        client: OkHttpClient = if (config.speedProfile == SpeedProfile.DATA_SAVER) slowOrThinkingHttpClient() else fastHttpClient(),
         latencyTracker: ModelLatencyTracker = ModelLatencyTracker(),
         onLatencySample: (Long) -> Unit = {},
         onFallback: (from: String, to: String, reason: String) -> Unit = { _, _, _ -> },
@@ -102,7 +102,7 @@ object VisionProviderFactory {
     /** Stronger reasoning model used to recover after repeated failed steps, or null when not configured. */
     fun createThinking(
         config: ProviderConfig,
-        client: OkHttpClient = slowOrThinkingClient(),
+        client: OkHttpClient = slowOrThinkingHttpClient(),
     ): VisionProvider? {
         val model = config.thinkingModel.trim()
         if (model.isEmpty() || model == config.visionModel.trim()) return null
