@@ -272,6 +272,17 @@ class MainActivity : ComponentActivity() {
 
     private fun finishOnboarding(): Stage {
         store.setSetupComplete(true)
+        if (AccessibilityHealth.isXiaomiFamily() && !AccessibilityHealth.isIgnoringBatteryOptimizations(this)) {
+            val prefs = getSharedPreferences("airpilot_prefs", MODE_PRIVATE)
+            if (!prefs.getBoolean("hyperos_keep_alive_shown", false)) {
+                prefs.edit().putBoolean("hyperos_keep_alive_shown", true).apply()
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed && updateDialog?.isShowing != true) {
+                        showKeepAliveSheet(needsReconnect = false)
+                    }
+                }, 450L)
+            }
+        }
         return Stage.HOME
     }
 
@@ -685,8 +696,7 @@ class MainActivity : ComponentActivity() {
             when (opt.id) {
                 "providers" -> startActivity(Intent(this, ProviderSettingsActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
-                "keep_alive" -> runCatching { startActivity(AccessibilityHealth.buildKeepAliveIntent(this)) }
-                    .onFailure { openAppInfo() }
+                "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
                 "widget" -> {
                     if (!AirPilotWidget.requestPin(this)) {
                         Toast.makeText(this, "Pin widgets from your launcher's widget drawer", Toast.LENGTH_SHORT).show()
@@ -708,18 +718,88 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showAccessibilityRecoverySheet() {
-        DarkSheets.showConfirmSheet(
+        showKeepAliveSheet(needsReconnect = true)
+    }
+
+    private fun showKeepAliveSheet(needsReconnect: Boolean) {
+        val batteryOk = AccessibilityHealth.isIgnoringBatteryOptimizations(this)
+        val autostartIntent = AccessibilityHealth.buildXiaomiAutostartIntent(this)
+        val isXiaomi = AccessibilityHealth.isXiaomiFamily() || autostartIntent != null
+        val controlsName = getString(R.string.controls_name)
+
+        val options = buildList {
+            if (needsReconnect || currentAccessibilityState() != AccessibilityState.CONNECTED) {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "reconnect",
+                        title = getString(R.string.keep_alive_reconnect_title),
+                        subtitle = getString(R.string.keep_alive_reconnect_sub, controlsName),
+                        badge = getString(R.string.badge_fix_now),
+                        badgeColor = UiKit.AMBER,
+                        badgeBg = 0x26f59e0b,
+                    ),
+                )
+            }
+            add(
+                DarkSheets.SheetOption(
+                    id = "battery",
+                    title = getString(R.string.keep_alive_battery_title),
+                    subtitle = getString(R.string.keep_alive_battery_sub),
+                    badge = getString(if (batteryOk) R.string.badge_enabled else R.string.badge_fix_now),
+                    badgeColor = if (batteryOk) UiKit.GREEN else UiKit.AMBER,
+                    badgeBg = if (batteryOk) 0x2622c55e else 0x26f59e0b,
+                ),
+            )
+            if (isXiaomi) {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "autostart",
+                        title = getString(R.string.keep_alive_autostart_title),
+                        subtitle = getString(R.string.keep_alive_autostart_sub),
+                        badge = "HyperOS",
+                        badgeColor = UiKit.CYAN,
+                        badgeBg = 0x2622d3ee,
+                    ),
+                )
+                add(
+                    DarkSheets.SheetOption(
+                        id = "recents_lock",
+                        title = getString(R.string.keep_alive_lock_title),
+                        subtitle = getString(R.string.keep_alive_lock_sub),
+                        badge = getString(R.string.badge_required),
+                        badgeColor = UiKit.AMBER,
+                        badgeBg = 0x26f59e0b,
+                    ),
+                )
+            } else {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "app_info",
+                        title = getString(R.string.open_app_info),
+                        subtitle = getString(R.string.keep_alive_unused_sub),
+                    ),
+                )
+            }
+        }
+
+        val subtitle = getString(if (needsReconnect) R.string.keep_alive_killed_subtitle else R.string.keep_alive_subtitle)
+        DarkSheets.showPickerSheet(
             context = this,
-            title = getString(R.string.ax_killed_title),
-            message = getString(R.string.ax_killed_body, getString(R.string.controls_name)),
-            confirmLabel = getString(R.string.open_accessibility),
-            cancelLabel = getString(R.string.open_battery_settings),
-            onCancel = {
-                runCatching { startActivity(AccessibilityHealth.buildKeepAliveIntent(this)) }
+            title = getString(R.string.keep_alive_title),
+            subtitle = subtitle,
+            options = options,
+            selectedId = null,
+            searchable = false,
+        ) { chosen ->
+            when (chosen.id) {
+                "reconnect" -> runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "battery" -> runCatching { startActivity(AccessibilityHealth.buildBatteryUnrestrictedIntent(this)) }
                     .onFailure { openAppInfo() }
-            },
-        ) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                "autostart" -> runCatching {
+                    startActivity(autostartIntent ?: AccessibilityHealth.buildKeepAliveIntent(this))
+                }.onFailure { openAppInfo() }
+                "recents_lock", "app_info" -> openAppInfo()
+            }
         }
     }
 

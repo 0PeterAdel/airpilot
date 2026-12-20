@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import io.airpilot.android.service.ControlAccessibilityService
@@ -106,27 +107,44 @@ object AccessibilityHealth {
      * prevent aggressive task killers (e.g., Xiaomi HyperOS/MIUI) from dropping Accessibility.
      */
     fun buildKeepAliveIntent(context: Context): Intent {
-        val pm = context.packageManager
-        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
-        val candidates = buildList {
-            if (manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco")) {
-                add(
-                    Intent().setComponent(
-                        ComponentName(
-                            "com.miui.securitycenter",
-                            "com.miui.permcenter.autostart.AutoStartManagementActivity",
-                        ),
-                    ),
-                )
-            }
-            add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            add(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                    .setData(Uri.fromParts("package", context.packageName, null)),
-            )
-        }
-        return candidates.firstOrNull { pm.resolveActivity(it, 0) != null }
-            ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.fromParts("package", context.packageName, null))
+        buildXiaomiAutostartIntent(context)?.let { return it }
+        return buildBatteryUnrestrictedIntent(context)
     }
+
+    fun isXiaomiFamily(manufacturer: String = Build.MANUFACTURER.orEmpty()): Boolean {
+        val m = manufacturer.lowercase()
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") || m.contains("blackshark")
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean = runCatching {
+        context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false)
+
+    fun buildBatteryUnrestrictedIntent(context: Context): Intent {
+        val pm = context.packageManager
+        val direct = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+        if (pm.resolveActivity(direct, 0) != null) return direct
+        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (pm.resolveActivity(list, 0) != null) return list
+        return buildAppInfoIntent(context)
+    }
+
+    fun buildXiaomiAutostartIntent(context: Context): Intent? {
+        if (!isXiaomiFamily()) return null
+        val intent = Intent().setComponent(
+            ComponentName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            ),
+        )
+        return intent.takeIf { context.packageManager.resolveActivity(it, 0) != null }
+    }
+
+    fun buildAppInfoIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", context.packageName, null))
 }
