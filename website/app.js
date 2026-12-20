@@ -18,17 +18,17 @@
       page_title: "AirPilot — Open-source Android voice & vision agent",
       skip_link: "Skip to content",
       nav_demo: "Demo",
-      nav_screens: "Screenshots",
+      nav_screens: "Screens",
       nav_compare: "Compare",
       nav_install: "Install",
       nav_faq: "FAQ",
       nav_download: "Download",
       lang_btn: "العربية",
       lang_btn_aria: "Switch language to Arabic",
-      hero_title: "Speak to your phone. Keep your keys.",
+      hero_title: "Speak to your phone.<br>Keep your keys.",
       hero_lead:
-        "AirPilot is an open-source Android voice and vision agent powered by your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server, no subscription, 700 KB total.",
-      hero_cta_download: "Download APK (700 KB)",
+        "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 700 KB total.",
+      hero_cta_download: "Download APK · 700 KB",
       hero_cta_adb: "Install via ADB",
       spec_size: "0.7 MB APK",
       spec_live: "Free Gemini Live",
@@ -40,10 +40,10 @@
       sat_hud_label: "Listening…",
       sat_mem_title: "SQLite · On-device",
       sat_mem_sub: "0 cloud sync",
-      demo_title: "Four states, one clear HUD.",
+      demo_title: "Four states.<br>One clear HUD.",
       demo_sub:
-        "Switch states below to see how AirPilot listens, acts across apps, recalls local memory, and stops before risky taps.",
-      demo_badge: "Interactive preview — scripted UI simulation",
+        "Switch states below to see how AirPilot listens, acts across apps, recalls local memory, and pauses before risky taps.",
+      demo_badge: "Interactive scripted UI simulation · Local Accessibility + Gemini Live",
       demo_pause: "Pause",
       demo_play: "Play",
       demo_replay_aria: "Replay animation",
@@ -53,10 +53,10 @@
       state_acting_title: "Acting",
       state_acting_desc:
         "Cyan glider cursor taps exact UI tree controls with +300 ms screen refresh and on-device Anti-Loop detection.",
-      state_memory_title: "Memory Recall",
+      state_memory_title: "Memory",
       state_memory_desc:
         "Private SQLite database stores preferences and learned app playbooks on your phone — zero cloud memory sync.",
-      state_shield_title: "Banking Safety Shield",
+      state_shield_title: "Safety Shield",
       state_shield_desc:
         "Asks before Send, Delete, or Pay actions, and automatically excludes password fields, OTPs, and banking apps.",
       hud_listening: "Listening…",
@@ -144,9 +144,9 @@
       sim_cancelled_msg: "Blocked — action cancelled safely.",
       sim_confirmed_msg: "Demo only: user approved this single tap.",
       stop_demo_msg: "Session stopped immediately by user tap.",
-      screens_title: "Captured on Android 15.",
+      screens_title: "Captured on<br>Android 15.",
       screens_sub:
-        "Real screens from the OLED interface — full edge-to-edge insets, searchable dark bottom sheets, and zero white popups.",
+        "Real OLED screens with full edge-to-edge insets, searchable dark bottom sheets, and zero jarring white popups.",
       shot_welcome_t: "Pure OLED onboarding",
       shot_welcome_d: "True black canvas with the animated AirPilot Orb and zero clutter.",
       shot_providers_t: "Multi-provider picker sheet",
@@ -211,10 +211,15 @@
         "On Android 13–16: open <strong>App info → ⋮ → Allow restricted settings</strong>, then enable <strong>AirPilot Controls</strong> in Accessibility.",
       inst_release_link: "Release notes & SHA256SUMS",
       inst_vt_link: "VirusTotal 0/65 (v1.0.0)",
-      inst_adb_title: "One-line ADB install (no Play Protect prompt)",
-      inst_adb_desc: "Connect your phone with USB debugging enabled and run the command for your computer.",
+      inst_adb_title: "One-line ADB install",
+      inst_adb_desc: "Bypasses the browser Play Protect prompt. Connect your phone with USB debugging enabled and run the command for your computer.",
       inst_providers_link: "Free provider setup guide",
       faq_title: "Good to know.",
+      faq_sub: "Answers on free API keys, Play Protect, security, and device compatibility.",
+      faq_ask_link: "Ask on GitHub Discussions",
+      closing_title: "Your phone, on voice.",
+      closing_meta: "Android 11–16 · v1.0.1",
+      closing_notes: "Release notes",
       faq_1_q: "Is AirPilot really free to run?",
       faq_1_a:
         "Yes. AirPilot is Apache 2.0 open source with no subscription or proxy server. Paste a free Google AI Studio key for Gemini Live voice + screen, sign in with OpenRouter for <code>:free</code> models, use Groq, or point it at a local Ollama server.",
@@ -250,10 +255,10 @@
       nav_download: "تحميل",
       lang_btn: "English",
       lang_btn_aria: "Switch language to English",
-      hero_title: "تحدّث لهاتفك. واحتفظ بمفاتيحك.",
+      hero_title: "تحدّث لهاتفك.<br>واحتفظ بمفاتيحك.",
       hero_lead:
-        "AirPilot مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، بدون اشتراك، وبحجم 700 KB فقط.",
-      hero_cta_download: "تحميل APK (700 KB)",
+        "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 700\u00a0KB فقط.",
+      hero_cta_download: "تحميل APK · 700 KB",
       hero_cta_adb: "التثبيت عبر ADB",
       spec_size: "حجم 0.7 MB",
       spec_live: "Gemini Live مجاني",
@@ -265,10 +270,10 @@
       sat_hud_label: "أستمع إليك…",
       sat_mem_title: "SQLite · محلي",
       sat_mem_sub: "صفر مزامنة سحابية",
-      demo_title: "أربع حالات، شريط تحكم واحد واضح.",
+      demo_title: "أربع حالات.<br>شريط تحكم واحد واضح.",
       demo_sub:
         "بدّل بين الحالات لترى كيف يستمع AirPilot وينفّذ داخل التطبيقات ويتذكّر تفضيلاتك محليًا ويتوقف قبل الخطوات الحساسة.",
-      demo_badge: "معاينة تفاعلية — محاكاة للواجهة",
+      demo_badge: "معاينة تفاعلية مكتوبة لمحاكاة الواجهة · إمكانية الوصول + Gemini Live",
       demo_pause: "إيقاف",
       demo_play: "تشغيل",
       demo_replay_aria: "إعادة تشغيل المحاكاة",
@@ -369,7 +374,7 @@
       sim_cancelled_msg: "تم الحجب — أُلغي الإجراء بأمان.",
       sim_confirmed_msg: "معاينة فقط: تمت الموافقة على هذه النقرة.",
       stop_demo_msg: "توقفت الجلسة فورًا بلمسة المستخدم.",
-      screens_title: "لقطات حقيقية على Android 15.",
+      screens_title: "لقطات حقيقية على<br>Android 15.",
       screens_sub:
         "واجهات OLED حقيقية بهوامش كاملة وقوائم سفلية داكنة قابلة للبحث بدون أي نوافذ بيضاء مزعجة.",
       shot_welcome_t: "بداية OLED نقية",
@@ -436,10 +441,15 @@
         "على أندرويد 13–16: افتح <strong>معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة</strong>، ثم فعّل <strong>تحكم AirPilot</strong> في إمكانية الوصول.",
       inst_release_link: "ملاحظات الإصدار وSHA256SUMS",
       inst_vt_link: "VirusTotal 0/65 (v1.0.0)",
-      inst_adb_title: "التثبيت بسطر واحد عبر ADB (بدون رسالة Play Protect)",
-      inst_adb_desc: "وصّل الهاتف مع تفعيل USB debugging وشغّل الأمر المناسب لجهازك.",
+      inst_adb_title: "التثبيت بسطر واحد عبر ADB",
+      inst_adb_desc: "يتجاوز تحذير Play Protect في المتصفح. وصّل الهاتف مع تفعيل USB debugging وشغّل الأمر المناسب لجهازك.",
       inst_providers_link: "دليل إعداد المزوّدين المجانيين",
       faq_title: "معلومات مهمة.",
+      faq_sub: "إجابات حول المفاتيح المجانية وPlay Protect والأمان وتوافق الأجهزة.",
+      faq_ask_link: "اسأل في GitHub Discussions",
+      closing_title: "هاتفك، بصوتك.",
+      closing_meta: "أندرويد 11–16 · v1.0.1",
+      closing_notes: "ملاحظات الإصدار",
       faq_1_q: "هل AirPilot مجاني فعلًا؟",
       faq_1_a:
         "نعم. رخصته Apache 2.0 بدون اشتراك أو خادم وسيط. الصق مفتاح Google AI Studio المجاني لصوت وشاشة Gemini Live، أو سجّل بـ OpenRouter لموديلات <code>:free</code>، أو Groq، أو Ollama المحلي.",
@@ -484,7 +494,9 @@
   let demoTimers = [];
 
   const htmlEl = document.documentElement;
-  const langToggleBtn = document.getElementById("lang-toggle");
+  const heroEl = document.getElementById("hero");
+  const stickyBar = document.getElementById("sticky-bar");
+  const langToggleBtns = Array.from(document.querySelectorAll("[data-lang-switch]"));
   const demoSection = document.getElementById("demo");
   const demoPhone = document.getElementById("demo-phone");
   const hudLabel = document.getElementById("hud-label");
@@ -514,6 +526,7 @@
   const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
   const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
 
+  const osHomeLayer = document.getElementById("os-home-layer");
   const homeWaLaunch = document.getElementById("home-wa-launch");
   const homeVoiceChip = document.getElementById("home-voice-chip");
   const waSearchBar = document.getElementById("wa-search-bar");
@@ -658,6 +671,7 @@
   function resetSceneSubstates(state) {
     demoRipple.removeAttribute("data-fire");
     if (state === "listening") {
+      if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "false");
       homeWaLaunch.setAttribute("data-open", "false");
       homeVoiceChip.textContent = 'open_app("WhatsApp")';
     } else if (state === "acting") {
@@ -685,6 +699,7 @@
     resetSceneSubstates(state);
     parkCursor(0, 0, false);
     if (state === "listening") {
+      if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "true");
       homeWaLaunch.setAttribute("data-open", "true");
       updateBeatUI("listening", 3);
     } else if (state === "acting") {
@@ -724,6 +739,9 @@
         tapTarget(token, '[data-target="app-whatsapp"]', 0.56, 0.5, () => {
           schedule(token, 260, () => {
             homeWaLaunch.setAttribute("data-open", "true");
+            schedule(token, 290, () => {
+              if (osHomeLayer) osHomeLayer.setAttribute("data-hidden", "true");
+            });
             parkCursor(150, 340, false);
             updateBeatUI("listening", 3);
             schedule(token, 2400, () => runDemoSequence("listening"));
@@ -817,9 +835,11 @@
       }
     });
 
-    langToggleBtn.textContent = t("lang_btn");
-    langToggleBtn.setAttribute("aria-label", t("lang_btn_aria"));
-    orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
+    langToggleBtns.forEach((btn) => {
+      btn.textContent = t("lang_btn");
+      btn.setAttribute("aria-label", t("lang_btn_aria"));
+    });
+    if (orbToggleLabel) orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
     syncDemoPlayToggle();
     updateHudLabel(activeDemoState, demoPhone.getAttribute("data-paused") === "true");
 
@@ -841,6 +861,9 @@
     }
 
     runDemoSequence(activeDemoState);
+    if (window.ScrollTrigger) {
+      requestAnimationFrame(() => window.ScrollTrigger.refresh());
+    }
   }
 
   function setDemoState(state, syncUrl = true) {
@@ -868,10 +891,30 @@
     runDemoSequence(state);
   }
 
-  /* Language Toggle */
-  langToggleBtn.addEventListener("click", () => {
-    applyLang(currentLang === "en" ? "ar" : "en");
+  /* Language Toggle (Hero nav + Scrolled sticky bar) */
+  langToggleBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyLang(currentLang === "en" ? "ar" : "en");
+    });
   });
+
+  /* Scrolled Sticky Bar Observer (appears cleanly only after leaving Hero) */
+  if ("IntersectionObserver" in window && heroEl && stickyBar) {
+    const heroObs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const scrolled = !entry.isIntersecting;
+          stickyBar.setAttribute("data-scrolled", scrolled ? "true" : "false");
+          stickyBar.setAttribute("aria-hidden", scrolled ? "false" : "true");
+          stickyBar.querySelectorAll("a, button").forEach((el) => {
+            el.setAttribute("tabindex", scrolled ? "0" : "-1");
+          });
+        });
+      },
+      { threshold: 0.08 },
+    );
+    heroObs.observe(heroEl);
+  }
 
   /* Interactive 4-State Demo Tabs (click + arrow keys) */
   stateTabs.forEach((tab, idx) => {
@@ -952,8 +995,21 @@
     observer.observe(demoSection);
   }
 
-  /* Screenshot Gallery Tabs */
+  /* Screenshot Gallery Tabs + idle preload */
   const shotTabs = Array.from(document.querySelectorAll(".shot-tab"));
+  const preloadGallery = () => {
+    shotTabs.forEach((tab) => {
+      const src = tab.getAttribute("data-src");
+      if (!src) return;
+      const img = new Image();
+      img.src = src;
+    });
+  };
+  if ("requestIdleCallback" in window) {
+    requestIdleCallback(preloadGallery, { timeout: 2500 });
+  } else {
+    setTimeout(preloadGallery, 1200);
+  }
   let swapTimer = null;
   shotTabs.forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -1108,9 +1164,9 @@
 
   function syncOrbToggleUi() {
     document.body.setAttribute("data-orb-paused", orbPaused ? "true" : "false");
-    orbToggleBtn.setAttribute("aria-pressed", orbPaused ? "true" : "false");
-    orbToggleIcon.setAttribute("href", orbPaused ? "#ic-play" : "#ic-pause");
-    orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
+    if (orbToggleBtn) orbToggleBtn.setAttribute("aria-pressed", orbPaused ? "true" : "false");
+    if (orbToggleIcon) orbToggleIcon.setAttribute("href", orbPaused ? "#ic-play" : "#ic-pause");
+    if (orbToggleLabel) orbToggleLabel.textContent = orbPaused ? t("orb_play") : t("orb_pause");
     if (orbPaused) {
       spring.tx = 0;
       spring.ty = 0;
@@ -1131,10 +1187,12 @@
     }
   }
 
-  orbToggleBtn.addEventListener("click", () => {
-    orbPaused = !orbPaused;
-    syncOrbToggleUi();
-  });
+  if (orbToggleBtn) {
+    orbToggleBtn.addEventListener("click", () => {
+      orbPaused = !orbPaused;
+      syncOrbToggleUi();
+    });
+  }
 
   reducedMotionQuery.addEventListener("change", (e) => {
     orbPaused = e.matches;
@@ -1174,11 +1232,85 @@
     }
   }
 
-  /* One subtle arrival nose-tip ripple right after cursor settles */
+  /* Subtle arrival nose-tip ripple right after cursor settles */
   if (!orbPaused && !reducedMotionQuery.matches) {
     setTimeout(() => {
       if (!orbPaused && !reducedMotionQuery.matches) triggerCursorRipple();
-    }, 800);
+    }, 820);
+  }
+
+  /* Restrained GSAP 3 + ScrollTrigger Choreography (GPU transform/opacity only) */
+  if (window.gsap && window.ScrollTrigger) {
+    window.gsap.registerPlugin(window.ScrollTrigger);
+    const mm = window.gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const heroTl = window.gsap.timeline({ defaults: { ease: "power3.out", clearProps: "transform,opacity" } });
+      heroTl
+        .from(".hero-title, .hero-lead, .hero-ctas, .hero-facts", {
+          y: 16,
+          opacity: 0,
+          duration: 0.56,
+          stagger: 0.055,
+        })
+        .from(
+          ".hero-phone-wrap",
+          {
+            y: 26,
+            opacity: 0,
+            duration: 0.72,
+          },
+          0.08,
+        )
+        .from(
+          ".hero-cursor-stage",
+          {
+            x: 18,
+            y: 14,
+            scale: 0.94,
+            opacity: 0,
+            duration: 0.6,
+          },
+          0.22,
+        );
+
+      ["#demo", "#screens", "#compare", "#install", "#faq"].forEach((sel) => {
+        const section = document.querySelector(sel);
+        if (!section) return;
+        const targets = section.querySelectorAll(".section-head, .editorial-row, .demo-stage-plinth, .screens-plinth, .table-wrap, .install-grid, .faq-grid");
+        if (!targets.length) return;
+        window.gsap.from(targets, {
+          y: 18,
+          opacity: 0,
+          duration: 0.58,
+          stagger: 0.07,
+          ease: "power3.out",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: section,
+            start: "top 85%",
+            once: true,
+          },
+        });
+      });
+
+      const closingPhone = document.querySelector(".closing-phone-wrap");
+      if (closingPhone) {
+        window.gsap.from(closingPhone, {
+          y: 28,
+          ease: "none",
+          scrollTrigger: {
+            trigger: "#get-app",
+            start: "top 88%",
+            end: "center 55%",
+            scrub: 0.5,
+          },
+        });
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => window.ScrollTrigger.refresh());
+      }
+    });
   }
 
   /* Initial state from URL / localStorage */
