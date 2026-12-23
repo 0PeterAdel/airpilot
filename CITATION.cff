@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use, fork, or build upon AirPilot, please cite it using the metadata below."
 title: "AirPilot"
 type: software
-version: "1.2.0"
-date-released: "2026-12-20"
+version: "1.3.0"
+date-released: "2026-12-23"
 license: Apache-2.0
 repository-code: "https://github.com/0PeterAdel/airpilot"
 url: "https://0peteradel.github.io/airpilot/"

@@ -1,0 +1,6 @@
+- Zero-prompt screen capture (AccessibilityService.takeScreenshot, no system popup).
+- 10x faster app launch (AppIndexCache + fast-path) & multi-scroll (count 1..10).
+- Self-Learning Memory v2 in Gemini Live (save/recall/forget + auto playbooks).
+- Action-first concise voice & strict zero-hallucination visual grounding.
+- Frameless HUD pill glider dock with color sync & smart state-aware return.
+- HyperOS Recents Shield, Always-Ready Standby & optional 0.1s auto-heal.
