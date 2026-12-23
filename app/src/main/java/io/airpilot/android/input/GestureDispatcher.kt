@@ -45,10 +45,7 @@ class GestureDispatcher(
         val ex = toX.coerceIn(1f, maxX)
         val ey = toY.coerceIn(1f, maxY)
         val clampedDuration = durationMs.coerceIn(80L, 1200L)
-        main.post {
-            overlay.point(sx, sy, press = true, travelMs = 80L)
-            overlay.point(ex, ey, press = false, travelMs = clampedDuration)
-        }
+        main.post { overlay.drag(sx, sy, ex, ey, clampedDuration) }
         val path = pathAt(sx, sy).apply { lineTo(ex, ey) }
         return dispatchStroke(StrokeDescription(path, 0L, clampedDuration))
     }

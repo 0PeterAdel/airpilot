@@ -164,6 +164,10 @@ class OverlayManager(
         cursorOverlay.point(x, y, press, travelMs)
     }
 
+    fun drag(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 200L) {
+        cursorOverlay.drag(fromX, fromY, toX, toY, durationMs)
+    }
+
     fun targetChanged(available: Boolean) {
         inkCanvas.clear()
         statusBanner.dismiss()

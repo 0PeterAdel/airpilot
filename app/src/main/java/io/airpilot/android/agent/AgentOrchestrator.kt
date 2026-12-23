@@ -432,8 +432,8 @@ class AgentOrchestrator(
             service.awaitUiSettle(
                 sinceRevision = preRev,
                 expectPackageChangeFrom = if (appSwitch) prePkg else null,
-                minSettleMs = if (appSwitch) 45L else 55L,
-                maxWaitMs = if (appSwitch) 360L else 280L,
+                minSettleMs = if (appSwitch) 110L else 55L,
+                maxWaitMs = if (appSwitch) 460L else 280L,
             )
             onPostActionFramePush(System.currentTimeMillis())
         } else {
@@ -463,12 +463,18 @@ class AgentOrchestrator(
         } else {
             ""
         }
+        val screenState = if (refreshed.size <= 2) "loading_or_minimal_ui" else "ready"
         return JSONObject()
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
             .put("active_app", activePkg)
             .put("screen_changed", obs.screenChanged)
+            .put("visible_elements_count", refreshed.size)
+            .put("screen_state", screenState)
             .apply {
+                if (refreshed.size <= 2) {
+                    put("grounding_note", "Screen is still loading or minimal; do NOT guess or describe unseen content.")
+                }
                 if (!skillHint.isNullOrBlank()) put("app_skill", skillHint)
                 if (memoryHint.isNotBlank()) put("memory_hint", memoryHint)
                 if (!obs.warning.isNullOrBlank()) put("loop_warning", obs.warning)

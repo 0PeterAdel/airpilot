@@ -20,6 +20,8 @@ class PromptBuilderTest {
             assertTrue(prompt.contains("ACTION-FIRST & ULTRA-CONCISE"))
             assertTrue(prompt.contains("2–6 words max"))
             assertTrue(prompt.contains("NEVER narrate"))
+            assertTrue(prompt.contains("ZERO-HALLUCINATION & VISUAL GROUNDING"))
+            assertTrue(prompt.contains("Offer-to-Act Rule"))
             assertTrue(prompt.contains("NEVER"))
             assertTrue(prompt.indexOf("ACTION-FIRST") < prompt.indexOf("Android Navigation Playbook"))
             assertTrue(prompt.contains("open_app"))

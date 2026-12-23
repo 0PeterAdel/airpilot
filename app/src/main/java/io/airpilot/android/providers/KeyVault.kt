@@ -12,6 +12,7 @@ import android.security.keystore.KeyProperties.KEY_ALGORITHM_AES
 import android.security.keystore.KeyProperties.PURPOSE_DECRYPT
 import android.security.keystore.KeyProperties.PURPOSE_ENCRYPT
 import android.util.Base64
+import io.airpilot.android.accessibility.AccessibilityHealth
 import java.security.Key
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -96,7 +97,7 @@ class ProviderStore(context: Context) {
             useAnswerCard = prefs.getBoolean("use_answer_card", false),
             stayInCurrentApp = prefs.getBoolean("stay_in_current_app", false),
             speedProfile = SpeedProfile.fromId(prefs.getString("speed_profile", SpeedProfile.AUTO.id)),
-            alwaysReadyKeepAlive = prefs.getBoolean("always_ready_keep_alive", false),
+            alwaysReadyKeepAlive = prefs.getBoolean("always_ready_keep_alive", AccessibilityHealth.isXiaomiFamily()),
             shizukuSelfHeal = prefs.getBoolean("shizuku_self_heal", false),
             useZeroPromptCapture = prefs.getBoolean("use_zero_prompt_capture", true),
         )
