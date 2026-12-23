@@ -59,4 +59,41 @@ class PromptBuilderTest {
         assertFalse(built.contains("- step-1\n"))
         assertTrue(built.contains("- step-12"))
     }
+
+    @Test
+    fun `both system prompts include AirPilot creator identity repo links and memory tools`() {
+        for (prompt in listOf(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT)) {
+            assertTrue(prompt.contains(PromptBuilder.CREATOR_NAME))
+            assertTrue(prompt.contains(PromptBuilder.GITHUB_PROFILE_URL))
+            assertTrue(prompt.contains(PromptBuilder.REPO_URL))
+            assertTrue(prompt.contains(PromptBuilder.WEBSITE_URL))
+            assertTrue(prompt.contains("save_memory"))
+            assertTrue(prompt.contains("recall_memory"))
+            assertTrue(prompt.contains("forget_memory"))
+            assertTrue(prompt.contains("zero-prompt"))
+        }
+    }
+
+    @Test
+    fun `buildRuntimeContextBlock renders live device and provider metadata`() {
+        val block = PromptBuilder.buildRuntimeContextBlock(
+            PromptBuilder.RuntimeContext(
+                appVersion = "1.3.0",
+                androidRelease = "15",
+                sdkInt = 35,
+                deviceModel = "Xiaomi 14",
+                captureMode = "Zero-Prompt Accessibility Capture",
+                providerName = "Google Gemini",
+                modelName = "gemini-live-1",
+                speedProfile = "Auto (Recommended)",
+                memoryEnabled = true,
+            ),
+        )
+        assertTrue(block.contains("AirPilot v1.3.0"))
+        assertTrue(block.contains("Android 15 (API 35)"))
+        assertTrue(block.contains("Xiaomi 14"))
+        assertTrue(block.contains("Zero-Prompt Accessibility Capture"))
+        assertTrue(block.contains("Google Gemini · gemini-live-1"))
+        assertTrue(block.contains("ENABLED"))
+    }
 }

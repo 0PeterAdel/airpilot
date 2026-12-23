@@ -113,6 +113,24 @@ sealed class AgentAction {
         override val typeName = "show_answer"
     }
 
+    data class SaveMemory(
+        val fact: String,
+        val category: String = "general",
+        val pinned: Boolean = false,
+        val preferredAlias: String = "",
+        val preferredPackage: String = "",
+    ) : AgentAction() {
+        override val typeName = "save_memory"
+    }
+
+    data class RecallMemory(val query: String = "") : AgentAction() {
+        override val typeName = "recall_memory"
+    }
+
+    data class ForgetMemory(val query: String) : AgentAction() {
+        override val typeName = "forget_memory"
+    }
+
     data class Wait(val ms: Long) : AgentAction() {
         override val typeName = "wait"
     }
@@ -289,6 +307,23 @@ object ActionParser {
                 val title = obj.optString("title", "").trim()
                 if (text.isNotEmpty()) AgentAction.ShowAnswer(title, text) else null
             }
+            "save_memory", "remember", "save_fact" -> {
+                val fact = obj.optString("fact", obj.optString("text", obj.optString("memory", ""))).trim()
+                val category = obj.optString("category", "general").trim().ifEmpty { "general" }
+                val pinned = obj.optBoolean("pinned", false)
+                val prefAlias = obj.optString("preferred_alias", "").trim()
+                val prefPkg = obj.optString("preferred_package", "").trim()
+                if (fact.isNotEmpty() || (prefAlias.isNotEmpty() && prefPkg.isNotEmpty())) {
+                    AgentAction.SaveMemory(fact, category, pinned, prefAlias, prefPkg)
+                } else null
+            }
+            "recall_memory", "search_memory" -> {
+                AgentAction.RecallMemory(obj.optString("query", "").trim())
+            }
+            "forget_memory", "delete_memory" -> {
+                val q = obj.optString("query", obj.optString("fact", obj.optString("text", ""))).trim()
+                if (q.isNotEmpty()) AgentAction.ForgetMemory(q) else null
+            }
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -337,6 +372,9 @@ object ActionParser {
         put(tool("open_app_drawer", "Open the phone's app drawer.", emptyMap(), emptyList()))
         put(tool("highlight", "Draw a temporary visual highlight circle on screen without tapping.", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "label" to prop("string", "Optional short label")), listOf("x", "y")))
         put(tool("show_answer", "Display a clear answer on screen (in the floating Answer Card if enabled, or status banner) for quick questions, translations, or summaries.", mapOf("title" to prop("string", "Short title"), "text" to prop("string", "Answer body")), listOf("text")))
+        put(tool("save_memory", "Proactively save a durable user preference, habit, correction, profile detail, or preferred app choice to private on-device SQLite memory (like ChatGPT Memory). Never save passwords, OTPs, keys, or banking info.", mapOf("fact" to prop("string", "Concise durable fact or preference to remember"), "category" to prop("string", "One of: preference, profile, app, routine, contact, general"), "pinned" to prop("boolean", "Pin important preferences to always include in context"), "preferred_alias" to prop("string", "Optional ambiguous app name like 'whatsapp'"), "preferred_package" to prop("string", "Optional preferred Android package like 'com.whatsapp.w4b'")), emptyList()))
+        put(tool("recall_memory", "Search private on-device memory for past facts, preferred apps, playbooks, and recent tasks. Leave query empty to list top memories.", mapOf("query" to prop("string", "Optional keyword or topic to search")), emptyList()))
+        put(tool("forget_memory", "Remove matching facts or preferred app mappings from private on-device memory when the user asks you to forget something.", mapOf("query" to prop("string", "Topic, fact, or app alias to forget")), listOf("query")))
         put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
     }
 

@@ -4,10 +4,13 @@
 
 package io.airpilot.android
 
+import io.airpilot.android.agent.ActionParser
+import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.memory.FactSource
 import io.airpilot.android.memory.InMemoryStorage
 import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.memory.MemoryText
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -88,5 +91,75 @@ class MemoryEngineTest {
         now += 15L * 24 * 60 * 60 * 1000
         assertTrue(engine.snapshot().episodes.isEmpty())
         assertEquals(1, engine.snapshot().playbooks.size)
+    }
+
+    @Test
+    fun supportsCategoriesSearchForgetAndPreferredApps() {
+        val engine = MemoryEngine(InMemoryStorage())
+        val first = engine.addFact("Always reply in Egyptian Arabic", FactSource.LEARNED, pinned = true, category = "preference")
+        assertNotNull(first)
+        assertEquals("preference", first!!.category)
+        assertEquals(1, first.uses)
+
+        // Reinforcing bumps uses count
+        val second = engine.addFact("Always reply in Egyptian Arabic", FactSource.LEARNED, category = "invalid_cat")
+        assertEquals(2, second!!.uses)
+        assertEquals("preference", second.category)
+
+        // Preferred app mapping supports Arabic normalization and blocks banking packages
+        assertNull(engine.recordPreferredApp("bank", "com.example.mybank.app", "Bank"))
+        assertNotNull(engine.recordPreferredApp("واتساب", "com.whatsapp.w4b", "WhatsApp Business"))
+        assertEquals("com.whatsapp.w4b", engine.preferredPackageFor("الواتس".removeSuffix("س").plus("ساب")))
+        assertEquals("com.whatsapp.w4b", engine.preferredPackageFor("الواتساب"))
+
+        // Search finds fact by category and preferred app by alias
+        val searchByCat = engine.searchMemory("preference")
+        assertEquals(1, searchByCat.facts.size)
+        val searchByApp = engine.searchMemory("واتساب")
+        assertEquals(1, searchByApp.preferredApps.size)
+
+        // recallForApp surfaces preferred app notes and hides sensitive packages
+        engine.recordTask(
+            task = "Open chats in WhatsApp Business",
+            outcome = "Opened",
+            appPackage = "com.whatsapp.w4b",
+            steps = listOf("open_app:WhatsApp Business", "find_and_tap:Search"),
+            success = true,
+        )
+        val hint = engine.recallForApp("com.whatsapp.w4b")
+        assertTrue(hint.contains("Preferred for:"))
+        assertTrue(hint.contains("Past paths:"))
+        assertEquals("", engine.recallForApp("com.example.mybank.app"))
+
+        // forgetMatching removes matching fact and preferred app
+        val removed = engine.forgetMatching("Egyptian Arabic")
+        assertEquals(1, removed)
+        assertTrue(engine.searchMemory("Egyptian Arabic").facts.isEmpty())
+    }
+
+    @Test
+    fun parsesAndDeclaresMemoryTools() {
+        val save = ActionParser.parseToolCall(
+            "save_memory",
+            JSONObject()
+                .put("fact", "Prefers WhatsApp Business")
+                .put("category", "app")
+                .put("pinned", true)
+                .put("preferred_alias", "whatsapp")
+                .put("preferred_package", "com.whatsapp.w4b"),
+        )
+        assertTrue(save is AgentAction.SaveMemory)
+        save as AgentAction.SaveMemory
+        assertEquals("app", save.category)
+        assertEquals("com.whatsapp.w4b", save.preferredPackage)
+
+        assertTrue(ActionParser.parseToolCall("recall_memory", JSONObject().put("query", "music")) is AgentAction.RecallMemory)
+        assertTrue(ActionParser.parseToolCall("forget_memory", JSONObject().put("query", "old note")) is AgentAction.ForgetMemory)
+
+        val decls = ActionParser.liveToolDeclarations()
+        val names = (0 until decls.length()).map { decls.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("save_memory" in names)
+        assertTrue("recall_memory" in names)
+        assertTrue("forget_memory" in names)
     }
 }

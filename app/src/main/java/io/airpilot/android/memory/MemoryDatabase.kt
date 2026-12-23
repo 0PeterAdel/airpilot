@@ -47,7 +47,19 @@ class MemoryDatabase(context: Context) :
                 pinned INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 last_used_at INTEGER NOT NULL,
-                uses INTEGER NOT NULL DEFAULT 0
+                uses INTEGER NOT NULL DEFAULT 0,
+                category TEXT NOT NULL DEFAULT 'general'
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS app_preferences (
+                alias TEXT PRIMARY KEY,
+                package_name TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                uses INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
             )
             """.trimIndent(),
         )
@@ -81,7 +93,11 @@ class MemoryDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Additive migrations go here in future versions.
+        if (oldVersion < 2) {
+            runCatching {
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN category TEXT NOT NULL DEFAULT 'general'")
+            }
+        }
         onCreate(db)
     }
 
@@ -89,7 +105,7 @@ class MemoryDatabase(context: Context) :
         val db = readableDatabase
         val facts = mutableListOf<MemoryFact>()
         db.rawQuery(
-            "SELECT id, text, source, pinned, created_at, last_used_at, uses FROM memory_facts ORDER BY pinned DESC, last_used_at DESC",
+            "SELECT id, text, source, pinned, created_at, last_used_at, uses, category FROM memory_facts ORDER BY pinned DESC, last_used_at DESC",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -102,6 +118,7 @@ class MemoryDatabase(context: Context) :
                     createdAt = c.getLong(4),
                     lastUsedAt = c.getLong(5),
                     uses = c.getInt(6),
+                    category = if (c.isNull(7)) "general" else c.getString(7).ifBlank { "general" },
                 )
             }
         }
@@ -142,7 +159,27 @@ class MemoryDatabase(context: Context) :
                 )
             }
         }
-        return MemorySnapshot(facts = facts, playbooks = playbooks, episodes = episodes)
+        val preferredApps = mutableListOf<PreferredApp>()
+        db.rawQuery(
+            "SELECT alias, package_name, label, uses, updated_at FROM app_preferences ORDER BY updated_at DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                preferredApps += PreferredApp(
+                    alias = c.getString(0),
+                    packageName = c.getString(1),
+                    label = c.getString(2),
+                    uses = c.getInt(3),
+                    updatedAt = c.getLong(4),
+                )
+            }
+        }
+        return MemorySnapshot(
+            facts = facts,
+            playbooks = playbooks,
+            episodes = episodes,
+            preferredApps = preferredApps,
+        )
     }
 
     override fun save(snapshot: MemorySnapshot) {
@@ -152,6 +189,7 @@ class MemoryDatabase(context: Context) :
             db.delete("memory_facts", null, null)
             db.delete("app_playbooks", null, null)
             db.delete("task_episodes", null, null)
+            db.delete("app_preferences", null, null)
 
             snapshot.facts.forEach { f ->
                 db.insert(
@@ -165,6 +203,20 @@ class MemoryDatabase(context: Context) :
                         put("created_at", f.createdAt)
                         put("last_used_at", f.lastUsedAt)
                         put("uses", f.uses)
+                        put("category", f.category)
+                    },
+                )
+            }
+            snapshot.preferredApps.forEach { pref ->
+                db.insert(
+                    "app_preferences",
+                    null,
+                    ContentValues().apply {
+                        put("alias", pref.alias)
+                        put("package_name", pref.packageName)
+                        put("label", pref.label)
+                        put("uses", pref.uses)
+                        put("updated_at", pref.updatedAt)
                     },
                 )
             }
@@ -212,6 +264,7 @@ class MemoryDatabase(context: Context) :
             db.delete("memory_facts", null, null)
             db.delete("app_playbooks", null, null)
             db.delete("task_episodes", null, null)
+            db.delete("app_preferences", null, null)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -230,6 +283,6 @@ class MemoryDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "airpilot_memory.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
     }
 }

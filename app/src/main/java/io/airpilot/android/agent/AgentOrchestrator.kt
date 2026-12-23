@@ -48,6 +48,7 @@ class AgentOrchestrator(
     private val memory: MemoryEngine? = null,
     private val onPostActionFramePush: suspend (settledAtMs: Long) -> Unit = {},
     private val networkMonitor: NetworkQualityMonitor? = null,
+    private val runtimeContextBlock: String = "",
 ) {
     data class ActionOutcome(
         val ok: Boolean,
@@ -63,11 +64,90 @@ class AgentOrchestrator(
     private var recentFastKey: String? = null
     private var recentFastDetail: String = ""
     private var recentFastAtMs: Long = 0L
+    private val liveMemoryLock = Any()
+    private var liveCurrentTask: String = ""
+    private var liveActiveApp: String? = null
+    private var liveLastOutcome: String = ""
+    private val liveLearnedSteps = mutableListOf<String>()
     @Volatile private var latestElements: List<UiElement> = emptyList()
     @Volatile private var lastUiFingerprint: String = ""
     @Volatile private var lastSkillPackage: String = ""
+    @Volatile private var lastMemoryHintPackage: String = ""
 
     fun latestUiFingerprint(): String = lastUiFingerprint
+
+    /**
+     * Tracks each finalized Gemini Live user utterance for automatic episode/playbook learning
+     * and immediately stores explicit "remember that ..." / "افتكر إن ..." preferences.
+     */
+    fun onLiveUserUtterance(utterance: String) {
+        val clean = utterance.trim()
+        if (clean.length < 3) return
+        flushLiveMemory()
+        val mem = if (config.memoryEnabled) memory else null
+        if (mem != null) {
+            val rememberBody = MemoryText.parseRememberCommand(clean)
+            if (rememberBody != null) {
+                runCatching {
+                    val saved = mem.addFact(rememberBody, source = FactSource.USER, pinned = true, category = "preference")
+                    if (saved != null) announce("Remembered: ${saved.text}")
+                }
+                return
+            }
+        }
+        synchronized(liveMemoryLock) {
+            liveCurrentTask = clean
+            liveActiveApp = null
+            liveLastOutcome = ""
+            liveLearnedSteps.clear()
+        }
+    }
+
+    /** Persists the latest live-voice task and its successful tool chain as an episode/playbook. */
+    fun flushLiveMemory() {
+        val task: String
+        val app: String?
+        val outcome: String
+        val steps: List<String>
+        synchronized(liveMemoryLock) {
+            if (liveCurrentTask.length < 3 || liveLearnedSteps.isEmpty()) {
+                liveCurrentTask = ""
+                liveLearnedSteps.clear()
+                return
+            }
+            task = liveCurrentTask
+            app = liveActiveApp
+            outcome = liveLastOutcome.ifBlank { "Completed" }
+            steps = liveLearnedSteps.toList()
+            liveCurrentTask = ""
+            liveActiveApp = null
+            liveLastOutcome = ""
+            liveLearnedSteps.clear()
+        }
+        recordMemory(
+            task = task,
+            outcome = outcome,
+            appPackage = app,
+            steps = steps,
+            success = true,
+            matchedPlaybookIds = emptyList(),
+        )
+    }
+
+    private fun recordLiveStep(action: AgentAction, detail: String, activePkg: String?) {
+        if (action is AgentAction.SaveMemory || action is AgentAction.RecallMemory || action is AgentAction.ForgetMemory) return
+        val pkg = activePkg?.takeIf { it.isNotBlank() && it != "unknown" && it != service.packageName }
+        synchronized(liveMemoryLock) {
+            if (liveCurrentTask.isEmpty()) return
+            if (pkg != null && !MemoryText.isSensitivePackage(pkg)) {
+                liveActiveApp = pkg
+            }
+            if (liveLearnedSteps.size < 8) {
+                liveLearnedSteps += summarizeStep(action, detail)
+            }
+            liveLastOutcome = detail.take(100)
+        }
+    }
 
     private fun recordFastPathExecution(action: AgentAction, detail: String, nowMs: Long = System.currentTimeMillis()) {
         val key = LiveTranscriptFastPath.canonicalKey(action) ?: return
@@ -95,6 +175,7 @@ class AgentOrchestrator(
         val outcome = executeAction(action)
         if (outcome.ok) {
             recordFastPathExecution(action, outcome.detail)
+            recordLiveStep(action, outcome.detail, service.currentTarget()?.appPackage)
         }
         if (outcome.mutatesScreen) {
             val appSwitch = expectsAppSwitch(action)
@@ -191,6 +272,14 @@ class AgentOrchestrator(
                 }
                 frame?.jpeg
             }
+        val memBlockWithRuntime = buildString {
+            if (runtimeContextBlock.isNotBlank()) {
+                appendLine(runtimeContextBlock)
+                appendLine()
+            }
+            if (memoryBlock.isNotBlank()) append(memoryBlock)
+        }.trim()
+
             val prompt = PromptBuilder.buildTurnPrompt(
                 task = task,
                 step = step,
@@ -198,7 +287,7 @@ class AgentOrchestrator(
                 activeApp = pkg,
                 uiTable = uiTable,
                 history = history,
-                memoryBlock = memoryBlock,
+                memoryBlock = memBlockWithRuntime,
                 loopWarning = lastLoopWarning,
                 appSkill = AppSkillsRegistry.skillFor(pkg),
                 lowBandwidthHint = useTextFirst,
@@ -352,6 +441,9 @@ class AgentOrchestrator(
         }
         val refreshed = refreshUiElements()
         val activePkg = service.currentTarget()?.appPackage ?: "unknown"
+        if (outcome.ok && outcome.mutatesScreen) {
+            recordLiveStep(action, outcome.detail, activePkg)
+        }
         val obs = if (outcome.mutatesScreen) {
             liveLoopDetector.observe(actionSignature(action), activePkg, refreshed)
         } else {
@@ -364,6 +456,13 @@ class AgentOrchestrator(
         } else {
             null
         }
+        val mem = if (config.memoryEnabled) memory else null
+        val memoryHint = if (mem != null && activePkg != lastMemoryHintPackage && activePkg != "unknown") {
+            lastMemoryHintPackage = activePkg
+            runCatching { mem.recallForApp(activePkg) }.getOrDefault("")
+        } else {
+            ""
+        }
         return JSONObject()
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
@@ -371,6 +470,7 @@ class AgentOrchestrator(
             .put("screen_changed", obs.screenChanged)
             .apply {
                 if (!skillHint.isNullOrBlank()) put("app_skill", skillHint)
+                if (memoryHint.isNotBlank()) put("memory_hint", memoryHint)
                 if (!obs.warning.isNullOrBlank()) put("loop_warning", obs.warning)
             }
             .put("ui_elements", uiSummary)
@@ -430,8 +530,59 @@ class AgentOrchestrator(
 
         return when (action) {
             is AgentAction.OpenApp -> {
-                val (ok, detail) = AppLauncher.openApp(service, action.query)
+                val preferredPkg = if (config.memoryEnabled) {
+                    runCatching { memory?.preferredPackageFor(action.query) }.getOrNull()
+                } else null
+                val (ok, detail) = AppLauncher.openApp(service, action.query, preferredPackage = preferredPkg)
                 ActionOutcome(ok, detail, mutatesScreen = ok)
+            }
+            is AgentAction.SaveMemory -> {
+                val mem = if (config.memoryEnabled) memory else null
+                if (mem == null) {
+                    return ActionOutcome(false, "On-device memory is disabled in settings", mutatesScreen = false)
+                }
+                var savedFact = false
+                var savedPref = false
+                if (action.preferredAlias.isNotBlank() && action.preferredPackage.isNotBlank()) {
+                    savedPref = mem.recordPreferredApp(action.preferredAlias, action.preferredPackage) != null
+                }
+                if (action.fact.isNotBlank()) {
+                    savedFact = mem.addFact(
+                        rawText = action.fact,
+                        source = FactSource.LEARNED,
+                        pinned = action.pinned,
+                        category = action.category,
+                    ) != null
+                }
+                if (!savedFact && !savedPref) {
+                    ActionOutcome(false, "Skipped sensitive or invalid memory item for safety", mutatesScreen = false)
+                } else {
+                    announce("Memory updated")
+                    val summary = buildString {
+                        if (savedFact) append("Saved memory (${action.category})")
+                        if (savedFact && savedPref) append(" + ")
+                        if (savedPref) append("preferred app ${action.preferredAlias} -> ${action.preferredPackage}")
+                    }
+                    ActionOutcome(true, summary, mutatesScreen = false)
+                }
+            }
+            is AgentAction.RecallMemory -> {
+                val mem = if (config.memoryEnabled) memory else null
+                if (mem == null) {
+                    return ActionOutcome(false, "On-device memory is disabled in settings", mutatesScreen = false)
+                }
+                val found = mem.searchMemory(action.query)
+                val text = if (found.isEmpty) "No matching memories stored yet." else found.toFencedBlock()
+                ActionOutcome(true, text, mutatesScreen = false)
+            }
+            is AgentAction.ForgetMemory -> {
+                val mem = if (config.memoryEnabled) memory else null
+                if (mem == null) {
+                    return ActionOutcome(false, "On-device memory is disabled in settings", mutatesScreen = false)
+                }
+                val removed = mem.forgetMatching(action.query)
+                val msg = if (removed > 0) "Removed $removed memory item(s)" else "No matching memory found to forget"
+                ActionOutcome(true, msg, mutatesScreen = false)
             }
             is AgentAction.ListApps -> {
                 val list = AppLauncher.listInstalledAppsSummary(service, action.filter)

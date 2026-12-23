@@ -29,6 +29,7 @@ import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
 import io.airpilot.android.agent.LiveTranscriptFastPath
+import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.capture.AccessibilityScreenCapturer
 import io.airpilot.android.capture.AudioStreamer
 import io.airpilot.android.capture.FrameCapturer
@@ -251,6 +252,19 @@ class AgentForegroundService : Service() {
                 tts = TextToSpeech(this) { /* ready on callback */ }
             }
 
+            val runtimeCtx = PromptBuilder.RuntimeContext(
+                appVersion = AppUpdateManager.installedVersionName(this),
+                androidRelease = Build.VERSION.RELEASE.orEmpty().ifBlank { "unknown" },
+                sdkInt = Build.VERSION.SDK_INT,
+                deviceModel = "${Build.MANUFACTURER.orEmpty()} ${Build.MODEL.orEmpty()}".trim().ifBlank { "Android device" },
+                captureMode = if (projection != null) "MediaProjection" else "Zero-Prompt Accessibility Capture",
+                providerName = config.providerType.displayName.substringBefore(" ("),
+                modelName = if (mode == SessionMode.GEMINI_LIVE) config.geminiLiveModel else config.visionModel,
+                speedProfile = config.speedProfile.label,
+                memoryEnabled = config.memoryEnabled,
+            )
+            val runtimeBlock = PromptBuilder.buildRuntimeContextBlock(runtimeCtx)
+
             val brain = AgentOrchestrator(
                 service = ax,
                 screenBounds = screenBounds,
@@ -289,6 +303,7 @@ class AgentForegroundService : Service() {
                     }
                 },
                 networkMonitor = netMon,
+                runtimeContextBlock = runtimeBlock,
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
@@ -299,7 +314,7 @@ class AgentForegroundService : Service() {
             main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, SESSION_MAX_MS)
 
             if (mode == SessionMode.GEMINI_LIVE) {
-                startGeminiLive(config, brain, cap, ov, memoryEngine)
+                startGeminiLive(config, brain, cap, ov, memoryEngine, runtimeBlock)
             } else {
                 startSmartVision(config, task, brain, ov, waitForHome = !stayInApp, preHomeRev = preHomeRev)
             }
@@ -368,10 +383,15 @@ class AgentForegroundService : Service() {
         cap: FrameCapturer,
         ov: OverlayManager,
         memory: MemoryEngine?,
+        runtimeBlock: String = "",
     ) {
         val memBlock = buildString {
+            if (runtimeBlock.isNotBlank()) appendLine(runtimeBlock)
             val oem = AppSkillsRegistry.oemHint(Build.MANUFACTURER)
-            if (oem.isNotBlank()) appendLine(oem)
+            if (oem.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                appendLine(oem)
+            }
             val recalled = memory?.recall(task = "", activeApp = null)?.toFencedBlock().orEmpty()
             if (recalled.isNotBlank()) {
                 if (isNotEmpty()) appendLine()
@@ -441,6 +461,9 @@ class AgentForegroundService : Service() {
                 override fun onUserTranscript(text: String, isFinal: Boolean) {
                     val utterance = fastPath.appendChunk(text, isFinal)
                     if (utterance.isBlank()) return
+                    if (isFinal) {
+                        brain.onLiveUserUtterance(utterance)
+                    }
                     fastPathJob?.cancel()
                     fastPathJob = scope.launch {
                         if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
@@ -505,6 +528,7 @@ class AgentForegroundService : Service() {
         framePumpJob?.cancel()
         fastPathJob?.cancel()
         liveFastPath?.reset()
+        runCatching { orchestrator?.flushLiveMemory() }
         orchestrator?.cancel()
         liveTransport?.close()
         audioStreamer?.close()
