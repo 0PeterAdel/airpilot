@@ -31,6 +31,15 @@ android {
         aidl = true
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        dex {
+            useLegacyPackaging = true
+        }
+    }
+
     val releaseStore = providers.environmentVariable("AIRPILOT_KEYSTORE").orNull
     if (releaseStore != null) {
         signingConfigs.create("release") {
