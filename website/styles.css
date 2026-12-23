@@ -1999,6 +1999,13 @@ html[dir="rtl"] .bank-header .bank-ic:first-child { transform: scaleX(-1); }
   min-width: 0;
 }
 
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
 .install-col-end {
   padding-inline-start: clamp(2rem, 4vw, 3.5rem);
   border-inline-start: 1px solid var(--border-hairline);
