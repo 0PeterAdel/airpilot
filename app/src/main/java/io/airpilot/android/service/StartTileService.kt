@@ -27,6 +27,8 @@ class StartTileService : TileService() {
             return
         }
         val intent = Intent(this, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_AUTO_START, true)
+            .putExtra(MainActivity.EXTRA_STAY_IN_APP, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(

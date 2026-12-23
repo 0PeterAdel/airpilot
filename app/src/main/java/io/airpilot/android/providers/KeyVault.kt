@@ -98,6 +98,7 @@ class ProviderStore(context: Context) {
             speedProfile = SpeedProfile.fromId(prefs.getString("speed_profile", SpeedProfile.AUTO.id)),
             alwaysReadyKeepAlive = prefs.getBoolean("always_ready_keep_alive", false),
             shizukuSelfHeal = prefs.getBoolean("shizuku_self_heal", false),
+            useZeroPromptCapture = prefs.getBoolean("use_zero_prompt_capture", true),
         )
     }
 
@@ -121,6 +122,7 @@ class ProviderStore(context: Context) {
             .putString("speed_profile", config.speedProfile.id)
             .putBoolean("always_ready_keep_alive", config.alwaysReadyKeepAlive)
             .putBoolean("shizuku_self_heal", config.shizukuSelfHeal)
+            .putBoolean("use_zero_prompt_capture", config.useZeroPromptCapture)
         if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
             editor.putBoolean("configured_${type.id}", true)
         }

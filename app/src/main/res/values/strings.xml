@@ -75,6 +75,7 @@
     <string name="answer_card_close">Dismiss answer card</string>
     <string name="setting_answer_card">Floating OLED Answer Card (replaces compact banner)</string>
     <string name="setting_stay_in_app">Stay in current app when starting (skip Home)</string>
+    <string name="setting_zero_prompt_capture">Zero-prompt screen capture (Accessibility, no popup)</string>
     <string name="setting_digital_assistant">Set as Digital Assistant gesture (optional)</string>
     <string name="setting_speed_mode">Speed &amp; network mode</string>
     <string name="speed_benchmark_btn">Pick fastest model</string>

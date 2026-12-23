@@ -29,7 +29,9 @@ import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
 import io.airpilot.android.agent.LiveTranscriptFastPath
+import io.airpilot.android.capture.AccessibilityScreenCapturer
 import io.airpilot.android.capture.AudioStreamer
+import io.airpilot.android.capture.FrameCapturer
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.memory.MemoryDatabase
@@ -76,6 +78,20 @@ class AgentForegroundService : Service() {
         @Volatile
         var active: AgentForegroundService? = null
             private set
+
+        internal fun resolveForegroundServiceTypes(
+            hasProjection: Boolean,
+            isLiveVoice: Boolean,
+            sdkInt: Int,
+        ): Int {
+            var types = 0
+            if (hasProjection) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            if (isLiveVoice) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            if (types == 0 && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                types = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            return types
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -84,7 +100,7 @@ class AgentForegroundService : Service() {
     private lateinit var screenBounds: Rect
 
     private var overlay: OverlayManager? = null
-    private var capturer: ScreenCapturer? = null
+    private var capturer: FrameCapturer? = null
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null
     private var liveTransport: GeminiLiveTransport? = null
@@ -123,12 +139,17 @@ class AgentForegroundService : Service() {
 
         val projection = extractProjectionIntent(intent)
         val access = ControlAccessibilityService.instance
-        if (projection == null || access == null) {
+        if (access == null) {
             stopSelf()
             return START_NOT_STICKY
         }
 
         val config = ProviderStore(this).load()
+        val canUseZeroPrompt = config.useZeroPromptCapture && access.canTakeScreenshotNow()
+        if (projection == null && !canUseZeroPrompt) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val modeId = intent?.getStringExtra(EXTRA_MODE) ?: config.mode.id
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
         val task = intent?.getStringExtra(EXTRA_TASK).orEmpty().trim()
@@ -164,9 +185,16 @@ class AgentForegroundService : Service() {
             .setOngoing(true)
             .build()
 
-        val fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-            (if (mode == SessionMode.GEMINI_LIVE) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        startForeground(1, note, fgTypes)
+        val fgTypes = resolveForegroundServiceTypes(
+            hasProjection = projection != null,
+            isLiveVoice = mode == SessionMode.GEMINI_LIVE,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+        if (fgTypes != 0) {
+            startForeground(1, note, fgTypes)
+        } else {
+            startForeground(1, note)
+        }
 
         val screenOffFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -194,19 +222,28 @@ class AgentForegroundService : Service() {
                 networkMonitor = it
             }
             AirPilotWidget.refresh(this)
-            val cap = ScreenCapturer(
-                context = this,
-                projectionData = projection,
-                screenWidth = screenBounds.width(),
-                screenHeight = screenBounds.height(),
-                densityDpi = density,
-                onStopped = { main.post { stopSession("Screen sharing stopped") } },
-            ).also {
+            val cap: FrameCapturer = if (projection != null) {
+                ScreenCapturer(
+                    context = this,
+                    projectionData = projection,
+                    screenWidth = screenBounds.width(),
+                    screenHeight = screenBounds.height(),
+                    densityDpi = density,
+                    onStopped = { main.post { stopSession("Screen sharing stopped") } },
+                )
+            } else {
+                AccessibilityScreenCapturer(
+                    service = ax,
+                    onNoAccess = {
+                        main.post { stopSession("Re-enable AirPilot Controls to allow screen capture") }
+                    },
+                )
+            }.also {
                 capturer = it
                 val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
                     (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
                 it.setLowBandwidth(forceLow)
-                // Keep fresh frames hot (250ms) so post-action Gemini Live refreshes deliver immediately.
+                // Keep MediaProjection hot (250ms); AccessibilityScreenCapturer enforces its own >=950ms idle poll.
                 it.start(minIntervalMs = 250L)
             }
 
@@ -240,7 +277,7 @@ class AgentForegroundService : Service() {
                         val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
                             (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
                         cap.setLowBandwidth(forceLow)
-                        val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 220L) ?: cap.latestFrame()
+                        val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 450L) ?: cap.latestFrame()
                         frame?.let {
                             liveTransport?.sendScreenFrame(
                                 jpeg = it.jpeg,
@@ -328,7 +365,7 @@ class AgentForegroundService : Service() {
     private fun startGeminiLive(
         config: io.airpilot.android.providers.ProviderConfig,
         brain: AgentOrchestrator,
-        cap: ScreenCapturer,
+        cap: FrameCapturer,
         ov: OverlayManager,
         memory: MemoryEngine?,
     ) {

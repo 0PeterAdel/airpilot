@@ -82,6 +82,15 @@ class ControlAccessibilityService : AccessibilityService() {
     fun currentUiRevision(): Long = uiRevisionCounter.get()
 
     /**
+     * Returns true when Android has loaded `CAPABILITY_CAN_TAKE_SCREENSHOT` for this service.
+     * Guards upgrades from older builds on OEMs that defer capability refresh until rebind.
+     */
+    fun canTakeScreenshotNow(): Boolean = runCatching {
+        val info = serviceInfo ?: return@runCatching false
+        (info.capabilities and android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT) != 0
+    }.getOrDefault(false)
+
+    /**
      * Waits for an Accessibility window/content revision newer than [sinceRevision]
      * (and optionally a foreground package transition away from [expectPackageChangeFrom]),
      * then waits [minSettleMs] for the compositor to finish painting before capture.

@@ -97,6 +97,7 @@ data class ProviderConfig(
     val speedProfile: SpeedProfile = SpeedProfile.AUTO,
     val alwaysReadyKeepAlive: Boolean = false,
     val shizukuSelfHeal: Boolean = false,
+    val useZeroPromptCapture: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
