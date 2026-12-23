@@ -34,12 +34,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
 import io.airpilot.android.accessibility.AccessibilityHealth
 import io.airpilot.android.accessibility.AccessibilityState
+import io.airpilot.android.accessibility.ShizukuRebinder
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
+import io.airpilot.android.service.KeepAliveService
 import io.airpilot.android.update.AppUpdateManager
 import io.airpilot.android.update.UpdateInfo
 import io.airpilot.android.widget.AirPilotWidget
@@ -48,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
 
 /**
  * AirPilot v2 main activity:
@@ -78,6 +81,28 @@ class MainActivity : ComponentActivity() {
     private var axCheckStartedAtMs = 0L
     private var pendingStartAfterReconnect = false
     private var pendingStayInApp = false
+    private var lastShizukuRebindAttemptMs = 0L
+    private var shizukuHealingInFlight = false
+
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == ShizukuRebinder.REQUEST_CODE) {
+            runOnUiThread {
+                val granted = grantResult == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    store.setShizukuSelfHeal(true)
+                    Toast.makeText(this, "Shizuku auto-reconnect enabled", Toast.LENGTH_SHORT).show()
+                    if (currentAccessibilityState() == AccessibilityState.KILLED_BY_SYSTEM) {
+                        attemptShizukuSelfHeal(startAfter = false)
+                    } else if (currentStage == Stage.HOME) {
+                        refreshHome()
+                    }
+                } else {
+                    store.setShizukuSelfHeal(false)
+                    Toast.makeText(this, "Shizuku permission denied", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     private val reconnectRecheckRunnable = Runnable {
         if (currentStage == Stage.HOME) {
@@ -174,6 +199,8 @@ class MainActivity : ComponentActivity() {
 
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
         ControlAccessibilityService.addStatusListener(accessibilityListener)
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
+        KeepAliveService.sync(this)
 
         val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
         showStage(initial)
@@ -230,6 +257,7 @@ class MainActivity : ComponentActivity() {
         updateDialog = null
         updateScope.cancel()
         mainHandler.removeCallbacks(reconnectRecheckRunnable)
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         ControlAccessibilityService.removeStatusListener(accessibilityListener)
         super.onDestroy()
     }
@@ -596,6 +624,9 @@ class MainActivity : ComponentActivity() {
         val cfg = store.load()
         val running = AgentForegroundService.active != null
         val axState = currentAccessibilityState()
+        if (!running && axState == AccessibilityState.KILLED_BY_SYSTEM && canAutoShizukuHeal(cfg)) {
+            attemptShizukuSelfHeal(startAfter = false)
+        }
         scheduleReconnectRecheckIfNeeded(axState)
         val hasLiveKey = cfg.effectiveGeminiLiveKey().isNotBlank()
         val connected = store.connectedProviders()
@@ -605,6 +636,7 @@ class MainActivity : ComponentActivity() {
 
         homeStatus?.text = when {
             running -> AgentForegroundService.status.value
+            shizukuHealingInFlight -> getString(R.string.home_shizuku_healing)
             axState == AccessibilityState.RECONNECTING -> getString(R.string.home_reconnecting_accessibility)
             axState == AccessibilityState.KILLED_BY_SYSTEM -> getString(R.string.home_accessibility_killed)
             axState == AccessibilityState.DISABLED -> getString(R.string.home_enable_accessibility)
@@ -613,7 +645,7 @@ class MainActivity : ComponentActivity() {
         }
         homeStatus?.setTextColor(
             when {
-                running || axState == AccessibilityState.RECONNECTING -> UiKit.CYAN
+                running || shizukuHealingInFlight || axState == AccessibilityState.RECONNECTING -> UiKit.CYAN
                 axState != AccessibilityState.CONNECTED || !hasLiveKey -> UiKit.AMBER
                 else -> UiKit.MUTED
             },
@@ -721,7 +753,42 @@ class MainActivity : ComponentActivity() {
         showKeepAliveSheet(needsReconnect = true)
     }
 
+    private fun canAutoShizukuHeal(cfg: ProviderConfig): Boolean {
+        if (!cfg.shizukuSelfHeal || shizukuHealingInFlight) return false
+        val now = SystemClock.elapsedRealtime()
+        if (lastShizukuRebindAttemptMs != 0L && now - lastShizukuRebindAttemptMs < 15_000L) return false
+        return ShizukuRebinder.hasPermission()
+    }
+
+    private fun attemptShizukuSelfHeal(startAfter: Boolean) {
+        if (shizukuHealingInFlight) return
+        lastShizukuRebindAttemptMs = SystemClock.elapsedRealtime()
+        shizukuHealingInFlight = true
+        if (startAfter) pendingStartAfterReconnect = true
+        homeStatus?.text = getString(R.string.home_shizuku_healing)
+        homeStatus?.setTextColor(UiKit.CYAN)
+        updateScope.launch {
+            val ok = runCatching { ShizukuRebinder.rebindControls(this@MainActivity) }.getOrDefault(false)
+            shizukuHealingInFlight = false
+            if (isFinishing || isDestroyed) return@launch
+            if (ok) {
+                axCheckStartedAtMs = SystemClock.elapsedRealtime()
+                scheduleReconnectRecheckIfNeeded(AccessibilityState.RECONNECTING)
+                if (currentStage == Stage.HOME) refreshHome()
+            } else {
+                val shouldShowSheet = pendingStartAfterReconnect
+                pendingStartAfterReconnect = false
+                if (currentStage == Stage.HOME) refreshHome()
+                if (shouldShowSheet) showAccessibilityRecoverySheet()
+            }
+        }
+    }
+
     private fun showKeepAliveSheet(needsReconnect: Boolean) {
+        val cfg = store.load()
+        val standbyOn = cfg.alwaysReadyKeepAlive
+        val shizukuRunning = ShizukuRebinder.isShizukuRunning()
+        val shizukuReady = ShizukuRebinder.hasPermission()
         val batteryOk = AccessibilityHealth.isIgnoringBatteryOptimizations(this)
         val autostartIntent = AccessibilityHealth.buildXiaomiAutostartIntent(this)
         val isXiaomi = AccessibilityHealth.isXiaomiFamily() || autostartIntent != null
@@ -737,6 +804,28 @@ class MainActivity : ComponentActivity() {
                         badge = getString(R.string.badge_fix_now),
                         badgeColor = UiKit.AMBER,
                         badgeBg = 0x26f59e0b,
+                    ),
+                )
+            }
+            add(
+                DarkSheets.SheetOption(
+                    id = "standby",
+                    title = getString(R.string.keep_alive_standby_title),
+                    subtitle = getString(R.string.keep_alive_standby_sub),
+                    badge = getString(if (standbyOn) R.string.badge_active else R.string.badge_recommended),
+                    badgeColor = if (standbyOn) UiKit.GREEN else UiKit.CYAN,
+                    badgeBg = if (standbyOn) 0x2622c55e else 0x2622d3ee,
+                ),
+            )
+            if (shizukuRunning || cfg.shizukuSelfHeal) {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "shizuku",
+                        title = getString(R.string.keep_alive_shizuku_title),
+                        subtitle = getString(R.string.keep_alive_shizuku_sub),
+                        badge = getString(if (shizukuReady && cfg.shizukuSelfHeal) R.string.badge_active else R.string.badge_fix_now),
+                        badgeColor = if (shizukuReady && cfg.shizukuSelfHeal) UiKit.GREEN else UiKit.CYAN,
+                        badgeBg = if (shizukuReady && cfg.shizukuSelfHeal) 0x2622c55e else 0x2622d3ee,
                     ),
                 )
             }
@@ -793,6 +882,35 @@ class MainActivity : ComponentActivity() {
         ) { chosen ->
             when (chosen.id) {
                 "reconnect" -> runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "standby" -> {
+                    val next = !store.load().alwaysReadyKeepAlive
+                    store.setAlwaysReadyKeepAlive(next)
+                    KeepAliveService.sync(this)
+                    Toast.makeText(
+                        this,
+                        if (next) "Always-Ready Standby enabled" else "Always-Ready Standby paused",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                "shizuku" -> {
+                    if (!ShizukuRebinder.isShizukuRunning()) {
+                        Toast.makeText(this, "Start Shizuku first to enable auto-reconnect", Toast.LENGTH_SHORT).show()
+                    } else if (!ShizukuRebinder.hasPermission()) {
+                        ShizukuRebinder.requestPermission()
+                    } else {
+                        val enable = !cfg.shizukuSelfHeal || needsReconnect
+                        store.setShizukuSelfHeal(enable)
+                        if (needsReconnect && enable) {
+                            attemptShizukuSelfHeal(startAfter = false)
+                        } else {
+                            Toast.makeText(
+                                this,
+                                if (enable) "Shizuku auto-reconnect enabled" else "Shizuku auto-reconnect disabled",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
                 "battery" -> runCatching { startActivity(AccessibilityHealth.buildBatteryUnrestrictedIntent(this)) }
                     .onFailure { openAppInfo() }
                 "autostart" -> runCatching {
@@ -818,6 +936,10 @@ class MainActivity : ComponentActivity() {
                 return
             }
             AccessibilityState.KILLED_BY_SYSTEM -> {
+                if (canAutoShizukuHeal(store.load())) {
+                    attemptShizukuSelfHeal(startAfter = true)
+                    return
+                }
                 showAccessibilityRecoverySheet()
                 return
             }

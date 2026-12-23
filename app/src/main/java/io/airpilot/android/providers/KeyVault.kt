@@ -96,6 +96,8 @@ class ProviderStore(context: Context) {
             useAnswerCard = prefs.getBoolean("use_answer_card", false),
             stayInCurrentApp = prefs.getBoolean("stay_in_current_app", false),
             speedProfile = SpeedProfile.fromId(prefs.getString("speed_profile", SpeedProfile.AUTO.id)),
+            alwaysReadyKeepAlive = prefs.getBoolean("always_ready_keep_alive", false),
+            shizukuSelfHeal = prefs.getBoolean("shizuku_self_heal", false),
         )
     }
 
@@ -117,6 +119,8 @@ class ProviderStore(context: Context) {
             .putBoolean("use_answer_card", config.useAnswerCard)
             .putBoolean("stay_in_current_app", config.stayInCurrentApp)
             .putString("speed_profile", config.speedProfile.id)
+            .putBoolean("always_ready_keep_alive", config.alwaysReadyKeepAlive)
+            .putBoolean("shizuku_self_heal", config.shizukuSelfHeal)
         if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
             editor.putBoolean("configured_${type.id}", true)
         }
@@ -163,6 +167,14 @@ class ProviderStore(context: Context) {
 
     fun setSetupComplete(done: Boolean) {
         prefs.edit().putBoolean("setup_complete", done).apply()
+    }
+
+    fun setAlwaysReadyKeepAlive(enabled: Boolean) {
+        prefs.edit().putBoolean("always_ready_keep_alive", enabled).apply()
+    }
+
+    fun setShizukuSelfHeal(enabled: Boolean) {
+        prefs.edit().putBoolean("shizuku_self_heal", enabled).apply()
     }
 
     fun loadThinkingModelFor(type: ProviderType): String =

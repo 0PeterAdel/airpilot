@@ -111,4 +111,19 @@
     <string name="badge_fix_now">Fix now</string>
     <string name="badge_enabled">Allowed</string>
     <string name="badge_required">Stops X kill</string>
+    <string name="badge_recommended">Recommended</string>
+    <string name="badge_active">Active</string>
+
+    <!-- Always-Ready Keep-Alive & Shizuku Self-Heal -->
+    <string name="keep_alive_channel_name">Always-Ready Standby</string>
+    <string name="keep_alive_notif_title">AirPilot standby</string>
+    <string name="keep_alive_notif_body">Keeps AirPilot Controls alive across task cleaners</string>
+    <string name="keep_alive_pause_action">Pause</string>
+    <string name="setting_always_ready_keep_alive">Always-Ready Standby (silent foreground keep-alive)</string>
+    <string name="setting_shizuku_self_heal">Shizuku auto-reconnect (optional, restores Controls in 0.1s)</string>
+    <string name="keep_alive_standby_title">Always-Ready Standby</string>
+    <string name="keep_alive_standby_sub">Silent background guard that keeps AirPilot Controls alive across Clear All and OEM battery savers.</string>
+    <string name="keep_alive_shizuku_title">Shizuku 1-tap auto-reconnect</string>
+    <string name="keep_alive_shizuku_sub">Automatically rebinds AirPilot Controls in ~0.1s without opening Accessibility Settings.</string>
+    <string name="home_shizuku_healing">Reconnecting Controls via Shizuku…</string>
 </resources>

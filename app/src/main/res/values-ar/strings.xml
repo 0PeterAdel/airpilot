@@ -111,4 +111,19 @@
     <string name="badge_fix_now">فعّل الآن</string>
     <string name="badge_enabled">مفعّل</string>
     <string name="badge_required">يمنع المسح</string>
+    <string name="badge_recommended">موصى به</string>
+    <string name="badge_active">نشط</string>
+
+    <!-- Always-Ready Keep-Alive & Shizuku Self-Heal -->
+    <string name="keep_alive_channel_name">وضع الاستعداد الدائم</string>
+    <string name="keep_alive_notif_title">AirPilot في وضع الاستعداد</string>
+    <string name="keep_alive_notif_body">يبقي تحكم AirPilot نشطاً ويمنع إيقافه من النظام</string>
+    <string name="keep_alive_pause_action">إيقاف مؤقت</string>
+    <string name="setting_always_ready_keep_alive">وضع الاستعداد الدائم (حماية صامتة في الخلفية)</string>
+    <string name="setting_shizuku_self_heal">إعادة الربط التلقائي عبر Shizuku (اختياري، 0.1 ثانية)</string>
+    <string name="keep_alive_standby_title">وضع الاستعداد الدائم</string>
+    <string name="keep_alive_standby_sub">خدمة صامتة خفيفة تحفظ أولوية التطبيق وتمنع منظفات النظام من إيقاف تحكم AirPilot.</string>
+    <string name="keep_alive_shizuku_title">إعادة ربط تلقائي عبر Shizuku</string>
+    <string name="keep_alive_shizuku_sub">يعيد تنشيط تحكم AirPilot تلقائياً خلال ~0.1 ثانية دون فتح إعدادات إمكانية الوصول.</string>
+    <string name="home_shizuku_healing">جارٍ إعادة ربط التحكم عبر Shizuku…</string>
 </resources>
