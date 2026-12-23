@@ -135,4 +135,64 @@
     <string name="keep_alive_shizuku_sub">يعيد تنشيط تحكم AirPilot تلقائياً خلال ~0.1 ثانية دون فتح إعدادات إمكانية الوصول.</string>
     <string name="home_shizuku_healing">جارٍ إعادة ربط التحكم عبر Shizuku…</string>
     <string name="home_auto_healing">جارٍ إعادة ربط تحكم AirPilot…</string>
+
+    <!-- Manual update menu -->
+    <string name="menu_check_updates">فحص التحديثات</string>
+    <string name="menu_check_updates_sub">المثبّت: v%1$s · يفحص GitHub Releases</string>
+    <string name="update_up_to_date">AirPilot v%1$s هو أحدث إصدار</string>
+
+    <!-- Offline Custom Wake Word & Speaker Voiceprint -->
+    <string name="menu_wake_word">كلمة الاستيقاظ وبصمة الصوت</string>
+    <string name="menu_wake_word_sub">تشغيل صوتي أوفلاين + قفل ببصمة صوتك</string>
+    <string name="wake_title">كلمة الاستيقاظ وبصمة الصوت</string>
+    <string name="wake_pack_title">حزمة الذكاء الصوتي أوفلاين</string>
+    <string name="wake_pack_sub">محرك Silero VAD v5 + بصمات Google الصوتية 96-D (%1$s، موثّقة بـ SHA-256 ومحفوظة محلياً فقط).</string>
+    <string name="wake_pack_needed">يتطلب التحميل</string>
+    <string name="wake_pack_download_btn">تحميل الحزمة (%1$s)</string>
+    <string name="wake_downloading_file">جارٍ تحميل %2$s… %1$d%%</string>
+    <string name="wake_pack_ready_toast">تم التحقق من حزمة الاستيقاظ الصوتي وهي جاهزة</string>
+    <string name="wake_phrase_title">اسم الاستيقاظ المخصّص</string>
+    <string name="wake_phrase_sub">اختر اسماً جاهزاً أو اكتب أي عبارة بالعربي أو الإنجليزي لإيقاظ AirPilot.</string>
+    <string name="wake_phrase_hint">مثال: يا إيربايلوت، Hey AirPilot، يا صاحبي…</string>
+    <string name="wake_enroll_title">بصمة صوتك (3 تسجيلات)</string>
+    <string name="wake_enroll_idle">اضغط بالأسفل وقل عبارة الاستيقاظ بوضوح 3 مرات.</string>
+    <string name="wake_record_btn">تسجيل العيّنة %1$d / %2$d</string>
+    <string name="wake_reenroll_btn">إعادة تسجيل البصمة (3 عيّنات)</string>
+    <string name="wake_listening_sample">جارٍ الاستماع…</string>
+    <string name="wake_say_phrase_now">قل «%1$s» الآن (%2$d/%3$d)…</string>
+    <string name="wake_sample_saved">تم حفظ العيّنة %1$d/%2$d — اضغط لتسجيل التالية.</string>
+    <string name="wake_sample_too_quiet">الصوت غير واضح، اقترب من الميكروفون وحاول مجدداً.</string>
+    <string name="wake_enroll_done">بصمة صوتك جاهزة! نسبة الثبات: %1$d%%</string>
+    <string name="wake_calibrated_summary">«%1$s» مسجّلة · ثبات %2$d%%</string>
+    <string name="wake_test_start">اختبار بصمة الصوت مباشرة</string>
+    <string name="wake_test_stop">إيقاف الاختبار</string>
+    <string name="wake_test_listening">أستمع لـ «%1$s»… جرّب صوتك أو صوت شخص آخر.</string>
+    <string name="wake_test_match">استيقظ بنجاح! الكلمة %1$d%% · الصوت %2$d%%</string>
+    <string name="wake_test_reject">مرفوض (%3$s) · الكلمة %1$d%% · الصوت %2$d%%</string>
+    <string name="wake_settings_title">إعدادات الاستيقاظ الصوتي</string>
+    <string name="wake_enable_title">الاستيقاظ الصوتي بدون لمس</string>
+    <string name="wake_enable_sub">يستمع أوفلاين ويشغّل Gemini Live تلقائياً عند نطق اسمك المخصّص.</string>
+    <string name="wake_voice_match_title">قفل بصمة الصوت</string>
+    <string name="wake_voice_match_sub">يستجيب لبصمة صوتك فقط ويرفض أصوات الآخرين.</string>
+    <string name="wake_chime_title">نغمة التنبيه</string>
+    <string name="wake_chime_sub">تشغيل نغمة خفيفة عند استيقاظ AirPilot.</string>
+    <string name="wake_sensitivity_title">حساسية الالتقاط</string>
+    <string name="wake_sensitivity_sub">تحكم في دقة مطابقة الكلمة وبصمة الصوت.</string>
+    <string name="wake_sens_strict">دقيق</string>
+    <string name="wake_sens_strict_sub">أقل عدد من التفعيلات الخاطئة — ممتاز للأماكن الصاخبة</string>
+    <string name="wake_sens_balanced">متوازن</string>
+    <string name="wake_sens_balanced_sub">توازن موصى به بين الدقة والسرعة</string>
+    <string name="wake_sens_sensitive">حسّاس</string>
+    <string name="wake_sens_sensitive_sub">يستجيب بسهولة من مسافة أبعد</string>
+    <string name="wake_reset_btn">مسح بصمة الصوت وإعادة الضبط</string>
+    <string name="wake_enroll_first">حمّل الحزمة وسجّل 3 عيّنات صوتية أولاً.</string>
+    <string name="wake_mic_required">يلزم إذن الميكروفون لتشغيل كلمة الاستيقاظ.</string>
+    <string name="wake_mic_busy">الميكروفون مشغول حالياً. حاول بعد لحظة.</string>
+    <string name="wake_resumed_toast">تم استئناف الاستماع لكلمة الاستيقاظ</string>
+    <string name="wake_channel_name">الاستيقاظ الصوتي أوفلاين</string>
+    <string name="wake_notif_title">أستمع لـ «%1$s»</string>
+    <string name="wake_notif_body">يعمل أوفلاين 100% · قفل بصمة الصوت نشط</string>
+    <string name="wake_pause_action">إيقاف مؤقت</string>
+    <string name="wake_boot_title">استئناف كلمة الاستيقاظ في AirPilot</string>
+    <string name="wake_boot_body">اضغط مرة واحدة لإعادة تفعيل الاستماع الصوتي بعد إعادة تشغيل الهاتف.</string>
 </resources>

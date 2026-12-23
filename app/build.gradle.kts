@@ -17,6 +17,9 @@ android {
         versionCode = 10
         versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     compileOptions {
@@ -26,6 +29,15 @@ android {
 
     buildFeatures {
         aidl = true
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        dex {
+            useLegacyPackaging = true
+        }
     }
 
     val releaseStore = providers.environmentVariable("AIRPILOT_KEYSTORE").orNull
@@ -75,6 +87,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

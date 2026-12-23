@@ -135,4 +135,64 @@
     <string name="keep_alive_shizuku_sub">Automatically rebinds AirPilot Controls in ~0.1s without opening Accessibility Settings.</string>
     <string name="home_shizuku_healing">Reconnecting Controls via Shizuku…</string>
     <string name="home_auto_healing">Reconnecting AirPilot Controls…</string>
+
+    <!-- Manual update menu -->
+    <string name="menu_check_updates">Check for updates</string>
+    <string name="menu_check_updates_sub">Installed: v%1$s · checks GitHub Releases</string>
+    <string name="update_up_to_date">AirPilot v%1$s is up to date</string>
+
+    <!-- Offline Custom Wake Word & Speaker Voiceprint -->
+    <string name="menu_wake_word">Wake Word &amp; Voice Match</string>
+    <string name="menu_wake_word_sub">Hands-free offline trigger + your voiceprint</string>
+    <string name="wake_title">Wake Word &amp; Voice Match</string>
+    <string name="wake_pack_title">Offline Neural Pack</string>
+    <string name="wake_pack_sub">Silero VAD v5 + Google 96-D speech embeddings (%1$s, SHA-256 verified, stored privately on device).</string>
+    <string name="wake_pack_needed">Download needed</string>
+    <string name="wake_pack_download_btn">Download pack (%1$s)</string>
+    <string name="wake_downloading_file">Downloading %2$s… %1$d%%</string>
+    <string name="wake_pack_ready_toast">Offline Wake Word pack verified &amp; ready</string>
+    <string name="wake_phrase_title">Custom Wake Name</string>
+    <string name="wake_phrase_sub">Pick a preset or type any Arabic or English phrase to wake AirPilot.</string>
+    <string name="wake_phrase_hint">e.g. Hey AirPilot, يا إيربايلوت, Jarvis…</string>
+    <string name="wake_enroll_title">Your Voiceprint (3 samples)</string>
+    <string name="wake_enroll_idle">Tap below and say your wake phrase clearly 3 times.</string>
+    <string name="wake_record_btn">Record sample %1$d / %2$d</string>
+    <string name="wake_reenroll_btn">Re-record voiceprint (3 samples)</string>
+    <string name="wake_listening_sample">Listening…</string>
+    <string name="wake_say_phrase_now">Say “%1$s” now (%2$d/%3$d)…</string>
+    <string name="wake_sample_saved">Sample %1$d/%2$d saved — tap to record next.</string>
+    <string name="wake_sample_too_quiet">Could not hear clearly. Speak closer to the mic and try again.</string>
+    <string name="wake_enroll_done">Voiceprint ready! Consistency: %1$d%%</string>
+    <string name="wake_calibrated_summary">“%1$s” enrolled · %2$d%% consistency</string>
+    <string name="wake_test_start">Test my voiceprint live</string>
+    <string name="wake_test_stop">Stop live test</string>
+    <string name="wake_test_listening">Listening for “%1$s”… try your voice or another person.</string>
+    <string name="wake_test_match">Woke up! Phrase %1$d%% · Voice %2$d%%</string>
+    <string name="wake_test_reject">Rejected (%3$s) · Phrase %1$d%% · Voice %2$d%%</string>
+    <string name="wake_settings_title">Wake Word Settings</string>
+    <string name="wake_enable_title">Hands-Free Wake Word</string>
+    <string name="wake_enable_sub">Listens offline and wakes Gemini Live automatically on your phrase.</string>
+    <string name="wake_voice_match_title">Voice Match Lock</string>
+    <string name="wake_voice_match_sub">Only respond to your enrolled voiceprint (blocks others).</string>
+    <string name="wake_chime_title">Wake chime sound</string>
+    <string name="wake_chime_sub">Play a subtle ascending tone when AirPilot wakes up.</string>
+    <string name="wake_sensitivity_title">Detection sensitivity</string>
+    <string name="wake_sensitivity_sub">Tune how strictly phrase timing and voiceprint are matched.</string>
+    <string name="wake_sens_strict">Strict</string>
+    <string name="wake_sens_strict_sub">Fewest false wakes — best for noisy rooms</string>
+    <string name="wake_sens_balanced">Balanced</string>
+    <string name="wake_sens_balanced_sub">Recommended mix of accuracy and speed</string>
+    <string name="wake_sens_sensitive">Sensitive</string>
+    <string name="wake_sens_sensitive_sub">Wakes easily from further away</string>
+    <string name="wake_reset_btn">Clear voiceprint &amp; reset</string>
+    <string name="wake_enroll_first">Download the pack and record 3 voice samples first.</string>
+    <string name="wake_mic_required">Microphone permission is required for Wake Word.</string>
+    <string name="wake_mic_busy">Microphone is currently busy. Try again in a moment.</string>
+    <string name="wake_resumed_toast">Wake Word listening resumed</string>
+    <string name="wake_channel_name">Offline Wake Word</string>
+    <string name="wake_notif_title">Listening for “%1$s”</string>
+    <string name="wake_notif_body">100% offline · Voice Match active</string>
+    <string name="wake_pause_action">Pause</string>
+    <string name="wake_boot_title">Resume AirPilot Wake Word</string>
+    <string name="wake_boot_body">Tap once to re-enable hands-free listening after restart.</string>
 </resources>

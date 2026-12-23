@@ -9,6 +9,12 @@ AirPilot is **not affiliated with, endorsed by, or sponsored by** Google, OpenAI
 - **OkHttp** — https://square.github.io/okhttp/ (Apache License 2.0)
 - **Kotlin Coroutines** — https://github.com/Kotlin/kotlinx.coroutines (Apache License 2.0)
 - **AndroidX Activity** — https://developer.android.com/jetpack/androidx (Apache License 2.0)
+- **Microsoft ONNX Runtime for Android** (`onnxruntime-android`) — https://github.com/microsoft/onnxruntime (MIT License)
+
+## Optional On-Demand Downloaded Models (Not Bundled in APK)
+
+- **Silero VAD (`silero_vad.onnx`, v5.1.2)** — https://github.com/snakers4/silero-vad (MIT License)
+- **openWakeWord Feature Extractors (`melspectrogram.onnx`, `embedding_model.onnx`, v0.5.1)** — https://github.com/dscripka/openWakeWord (Apache License 2.0; `embedding_model.onnx` derives from Google's `speech_embedding` Apache 2.0 module)
 
 ## Test Dependencies
 

@@ -47,6 +47,7 @@ import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
 import io.airpilot.android.ui.MainActivity
 import io.airpilot.android.update.AppUpdateManager
+import io.airpilot.android.wake.WakeWordService
 import io.airpilot.android.widget.AirPilotWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -165,6 +166,7 @@ class AgentForegroundService : Service() {
 
         ax = access
         ax.dismissEndAlert()
+        WakeWordService.pauseForSession()
         active = this
         AppLauncher.warmCacheAsync(applicationContext)
         _status.value = getString(R.string.connecting)
@@ -584,6 +586,7 @@ class AgentForegroundService : Service() {
         }
         scope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        WakeWordService.onAgentSessionEnded(applicationContext)
         stopSelf()
     }
 

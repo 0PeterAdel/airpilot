@@ -49,6 +49,9 @@ import io.airpilot.android.service.ControlAccessibilityService
 import io.airpilot.android.service.KeepAliveService
 import io.airpilot.android.update.AppUpdateManager
 import io.airpilot.android.update.UpdateInfo
+import io.airpilot.android.wake.WakeModelManager
+import io.airpilot.android.wake.WakeProfileStore
+import io.airpilot.android.wake.WakeWordService
 import io.airpilot.android.widget.AirPilotWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +267,16 @@ class MainActivity : ComponentActivity() {
             updateDialog = null
         }
         triggerUpdateCheck(force = false)
+        if (AgentForegroundService.active == null) {
+            val wakeStore = WakeProfileStore(this)
+            if (wakeStore.isWakeEnabled() &&
+                wakeStore.hasEnrolledProfile() &&
+                WakeModelManager.isPackReady(this) &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            ) {
+                WakeWordService.start(this)
+            }
+        }
 
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
         leavingForExternalFlow = false
@@ -320,7 +333,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun triggerUpdateCheck(force: Boolean) {
+    private fun triggerUpdateCheck(force: Boolean, notifyUpToDate: Boolean = false) {
         val currentVersion = AppUpdateManager.installedVersionName(this)
         updateScope.launch {
             val found = updateManager.checkForUpdate(currentVersion = currentVersion, force = force)
@@ -332,6 +345,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 updateDialog?.dismissQuietly()
                 updateDialog = null
+                if (notifyUpToDate) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.update_up_to_date, currentVersion),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             }
         }
     }
@@ -773,10 +793,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showOverflowMenu() {
+        val currentVer = AppUpdateManager.installedVersionName(this)
         val items = listOf(
             DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
+            DarkSheets.SheetOption("wake", getString(R.string.menu_wake_word), getString(R.string.menu_wake_word_sub)),
             DarkSheets.SheetOption("memory", getString(R.string.menu_memory), "Preferences, playbooks & history"),
             DarkSheets.SheetOption("keep_alive", getString(R.string.menu_keep_alive), getString(R.string.menu_keep_alive_sub)),
+            DarkSheets.SheetOption("check_update", getString(R.string.menu_check_updates), getString(R.string.menu_check_updates_sub, currentVer)),
             DarkSheets.SheetOption("widget", getString(R.string.menu_widget), "1×1 home screen quick launcher"),
             DarkSheets.SheetOption("replay", getString(R.string.menu_replay_setup), "Run welcome & permission guide"),
             DarkSheets.SheetOption("github", getString(R.string.menu_github), "Source code & releases"),
@@ -784,8 +807,13 @@ class MainActivity : ComponentActivity() {
         DarkSheets.showMenuSheet(this, getString(R.string.app_name), items) { opt ->
             when (opt.id) {
                 "providers" -> openProviderSettings()
+                "wake" -> startActivity(Intent(this, WakeWordSetupActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
                 "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
+                "check_update" -> {
+                    Toast.makeText(this, getString(R.string.update_checking), Toast.LENGTH_SHORT).show()
+                    triggerUpdateCheck(force = true, notifyUpToDate = true)
+                }
                 "widget" -> {
                     if (!AirPilotWidget.requestPin(this)) {
                         Toast.makeText(this, "Pin widgets from your launcher's widget drawer", Toast.LENGTH_SHORT).show()
