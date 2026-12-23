@@ -78,4 +78,15 @@ class AppLauncherTest {
         assertNotNull(AppLauncher.findBestElement("إعدادات", els))
         assertNull(AppLauncher.findBestElement("completely missing", els))
     }
+
+    @Test
+    fun `resolveFastPackages maps Arabic colloquial and English names directly`() {
+        assertEquals(listOf("com.whatsapp", "com.whatsapp.w4b"), AppLauncher.resolveFastPackages("واتساب"))
+        assertEquals(listOf("com.whatsapp", "com.whatsapp.w4b"), AppLauncher.resolveFastPackages("الواتس"))
+        assertEquals(listOf("com.whatsapp.w4b"), AppLauncher.resolveFastPackages("WhatsApp Business"))
+        assertEquals(listOf("com.google.android.youtube"), AppLauncher.resolveFastPackages("تطبيق يوتيوب"))
+        assertEquals(listOf("com.instagram.android"), AppLauncher.resolveFastPackages("انستا"))
+        assertEquals(listOf("org.telegram.messenger", "org.telegram.messenger.web"), AppLauncher.resolveFastPackages("تليجرام"))
+        assertTrue(AppLauncher.resolveFastPackages("unknown_app_xyz").isEmpty())
+    }
 }

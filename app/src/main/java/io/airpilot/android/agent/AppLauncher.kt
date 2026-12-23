@@ -145,29 +145,190 @@ object AppLauncher {
         "وضع الطيران" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
     )
 
-    fun queryInstalledApps(context: Context): List<InstalledApp> {
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L
+    private val cacheLock = Any()
+    @Volatile private var cachedApps: List<InstalledApp>? = null
+    @Volatile private var cachedAtMs: Long = 0L
+
+    /** Direct normalized Arabic/English/colloquial app names -> well-known package IDs for <5ms launches. */
+    private val FAST_KNOWN_PACKAGES: Map<String, List<String>> = mapOf(
+        "whatsapp" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "واتساب" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "واتس اب" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "واتس" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "whatsapp business" to listOf("com.whatsapp.w4b"),
+        "واتساب اعمال" to listOf("com.whatsapp.w4b"),
+        "واتس اعمال" to listOf("com.whatsapp.w4b"),
+        "واتساب بزنس" to listOf("com.whatsapp.w4b"),
+        "youtube" to listOf("com.google.android.youtube"),
+        "يوتيوب" to listOf("com.google.android.youtube"),
+        "youtube music" to listOf("com.google.android.apps.youtube.music"),
+        "yt music" to listOf("com.google.android.apps.youtube.music"),
+        "يوتيوب ميوزك" to listOf("com.google.android.apps.youtube.music"),
+        "chrome" to listOf("com.android.chrome"),
+        "google chrome" to listOf("com.android.chrome"),
+        "كروم" to listOf("com.android.chrome"),
+        "جوجل كروم" to listOf("com.android.chrome"),
+        "maps" to listOf("com.google.android.apps.maps"),
+        "google maps" to listOf("com.google.android.apps.maps"),
+        "خرائط" to listOf("com.google.android.apps.maps"),
+        "خرايط" to listOf("com.google.android.apps.maps"),
+        "مابس" to listOf("com.google.android.apps.maps"),
+        "جوجل مابس" to listOf("com.google.android.apps.maps"),
+        "settings" to listOf("com.android.settings"),
+        "اعدادات" to listOf("com.android.settings"),
+        "ضبط" to listOf("com.android.settings"),
+        "gmail" to listOf("com.google.android.gm"),
+        "جيميل" to listOf("com.google.android.gm"),
+        "instagram" to listOf("com.instagram.android"),
+        "insta" to listOf("com.instagram.android"),
+        "انستا" to listOf("com.instagram.android"),
+        "انستجرام" to listOf("com.instagram.android"),
+        "انستغرام" to listOf("com.instagram.android"),
+        "facebook" to listOf("com.facebook.katana"),
+        "fb" to listOf("com.facebook.katana"),
+        "فيسبوك" to listOf("com.facebook.katana"),
+        "فيس بوك" to listOf("com.facebook.katana"),
+        "فيس" to listOf("com.facebook.katana"),
+        "messenger" to listOf("com.facebook.orca"),
+        "ماسنجر" to listOf("com.facebook.orca"),
+        "مسنجر" to listOf("com.facebook.orca"),
+        "telegram" to listOf("org.telegram.messenger", "org.telegram.messenger.web"),
+        "تليجرام" to listOf("org.telegram.messenger", "org.telegram.messenger.web"),
+        "تلجرام" to listOf("org.telegram.messenger", "org.telegram.messenger.web"),
+        "تيليجرام" to listOf("org.telegram.messenger", "org.telegram.messenger.web"),
+        "tiktok" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+        "tik tok" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+        "تيك توك" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+        "تيكتوك" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+        "x" to listOf("com.twitter.android"),
+        "twitter" to listOf("com.twitter.android"),
+        "تويتر" to listOf("com.twitter.android"),
+        "spotify" to listOf("com.spotify.music"),
+        "سبوتيفاي" to listOf("com.spotify.music"),
+        "سبوتفاي" to listOf("com.spotify.music"),
+        "play store" to listOf("com.android.vending"),
+        "google play" to listOf("com.android.vending"),
+        "بلاي ستور" to listOf("com.android.vending"),
+        "جوجل بلاي" to listOf("com.android.vending"),
+        "snapchat" to listOf("com.snapchat.android"),
+        "snap" to listOf("com.snapchat.android"),
+        "سناب" to listOf("com.snapchat.android"),
+        "سناب شات" to listOf("com.snapchat.android"),
+        "سنابشات" to listOf("com.snapchat.android"),
+        "chatgpt" to listOf("com.openai.chatgpt"),
+        "chat gpt" to listOf("com.openai.chatgpt"),
+        "شات جي بي تي" to listOf("com.openai.chatgpt"),
+        "gemini" to listOf("com.google.android.apps.bard"),
+        "جيميني" to listOf("com.google.android.apps.bard"),
+        "جيميناي" to listOf("com.google.android.apps.bard"),
+        "uber" to listOf("com.ubercab"),
+        "اوبر" to listOf("com.ubercab"),
+        "talabat" to listOf("com.talabat"),
+        "طلبات" to listOf("com.talabat"),
+        "discord" to listOf("com.discord"),
+        "ديسكورد" to listOf("com.discord"),
+        "netflix" to listOf("com.netflix.mediaclient"),
+        "نتفلكس" to listOf("com.netflix.mediaclient"),
+        "نتفليكس" to listOf("com.netflix.mediaclient"),
+        "linkedin" to listOf("com.linkedin.android"),
+        "لينكدان" to listOf("com.linkedin.android"),
+        "لينكد ان" to listOf("com.linkedin.android"),
+        "reddit" to listOf("com.reddit.frontpage"),
+        "ريديت" to listOf("com.reddit.frontpage"),
+        "github" to listOf("com.github.android"),
+        "جيت هب" to listOf("com.github.android"),
+        "جيتهاب" to listOf("com.github.android"),
+    )
+
+    fun invalidateCache() {
+        synchronized(cacheLock) {
+            cachedApps = null
+            cachedAtMs = 0L
+        }
+    }
+
+    fun warmCacheAsync(context: Context) {
+        val now = System.currentTimeMillis()
+        val snap = cachedApps
+        if (snap != null && now - cachedAtMs < CACHE_TTL_MS) return
+        val appCtx = context.applicationContext
+        Thread(
+            { runCatching { queryInstalledApps(appCtx) } },
+            "airpilot-app-index",
+        ).apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    internal fun normalizeForDedup(raw: String): String =
+        normalizeText(raw).removePrefix("ال").trim()
+
+    internal fun resolveFastPackages(rawQuery: String): List<String> {
+        val norm = normalizeText(rawQuery)
+        if (norm.isEmpty()) return emptyList()
+        val noAl = norm.removePrefix("ال").trim()
+        FAST_KNOWN_PACKAGES[norm]?.let { return it }
+        FAST_KNOWN_PACKAGES[noAl]?.let { return it }
+        return emptyList()
+    }
+
+    fun queryInstalledApps(context: Context, forceRefresh: Boolean = false): List<InstalledApp> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val snap = cachedApps
+            if (snap != null && now - cachedAtMs < CACHE_TTL_MS) {
+                return snap
+            }
+        }
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
-        return resolved.mapNotNull { ri ->
+        val fresh = resolved.mapNotNull { ri ->
             val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
             if (pkg == context.packageName || SystemGuards.isBlockedPackage(pkg)) return@mapNotNull null
             val label = runCatching { ri.loadLabel(pm)?.toString().orEmpty().trim() }.getOrDefault("")
             if (label.isEmpty()) return@mapNotNull null
             InstalledApp(label = label, packageName = pkg)
         }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
+        synchronized(cacheLock) {
+            cachedApps = fresh
+            cachedAtMs = System.currentTimeMillis()
+        }
+        return fresh
     }
 
     fun openApp(context: Context, query: String): Pair<Boolean, String> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return false to "App name is empty"
-        val installed = queryInstalledApps(context)
-        val match = matchBestApp(trimmed, installed)
-            ?: return false to buildNotFoundMessage(trimmed, installed)
+
+        // Fast path (<5ms): try direct launch intent for well-known packages without full Binder scan.
+        val pm = context.packageManager
+        for (pkg in resolveFastPackages(trimmed)) {
+            if (pkg == context.packageName || SystemGuards.isBlockedPackage(pkg)) continue
+            val fastIntent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() ?: continue
+            fastIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            val ok = runCatching {
+                context.startActivity(fastIntent)
+                true
+            }.getOrDefault(false)
+            if (ok) return true to "Opened $trimmed ($pkg)"
+        }
+
+        // Cached index path (~1-3ms); force-refresh once if cache misses in case an app was just installed.
+        val hadCache = cachedApps != null
+        var installed = queryInstalledApps(context, forceRefresh = false)
+        var match = matchBestApp(trimmed, installed)
+        if (match == null && hadCache) {
+            installed = queryInstalledApps(context, forceRefresh = true)
+            match = matchBestApp(trimmed, installed)
+        }
+        if (match == null) return false to buildNotFoundMessage(trimmed, installed)
         if (SystemGuards.isBlockedPackage(match.packageName)) {
             return false to "Blocked system security app: ${match.label}"
         }
-        val launch = context.packageManager.getLaunchIntentForPackage(match.packageName)
+        val launch = pm.getLaunchIntentForPackage(match.packageName)
             ?: return false to "No launcher activity for ${match.label} (${match.packageName})"
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return runCatching {

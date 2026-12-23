@@ -26,7 +26,9 @@ import android.view.WindowManager
 import android.widget.Toast
 import io.airpilot.android.R
 import io.airpilot.android.agent.AgentOrchestrator
+import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
+import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.capture.AudioStreamer
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
@@ -88,6 +90,8 @@ class AgentForegroundService : Service() {
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private var framePumpJob: Job? = null
+    private var fastPathJob: Job? = null
+    private var liveFastPath: LiveTranscriptFastPath? = null
     private var tts: TextToSpeech? = null
     private var receiverRegistered = false
 
@@ -139,6 +143,7 @@ class AgentForegroundService : Service() {
         ax = access
         ax.dismissEndAlert()
         active = this
+        AppLauncher.warmCacheAsync(applicationContext)
         _status.value = getString(R.string.connecting)
 
         val nm = getSystemService(NotificationManager::class.java)!!
@@ -228,19 +233,22 @@ class AgentForegroundService : Service() {
                 },
                 memory = memoryEngine,
                 onPostActionFramePush = { settledAtMs ->
-                    netMon.refreshFromSystem()
-                    liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
-                    val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
-                        (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
-                    cap.setLowBandwidth(forceLow)
-                    val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 220L) ?: cap.latestFrame()
-                    frame?.let {
-                        liveTransport?.sendScreenFrame(
-                            jpeg = it.jpeg,
-                            force = true,
-                            visualHash = it.visualHash,
-                            uiFingerprint = orchestrator?.latestUiFingerprint().orEmpty(),
-                        )
+                    // Launch asynchronously so Gemini receives toolResponse immediately without waiting on JPEG capture.
+                    scope.launch {
+                        netMon.refreshFromSystem()
+                        liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
+                        val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                            (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
+                        cap.setLowBandwidth(forceLow)
+                        val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 220L) ?: cap.latestFrame()
+                        frame?.let {
+                            liveTransport?.sendScreenFrame(
+                                jpeg = it.jpeg,
+                                force = true,
+                                visualHash = it.visualHash,
+                                uiFingerprint = orchestrator?.latestUiFingerprint().orEmpty(),
+                            )
+                        }
                     }
                 },
                 networkMonitor = netMon,
@@ -339,6 +347,7 @@ class AgentForegroundService : Service() {
         } else {
             "MEDIA_RESOLUTION_LOW"
         }
+        val fastPath = LiveTranscriptFastPath().also { liveFastPath = it }
         val transport = GeminiLiveTransport(
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),
@@ -392,12 +401,29 @@ class AgentForegroundService : Service() {
                     main.post { ov.announce(text) }
                 }
 
+                override fun onUserTranscript(text: String, isFinal: Boolean) {
+                    val utterance = fastPath.appendChunk(text, isFinal)
+                    if (utterance.isBlank()) return
+                    fastPathJob?.cancel()
+                    fastPathJob = scope.launch {
+                        if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
+                        val action = fastPath.tryMatchCandidate(utterance, isFinal) ?: return@launch
+                        main.post { ov.setPillState("⚡ Instant…", 0xff22c55e.toInt()) }
+                        brain.executeFastPathAction(action)
+                        main.post { ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt()) }
+                    }
+                }
+
                 override fun onInterrupted() {
+                    fastPathJob?.cancel()
+                    fastPath.reset()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
                 }
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                    fastPathJob?.cancel()
+                    fastPath.reset()
                     main.post { ov.setPillState("Acting…", 0xff22c55e.toInt()) }
                     scope.launch {
                         val response = brain.executeLiveToolCall(name, args)
@@ -440,6 +466,8 @@ class AgentForegroundService : Service() {
         active = null
         main.removeCallbacksAndMessages(null)
         framePumpJob?.cancel()
+        fastPathJob?.cancel()
+        liveFastPath?.reset()
         orchestrator?.cancel()
         liveTransport?.close()
         audioStreamer?.close()

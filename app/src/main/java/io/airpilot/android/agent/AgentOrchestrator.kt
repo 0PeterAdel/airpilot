@@ -58,11 +58,55 @@ class AgentOrchestrator(
     private val main = Handler(Looper.getMainLooper())
     private val cancelled = AtomicBoolean(false)
     private val liveLoopDetector = LoopDetector()
+    private val recentFastLock = Any()
+    private var recentFastKey: String? = null
+    private var recentFastDetail: String = ""
+    private var recentFastAtMs: Long = 0L
     @Volatile private var latestElements: List<UiElement> = emptyList()
     @Volatile private var lastUiFingerprint: String = ""
     @Volatile private var lastSkillPackage: String = ""
 
     fun latestUiFingerprint(): String = lastUiFingerprint
+
+    private fun recordFastPathExecution(action: AgentAction, detail: String, nowMs: Long = System.currentTimeMillis()) {
+        val key = LiveTranscriptFastPath.canonicalKey(action) ?: return
+        synchronized(recentFastLock) {
+            recentFastKey = key
+            recentFastDetail = detail
+            recentFastAtMs = nowMs
+        }
+    }
+
+    internal fun checkRecentFastPathHit(action: AgentAction, nowMs: Long = System.currentTimeMillis()): String? {
+        val key = LiveTranscriptFastPath.canonicalKey(action) ?: return null
+        return synchronized(recentFastLock) {
+            if (recentFastKey == key && nowMs - recentFastAtMs < LiveTranscriptFastPath.COOLDOWN_MS) {
+                recentFastDetail
+            } else {
+                null
+            }
+        }
+    }
+
+    suspend fun executeFastPathAction(action: AgentAction): ActionOutcome {
+        val preRev = service.currentUiRevision()
+        val prePkg = service.currentTarget()?.appPackage
+        val outcome = executeAction(action)
+        if (outcome.ok) {
+            recordFastPathExecution(action, outcome.detail)
+        }
+        if (outcome.mutatesScreen) {
+            val appSwitch = expectsAppSwitch(action)
+            service.awaitUiSettle(
+                sinceRevision = preRev,
+                expectPackageChangeFrom = if (appSwitch) prePkg else null,
+                minSettleMs = if (appSwitch) 45L else 55L,
+                maxWaitMs = if (appSwitch) 360L else 280L,
+            )
+            onPostActionFramePush(System.currentTimeMillis())
+        }
+        return outcome
+    }
 
     fun cancel() {
         cancelled.set(true)
@@ -277,6 +321,19 @@ class AgentOrchestrator(
     suspend fun executeLiveToolCall(name: String, args: JSONObject): JSONObject {
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
+        val fastHit = checkRecentFastPathHit(action)
+        if (fastHit != null) {
+            val refreshed = refreshUiElements()
+            val activePkg = service.currentTarget()?.appPackage ?: "unknown"
+            val uiSummary = UiTreeExtractor.formatTable(refreshed.take(30), screenBounds.width(), screenBounds.height())
+            return JSONObject()
+                .put("ok", true)
+                .put("detail", "Already completed via live fast-path: $fastHit")
+                .put("fast_path_dedup", true)
+                .put("active_app", activePkg)
+                .put("screen_changed", true)
+                .put("ui_elements", uiSummary)
+        }
         val preRev = service.currentUiRevision()
         val prePkg = service.currentTarget()?.appPackage
         val outcome = executeAction(action)
@@ -285,12 +342,12 @@ class AgentOrchestrator(
             service.awaitUiSettle(
                 sinceRevision = preRev,
                 expectPackageChangeFrom = if (appSwitch) prePkg else null,
-                minSettleMs = if (appSwitch) 100L else 65L,
-                maxWaitMs = if (appSwitch) 850L else 340L,
+                minSettleMs = if (appSwitch) 45L else 55L,
+                maxWaitMs = if (appSwitch) 360L else 280L,
             )
             onPostActionFramePush(System.currentTimeMillis())
         } else {
-            delay(25L)
+            delay(20L)
         }
         val refreshed = refreshUiElements()
         val activePkg = service.currentTarget()?.appPackage ?: "unknown"

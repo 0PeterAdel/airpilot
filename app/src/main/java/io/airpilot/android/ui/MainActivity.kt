@@ -35,6 +35,7 @@ import io.airpilot.android.R
 import io.airpilot.android.accessibility.AccessibilityHealth
 import io.airpilot.android.accessibility.AccessibilityState
 import io.airpilot.android.accessibility.ShizukuRebinder
+import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.ProviderType
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
         ControlAccessibilityService.addStatusListener(accessibilityListener)
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
         KeepAliveService.sync(this)
+        AppLauncher.warmCacheAsync(applicationContext)
 
         val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
         showStage(initial)

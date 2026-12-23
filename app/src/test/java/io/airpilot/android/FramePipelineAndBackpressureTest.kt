@@ -225,4 +225,29 @@ class FramePipelineAndBackpressureTest {
         assertEquals(1, errors.size)
         transport.close()
     }
+
+    @Test
+    fun geminiLiveParsesInputTranscriptionCamelAndSnakeCase() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val transport = GeminiLiveTransport(
+            model = "gemini-live-1",
+            apiKey = "fake",
+            callbacks = object : GeminiLiveTransport.Callbacks {
+                override fun onReady() = Unit
+                override fun onAudioOut(pcm24k: ByteArray) = Unit
+                override fun onTranscript(text: String) = Unit
+                override fun onUserTranscript(text: String, isFinal: Boolean) {
+                    events += text to isFinal
+                }
+                override fun onInterrupted() = Unit
+                override fun onToolCall(callId: String, name: String, args: JSONObject) = Unit
+                override fun onError(message: String) = Unit
+                override fun onClosed() = Unit
+            },
+        )
+        transport.handleServerMessage("""{"serverContent":{"inputTranscription":{"text":"افتح "}}}""")
+        transport.handleServerMessage("""{"server_content":{"input_transcription":{"text":"واتساب"},"turn_complete":true}}""")
+        assertEquals(listOf("افتح " to false, "واتساب" to true), events)
+        transport.close()
+    }
 }
