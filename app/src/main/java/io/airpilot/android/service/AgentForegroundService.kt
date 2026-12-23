@@ -101,6 +101,7 @@ class AgentForegroundService : Service() {
     private lateinit var screenBounds: Rect
 
     private var overlay: OverlayManager? = null
+    private var activeGestures: GestureDispatcher? = null
     private var capturer: FrameCapturer? = null
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null
@@ -216,7 +217,7 @@ class AgentForegroundService : Service() {
                 useAnswerCard = config.useAnswerCard,
                 onStopRequested = { main.post { stopSession("Stopped") } },
             ).also { overlay = it }
-            val gestures = GestureDispatcher(ax, screenBounds, ov)
+            val gestures = GestureDispatcher(ax, screenBounds, ov).also { activeGestures = it }
             val memoryEngine = if (config.memoryEnabled) MemoryEngine(MemoryDatabase(this)) else null
             val netMon = NetworkQualityMonitor(this).also {
                 it.refreshFromSystem()
@@ -340,6 +341,7 @@ class AgentForegroundService : Service() {
         }
         ov.connected(voice = false)
         ov.targetChanged(true)
+        ov.setCursorBusy(true)
         ov.setPillState(getString(R.string.working), 0xff3b82f6.toInt())
         _status.value = getString(R.string.working)
 
@@ -370,7 +372,11 @@ class AgentForegroundService : Service() {
                 Log.i("AirPilot", "Fallback from $from to $to ($reason)")
             }
             val thinking = VisionProviderFactory.createThinking(config)
-            val result = brain.runSmartVisionTask(task, provider, thinking)
+            val result = try {
+                brain.runSmartVisionTask(task, provider, thinking)
+            } finally {
+                main.post { ov.setCursorBusy(false) }
+            }
             pulseJob.cancel()
             VoiceLevels.reset()
             main.post { stopSession(result, timedOut = false) }
@@ -468,9 +474,20 @@ class AgentForegroundService : Service() {
                     fastPathJob = scope.launch {
                         if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
                         val action = fastPath.tryMatchCandidate(utterance, isFinal) ?: return@launch
-                        main.post { ov.setPillState("⚡ Instant…", 0xff22c55e.toInt()) }
-                        brain.executeFastPathAction(action)
-                        main.post { ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt()) }
+                        main.post {
+                            ov.setCursorBusy(true)
+                            ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
+                        }
+                        try {
+                            brain.executeFastPathAction(action)
+                        } finally {
+                            main.post {
+                                if (active === this@AgentForegroundService) {
+                                    ov.setCursorBusy(false)
+                                    ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -479,16 +496,28 @@ class AgentForegroundService : Service() {
                     fastPath.reset()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
+                    main.post { ov.setCursorBusy(false) }
                 }
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
                     fastPathJob?.cancel()
                     fastPath.reset()
-                    main.post { ov.setPillState("Acting…", 0xff22c55e.toInt()) }
+                    main.post {
+                        ov.setCursorBusy(true)
+                        ov.setPillState("Acting…", 0xff22c55e.toInt())
+                    }
                     scope.launch {
-                        val response = brain.executeLiveToolCall(name, args)
-                        liveTransport?.sendToolResponse(callId, name, response)
-                        main.post { ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt()) }
+                        try {
+                            val response = brain.executeLiveToolCall(name, args)
+                            liveTransport?.sendToolResponse(callId, name, response)
+                        } finally {
+                            main.post {
+                                if (active === this@AgentForegroundService) {
+                                    ov.setCursorBusy(false)
+                                    ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -513,8 +542,11 @@ class AgentForegroundService : Service() {
 
     fun onHumanTouchTakeover() {
         if (active !== this) return
-        // Immediately stop assistant audio playback and cancel any pending Smart Vision turn.
+        // Immediately stop assistant audio playback and politely yield the cursor when the user touches the screen.
         audioStreamer?.flushPlayback()
+        if (activeGestures?.isDispatching() != true) {
+            main.post { overlay?.returnCursorToDock() }
+        }
         if (liveTransport == null) {
             orchestrator?.cancel()
             main.post { overlay?.announce("Paused: human touch detected") }
@@ -524,6 +556,7 @@ class AgentForegroundService : Service() {
     fun stopSession(reason: String? = null, timedOut: Boolean = false) {
         if (active !== this) return
         active = null
+        activeGestures = null
         main.removeCallbacksAndMessages(null)
         framePumpJob?.cancel()
         fastPathJob?.cancel()

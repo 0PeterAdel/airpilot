@@ -42,4 +42,12 @@ class PointerViewTest {
             PointerView.DOCK_SCALE > 0.5f && PointerView.DOCK_SCALE < 0.8f,
         )
     }
+
+    @Test
+    fun `IDLE_PARK_DELAY_MS waits patiently so consecutive actions glide without yo-yoing`() {
+        assertTrue(
+            "Expected IDLE_PARK_DELAY_MS >= 2500ms, got ${PointerView.IDLE_PARK_DELAY_MS}",
+            PointerView.IDLE_PARK_DELAY_MS >= 2500L,
+        )
+    }
 }

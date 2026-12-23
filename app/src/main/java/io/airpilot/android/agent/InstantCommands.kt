@@ -11,12 +11,19 @@ package io.airpilot.android.agent
  */
 object InstantCommands {
     private val SCROLL_DOWN = Regex(
-        "^(scroll\\s+down|swipe\\s+up|page\\s+down|انزل(\\s+لتحت|\\s+تحت|\\s+شوية)?|مرر\\s+للأسفل|مرر\\s+لاسفل)$",
+        "^(scroll(?:\\s+down)?|swipe\\s+up|page\\s+down|اسكرول|سكرول|اسكرول\\s+لتحت|سكرول\\s+لتحت|انزل(\\s+لتحت|\\s+تحت|\\s+شوية)?|مرر\\s+للأسفل|مرر\\s+لاسفل)$",
         RegexOption.IGNORE_CASE,
     )
     private val SCROLL_UP = Regex(
-        "^(scroll\\s+up|swipe\\s+down|page\\s+up|اطلع(\\s+لفوق|\\s+فوق|\\s+شوية)?|مرر\\s+للأعلى|مرر\\s+لاعلى)$",
+        "^(scroll\\s+up|swipe\\s+down|page\\s+up|اسكرول\\s+لفوق|سكرول\\s+لفوق|اطلع(\\s+لفوق|\\s+فوق|\\s+شوية)?|مرر\\s+للأعلى|مرر\\s+لاعلى)$",
         RegexOption.IGNORE_CASE,
+    )
+    private val REPEATED_SCROLL_EN = Regex(
+        "^(?:scroll|swipe)\\s*(down|up)?\\s+(\\d+|once|twice|one|two|three|four|five|six|seven|eight|nine|ten)(?:\\s+times?)?$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val REPEATED_SCROLL_AR = Regex(
+        "^(اسكرول|سكرول|انزل|اطلع|مرر)(?:\\s+(لتحت|تحت|للأسفل|لاسفل|لفوق|فوق|للأعلى|لاعلى))?\\s+(مرتين|مرة|مره|(?:\\d+|تلات|تلاته|تلاتة|ثلاث|ثلاثه|ثلاثة|اربع|أربع|اربعه|اربعة|أربعه|أربعة|خمس|خمسه|خمسة|ست|سته|ستة|سبع|سبعه|سبعة|تمن|تمنيه|ثمان|ثماني|ثمانيه|ثمانية|تسع|تسعه|تسعة|عشر|عشره|عشرة)(?:\\s+مرات)?)$",
     )
     private val GO_BACK = Regex(
         "^(go\\s+back|back|ارجع(\\s+لورا|\\s+ورا)?|رجوع|للخلف)$",
@@ -74,9 +81,10 @@ object InstantCommands {
         if (text.isEmpty() || text.length > 90) return null
 
         // Direct device & settings shortcuts (evaluated before generic open_app)
+        matchRepeatedScroll(text)?.let { return listOf(it) }
         when {
-            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 200L))
-            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 200L))
+            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L))
+            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L))
             GO_BACK.matches(text) -> return listOf(AgentAction.PressKey("back"))
             GO_HOME.matches(text) -> return listOf(AgentAction.PressKey("home"))
             OPEN_DRAWER.matches(text) -> return listOf(AgentAction.PressKey("app_drawer"))
@@ -128,6 +136,63 @@ object InstantCommands {
             if (hasMultiStepAr) null else listOf(AgentAction.OpenApp(appQuery))
         } else {
             null
+        }
+    }
+
+    internal fun matchRepeatedScroll(raw: String): AgentAction.Swipe? {
+        val normalized = normalizeDigits(raw.trim())
+        REPEATED_SCROLL_EN.matchEntire(normalized)?.let { m ->
+            val dirRaw = m.groupValues[1].lowercase()
+            val count = parseRepeatCount(m.groupValues[2]) ?: return null
+            val isSwipe = normalized.lowercase().startsWith("swipe")
+            val isUp = if (isSwipe) dirRaw == "down" else dirRaw == "up"
+            return if (isUp) {
+                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
+            } else {
+                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
+            }
+        }
+        REPEATED_SCROLL_AR.matchEntire(normalized)?.let { m ->
+            val verb = m.groupValues[1]
+            val dirWord = m.groupValues[2]
+            val countToken = m.groupValues[3].replace(Regex("\\s+مرات$"), "").trim()
+            val count = parseRepeatCount(countToken) ?: return null
+            val isUp = verb == "اطلع" || dirWord in setOf("لفوق", "فوق", "للأعلى", "لاعلى")
+            return if (isUp) {
+                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
+            } else {
+                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
+            }
+        }
+        return null
+    }
+
+    private fun normalizeDigits(input: String): String = buildString(input.length) {
+        for (ch in input) {
+            when (ch) {
+                in '٠'..'٩' -> append('0' + (ch - '٠'))
+                in '۰'..'۹' -> append('0' + (ch - '۰'))
+                else -> append(ch)
+            }
+        }
+    }
+
+    internal fun parseRepeatCount(token: String?): Int? {
+        val t = normalizeDigits(token.orEmpty()).trim().lowercase()
+        if (t.isEmpty()) return null
+        t.toIntOrNull()?.let { return it.coerceIn(1, 10) }
+        return when (t) {
+            "once", "one", "مرة", "مره" -> 1
+            "twice", "two", "مرتين" -> 2
+            "three", "تلات", "تلاته", "تلاتة", "ثلاث", "ثلاثه", "ثلاثة" -> 3
+            "four", "اربع", "أربع", "اربعه", "اربعة", "أربعه", "أربعة" -> 4
+            "five", "خمس", "خمسه", "خمسة" -> 5
+            "six", "ست", "سته", "ستة" -> 6
+            "seven", "سبع", "سبعه", "سبعة" -> 7
+            "eight", "تمن", "تمنيه", "ثمان", "ثماني", "ثمانيه", "ثمانية" -> 8
+            "nine", "تسع", "تسعه", "تسعة" -> 9
+            "ten", "عشر", "عشره", "عشرة" -> 10
+            else -> null
         }
     }
 }

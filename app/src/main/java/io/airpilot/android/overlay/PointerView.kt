@@ -29,7 +29,8 @@ import kotlin.math.sin
  */
 internal class PointerView(context: Context) : FrameLayout(context) {
     companion object {
-        internal const val IDLE_PARK_DELAY_MS = 850L
+        // Patient idle delay so consecutive actions glide target-to-target instead of yo-yoing back.
+        internal const val IDLE_PARK_DELAY_MS = 3200L
         internal const val TIP_OFFSET_DP = 12f
         internal const val GLIDER_CENTER_X_DP = 21.5f
         internal const val GLIDER_CENTER_Y_DP = 22.0f
@@ -57,8 +58,6 @@ internal class PointerView(context: Context) : FrameLayout(context) {
         }
     }
 
-    var onDockStateChanged: ((docked: Boolean) -> Unit)? = null
-
     private val density = resources.displayMetrics.density
     private val mainHandler = Handler(Looper.getMainLooper())
     private val fluidEase = PathInterpolator(0.22f, 1f, 0.36f, 1f)
@@ -73,6 +72,7 @@ internal class PointerView(context: Context) : FrameLayout(context) {
     private var anchorX = 0f
     private var anchorY = 0f
     private var active = false
+    private var busy = false
     private var parked = true
     private var returningToDock = false
     private var breathePhase = 0f
@@ -196,6 +196,7 @@ internal class PointerView(context: Context) : FrameLayout(context) {
 
     fun hide() {
         active = false
+        busy = false
         returningToDock = false
         mainHandler.removeCallbacks(parkRunnable)
         breatheAnim.cancel()
@@ -203,6 +204,28 @@ internal class PointerView(context: Context) : FrameLayout(context) {
         cursorCanvas.cancelAnimators()
         cursorCanvas.visibility = View.INVISIBLE
         greetingChip.dismiss()
+    }
+
+    /**
+     * Marks whether the agent is actively executing a tool call / multi-step turn.
+     * While busy, idle parking is suppressed so the cursor never rushes back mid-task.
+     */
+    fun setBusy(isBusy: Boolean) {
+        busy = isBusy
+        if (isBusy) {
+            mainHandler.removeCallbacks(parkRunnable)
+        } else if (active && !parked && !returningToDock) {
+            scheduleIdlePark(IDLE_PARK_DELAY_MS)
+        }
+    }
+
+    /** Immediately yields the screen back to the user and glides politely into the pill. */
+    fun returnToDockNow() {
+        busy = false
+        mainHandler.removeCallbacks(parkRunnable)
+        if (active && (!parked || returningToDock)) {
+            parkAtDock(animate = true)
+        }
     }
 
     fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 110L) {
@@ -217,7 +240,6 @@ internal class PointerView(context: Context) : FrameLayout(context) {
         returningToDock = false
         if (parked) {
             parked = false
-            onDockStateChanged?.invoke(false)
         }
         anchorX = x - TIP_OFFSET_DP * density
         anchorY = y - TIP_OFFSET_DP * density
@@ -260,7 +282,6 @@ internal class PointerView(context: Context) : FrameLayout(context) {
         returningToDock = false
         if (parked) {
             parked = false
-            onDockStateChanged?.invoke(false)
         }
         val sx = fromX - TIP_OFFSET_DP * density
         val sy = fromY - TIP_OFFSET_DP * density
@@ -309,7 +330,9 @@ internal class PointerView(context: Context) : FrameLayout(context) {
 
     private fun scheduleIdlePark(delayMs: Long) {
         mainHandler.removeCallbacks(parkRunnable)
-        mainHandler.postDelayed(parkRunnable, delayMs)
+        if (!busy) {
+            mainHandler.postDelayed(parkRunnable, delayMs)
+        }
     }
 
     private fun parkAtDock(animate: Boolean) {
@@ -335,7 +358,6 @@ internal class PointerView(context: Context) : FrameLayout(context) {
                     returningToDock = false
                     if (!active) return@withEndAction
                     parked = true
-                    onDockStateChanged?.invoke(true)
                     startBreatheIfIdle()
                 }
                 .start()
@@ -347,7 +369,6 @@ internal class PointerView(context: Context) : FrameLayout(context) {
             cursorCanvas.scaleX = DOCK_SCALE
             cursorCanvas.scaleY = DOCK_SCALE
             cursorCanvas.alpha = 1f
-            onDockStateChanged?.invoke(true)
             startBreatheIfIdle()
         }
     }

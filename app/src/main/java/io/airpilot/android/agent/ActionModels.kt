@@ -88,6 +88,7 @@ sealed class AgentAction {
         val toX: Double,
         val toY: Double,
         val durationMs: Long = 240L,
+        val count: Int = 1,
     ) : AgentAction() {
         override val typeName = "swipe"
     }
@@ -268,17 +269,19 @@ object ActionParser {
                 val tx = obj.optDouble("to_x", obj.optDouble("x2", Double.NaN))
                 val ty = obj.optDouble("to_y", obj.optDouble("y2", Double.NaN))
                 val dur = obj.optLong("duration_ms", 240L).coerceIn(80L, 1200L)
+                val count = obj.optInt("count", obj.optInt("times", obj.optInt("repeats", 1))).coerceIn(1, 10)
                 if (fx.isFinite() && fy.isFinite() && tx.isFinite() && ty.isFinite()) {
-                    AgentAction.Swipe(fx, fy, tx, ty, dur)
+                    AgentAction.Swipe(fx, fy, tx, ty, dur, count = count)
                 } else null
             }
             "scroll" -> {
                 val dir = obj.optString("direction", "down").trim().lowercase()
+                val count = obj.optInt("count", obj.optInt("times", obj.optInt("repeats", 1))).coerceIn(1, 10)
                 when (dir) {
-                    "down" -> AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L)
-                    "up" -> AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L)
-                    "left" -> AgentAction.Swipe(800.0, 500.0, 200.0, 500.0, 200L)
-                    "right" -> AgentAction.Swipe(200.0, 500.0, 800.0, 500.0, 200L)
+                    "down" -> AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
+                    "up" -> AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
+                    "left" -> AgentAction.Swipe(800.0, 500.0, 200.0, 500.0, 200L, count = count)
+                    "right" -> AgentAction.Swipe(200.0, 500.0, 800.0, 500.0, 200L, count = count)
                     else -> null
                 }
             }
@@ -360,12 +363,12 @@ object ActionParser {
         put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Submit/Enter after typing (default true)")), listOf("label", "text")))
         put(tool("search_in_app", "Search inside an app in ONE step (uses instant deep-links for YouTube, Maps, Play Store, Web; opens app + Search bar + types for others). Leave app empty for the current app.", mapOf("app" to prop("string", "Optional app name in English or Arabic"), "query" to prop("string", "Search query")), listOf("query")))
         put(tool("scroll_to_text", "Scroll locally up to max_swipes times until a visible label appears in the UI tree, then optionally tap it — zero extra API round-trips.", mapOf("label" to prop("string", "Target visible label"), "direction" to prop("string", "down, up, left, or right"), "max_swipes" to prop("integer", "Max swipes 1..6 (default 5)"), "tap_when_found" to prop("boolean", "Tap element once found (default true)")), listOf("label")))
-        put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
+        put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("count", prop("integer", "Optional repeat count (1..10) for scroll")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
         put(tool("device_shortcut", "Run an instant Android shortcut: set_timer (value=seconds or '5m'), set_alarm (value='HH:MM'), open_dialer (prefills number only, never auto-calls), or media_control (value=play_pause|next|previous|volume_up|volume_down|mute).", mapOf("kind" to prop("string", "set_timer, set_alarm, open_dialer, or media_control"), "value" to prop("string", "Duration, HH:MM, phone number, or media command"), "label" to prop("string", "Optional timer/alarm label")), listOf("kind")))
         put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id")), listOf("element_id")))
         put(tool("tap", "Tap a coordinate on a 0..1000 normalized screen grid (0,0 top-left; 1000,1000 bottom-right).", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "long_press" to prop("boolean", "True for long press")), listOf("x", "y")))
-        put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y")), listOf("from_x", "from_y", "to_x", "to_y")))
-        put(tool("scroll", "Scroll the screen in a direction.", mapOf("direction" to prop("string", "down, up, left, or right")), listOf("direction")))
+        put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y"), "count" to prop("integer", "Optional consecutive swipe count (1..10, default 1)")), listOf("from_x", "from_y", "to_x", "to_y")))
+        put(tool("scroll", "Scroll the screen in a direction. Pass count (1..10) directly when the user asks to scroll multiple times (e.g. 'scroll 5 times' / 'اسكرول 5 مرات').", mapOf("direction" to prop("string", "down, up, left, or right"), "count" to prop("integer", "Number of consecutive scrolls (1..10, default 1)")), listOf("direction")))
         put(tool("type_text", "Type text into the currently focused input field.", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
         put(tool("press_back", "Press Android system Back.", emptyMap(), emptyList()))
         put(tool("press_home", "Return to Android Home screen.", emptyMap(), emptyList()))

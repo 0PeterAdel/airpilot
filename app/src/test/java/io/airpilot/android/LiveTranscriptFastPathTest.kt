@@ -83,4 +83,16 @@ class LiveTranscriptFastPathTest {
             LiveTranscriptFastPath.canonicalKey(AgentAction.OpenApp("YouTube")),
         )
     }
+
+    @Test
+    fun `defers scroll until final and distinguishes repeat count in canonicalKey`() {
+        val fastPath = LiveTranscriptFastPath { 5_000L }
+        assertNull(fastPath.tryMatchCandidate("اسكرول", isFinal = false))
+        val scroll5 = fastPath.tryMatchCandidate("اسكرول 5 مرات", isFinal = true) as AgentAction.Swipe
+        assertEquals(5, scroll5.count)
+
+        val k1 = LiveTranscriptFastPath.canonicalKey(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = 1))
+        val k5 = LiveTranscriptFastPath.canonicalKey(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = 5))
+        assertTrue("Expected distinct keys for count=1 vs count=5", k1 != k5)
+    }
 }

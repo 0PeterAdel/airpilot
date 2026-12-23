@@ -47,7 +47,7 @@ class LiveTranscriptFastPath(
                     action.toX < action.fromX -> "left"
                     else -> "right"
                 }
-                "swipe:$dir"
+                "swipe:$dir:${action.count}"
             }
             is AgentAction.SearchInApp -> "search_app:${AppLauncher.normalizeForDedup(action.app)}:${AppLauncher.normalizeForDedup(action.query)}"
             is AgentAction.WebSearch -> "web_search:${AppLauncher.normalizeForDedup(action.query)}"
@@ -58,10 +58,10 @@ class LiveTranscriptFastPath(
             is AgentAction.OpenApp,
             is AgentAction.OpenSettings,
             is AgentAction.PressKey,
-            is AgentAction.Swipe,
             -> true
             is AgentAction.DeviceShortcut -> action.kind.trim().lowercase() in setOf("set_timer", "set_alarm", "media_control")
-            // Defer open-ended queries until the utterance is final so we never search mid-sentence.
+            // Defer swipes/scrolls and open-ended queries until final so "اسكرول..." never fires 1 before "5 مرات".
+            is AgentAction.Swipe,
             is AgentAction.SearchInApp,
             is AgentAction.WebSearch,
             -> isFinal
