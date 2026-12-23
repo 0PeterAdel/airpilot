@@ -299,12 +299,33 @@ object AppLauncher {
         return fresh
     }
 
-    fun openApp(context: Context, query: String): Pair<Boolean, String> {
+    fun openApp(
+        context: Context,
+        query: String,
+        preferredPackage: String? = null,
+    ): Pair<Boolean, String> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return false to "App name is empty"
 
-        // Fast path (<5ms): try direct launch intent for well-known packages without full Binder scan.
         val pm = context.packageManager
+
+        // Learned preference path (<3ms): honor the user's explicit/learned app choice first.
+        if (!preferredPackage.isNullOrBlank() &&
+            preferredPackage != context.packageName &&
+            !SystemGuards.isBlockedPackage(preferredPackage)
+        ) {
+            val prefIntent = runCatching { pm.getLaunchIntentForPackage(preferredPackage) }.getOrNull()
+            if (prefIntent != null) {
+                prefIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                val ok = runCatching {
+                    context.startActivity(prefIntent)
+                    true
+                }.getOrDefault(false)
+                if (ok) return true to "Opened $trimmed ($preferredPackage)"
+            }
+        }
+
+        // Fast path (<5ms): try direct launch intent for well-known packages without full Binder scan.
         for (pkg in resolveFastPackages(trimmed)) {
             if (pkg == context.packageName || SystemGuards.isBlockedPackage(pkg)) continue
             val fastIntent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() ?: continue

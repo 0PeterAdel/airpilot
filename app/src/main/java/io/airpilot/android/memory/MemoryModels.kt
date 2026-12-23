@@ -18,6 +18,7 @@ data class MemoryFact(
     val createdAt: Long,
     val lastUsedAt: Long = createdAt,
     val uses: Int = 0,
+    val category: String = "general",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -27,6 +28,7 @@ data class MemoryFact(
         .put("createdAt", createdAt)
         .put("lastUsedAt", lastUsedAt)
         .put("uses", uses)
+        .put("category", category)
 
     companion object {
         fun fromJson(o: JSONObject): MemoryFact? {
@@ -40,6 +42,38 @@ data class MemoryFact(
                 createdAt = o.optLong("createdAt", 0L),
                 lastUsedAt = o.optLong("lastUsedAt", 0L),
                 uses = o.optInt("uses", 0),
+                category = o.optString("category", "general").trim().ifEmpty { "general" },
+            )
+        }
+    }
+}
+
+/** Learned user preference mapping an ambiguous alias (e.g., "whatsapp") to a specific package. */
+data class PreferredApp(
+    val alias: String,
+    val packageName: String,
+    val label: String = "",
+    val uses: Int = 1,
+    val updatedAt: Long = 0L,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("alias", alias)
+        .put("packageName", packageName)
+        .put("label", label)
+        .put("uses", uses)
+        .put("updatedAt", updatedAt)
+
+    companion object {
+        fun fromJson(o: JSONObject): PreferredApp? {
+            val alias = o.optString("alias", "").trim()
+            val pkg = o.optString("packageName", "").trim()
+            if (alias.isEmpty() || pkg.isEmpty()) return null
+            return PreferredApp(
+                alias = alias,
+                packageName = pkg,
+                label = o.optString("label", "").trim(),
+                uses = o.optInt("uses", 1).coerceAtLeast(1),
+                updatedAt = o.optLong("updatedAt", 0L),
             )
         }
     }
@@ -128,18 +162,21 @@ data class MemorySnapshot(
     val facts: List<MemoryFact> = emptyList(),
     val playbooks: List<AppPlaybook> = emptyList(),
     val episodes: List<TaskEpisode> = emptyList(),
+    val preferredApps: List<PreferredApp> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("version", 1)
+        .put("version", 2)
         .put("facts", JSONArray().apply { facts.forEach { put(it.toJson()) } })
         .put("playbooks", JSONArray().apply { playbooks.forEach { put(it.toJson()) } })
         .put("episodes", JSONArray().apply { episodes.forEach { put(it.toJson()) } })
+        .put("preferredApps", JSONArray().apply { preferredApps.forEach { put(it.toJson()) } })
 
     companion object {
         fun fromJson(o: JSONObject): MemorySnapshot = MemorySnapshot(
             facts = o.optJSONArray("facts").mapObjects(MemoryFact::fromJson),
             playbooks = o.optJSONArray("playbooks").mapObjects(AppPlaybook::fromJson),
             episodes = o.optJSONArray("episodes").mapObjects(TaskEpisode::fromJson),
+            preferredApps = o.optJSONArray("preferredApps").mapObjects(PreferredApp::fromJson),
         )
     }
 }
