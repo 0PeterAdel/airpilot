@@ -132,6 +132,29 @@ sealed class AgentAction {
         override val typeName = "forget_memory"
     }
 
+    data class ScheduleTask(
+        val title: String,
+        val prompt: String,
+        val scheduleType: String = "daily",
+        val timeOfDay: String = "08:00",
+        val intervalMinutes: Int = 60,
+        val daysOfWeek: String = "",
+        val delayMinutes: Int = 0,
+        val lockPolicy: String = "run_on_unlock",
+        val requireWifi: Boolean = false,
+        val minBatteryPct: Int = 15,
+    ) : AgentAction() {
+        override val typeName = "schedule_task"
+    }
+
+    data object ListScheduledTasks : AgentAction() {
+        override val typeName = "list_scheduled_tasks"
+    }
+
+    data class CancelScheduledTask(val query: String) : AgentAction() {
+        override val typeName = "cancel_scheduled_task"
+    }
+
     data class Wait(val ms: Long) : AgentAction() {
         override val typeName = "wait"
     }
@@ -327,6 +350,31 @@ object ActionParser {
                 val q = obj.optString("query", obj.optString("fact", obj.optString("text", ""))).trim()
                 if (q.isNotEmpty()) AgentAction.ForgetMemory(q) else null
             }
+            "schedule_task", "create_schedule", "add_schedule" -> {
+                val prompt = obj.optString("prompt", obj.optString("task", obj.optString("instruction", ""))).trim()
+                val title = obj.optString("title", obj.optString("name", prompt.take(36))).trim().ifEmpty { "Scheduled task" }
+                if (prompt.isEmpty()) {
+                    null
+                } else {
+                    AgentAction.ScheduleTask(
+                        title = title,
+                        prompt = prompt,
+                        scheduleType = obj.optString("schedule_type", obj.optString("repeat", "daily")).trim().lowercase(),
+                        timeOfDay = obj.optString("time_of_day", obj.optString("time", "08:00")).trim(),
+                        intervalMinutes = obj.optInt("interval_minutes", 60).coerceIn(15, 1440),
+                        daysOfWeek = obj.optString("days_of_week", obj.optString("days", "")).trim(),
+                        delayMinutes = obj.optInt("delay_minutes", 0).coerceAtLeast(0),
+                        lockPolicy = obj.optString("lock_policy", "run_on_unlock").trim().lowercase(),
+                        requireWifi = obj.optBoolean("require_wifi", false),
+                        minBatteryPct = obj.optInt("min_battery_pct", 15).coerceIn(0, 100),
+                    )
+                }
+            }
+            "list_scheduled_tasks", "list_schedules" -> AgentAction.ListScheduledTasks
+            "cancel_scheduled_task", "delete_scheduled_task", "remove_schedule" -> {
+                val q = obj.optString("query", obj.optString("title", obj.optString("id", ""))).trim()
+                if (q.isNotEmpty()) AgentAction.CancelScheduledTask(q) else null
+            }
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -378,6 +426,9 @@ object ActionParser {
         put(tool("save_memory", "Proactively save a durable user preference, habit, correction, profile detail, or preferred app choice to private on-device SQLite memory (like ChatGPT Memory). Never save passwords, OTPs, keys, or banking info.", mapOf("fact" to prop("string", "Concise durable fact or preference to remember"), "category" to prop("string", "One of: preference, profile, app, routine, contact, general"), "pinned" to prop("boolean", "Pin important preferences to always include in context"), "preferred_alias" to prop("string", "Optional ambiguous app name like 'whatsapp'"), "preferred_package" to prop("string", "Optional preferred Android package like 'com.whatsapp.w4b'")), emptyList()))
         put(tool("recall_memory", "Search private on-device memory for past facts, preferred apps, playbooks, and recent tasks. Leave query empty to list top memories.", mapOf("query" to prop("string", "Optional keyword or topic to search")), emptyList()))
         put(tool("forget_memory", "Remove matching facts or preferred app mappings from private on-device memory when the user asks you to forget something.", mapOf("query" to prop("string", "Topic, fact, or app alias to forget")), listOf("query")))
+        put(tool("schedule_task", "Schedule an autonomous recurring or one-time task on the phone (e.g., hourly checks, daily morning briefings, weekly jobs, or delayed reminders) with smart lock-screen handling.", mapOf("title" to prop("string", "Short task title"), "prompt" to prop("string", "Exact instruction AirPilot will run when triggered"), "schedule_type" to prop("string", "once, interval, daily, or weekly"), "time_of_day" to prop("string", "HH:MM (24h) for daily/weekly schedules"), "interval_minutes" to prop("integer", "Minutes between runs for interval (15..1440, e.g. 60 for hourly)"), "days_of_week" to prop("string", "English/Arabic days for weekly (e.g. 'mon,wed,fri' or 'الأحد,الخميس')"), "delay_minutes" to prop("integer", "Delay in minutes from now for one-time tasks"), "lock_policy" to prop("string", "run_on_unlock (default), notify_only, or skip_if_locked"), "require_wifi" to prop("boolean", "Only run when on Wi-Fi"), "min_battery_pct" to prop("integer", "Skip below this battery % unless charging (default 15)")), listOf("title", "prompt")))
+        put(tool("list_scheduled_tasks", "List all scheduled tasks with their schedule, lock policy, and latest run status.", emptyMap(), emptyList()))
+        put(tool("cancel_scheduled_task", "Cancel and delete scheduled tasks matching a title, keyword, or ID.", mapOf("query" to prop("string", "Task title, keyword, or ID")), listOf("query")))
         put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
     }
 

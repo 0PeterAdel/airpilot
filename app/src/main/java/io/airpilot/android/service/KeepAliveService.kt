@@ -9,16 +9,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import io.airpilot.android.R
 import io.airpilot.android.accessibility.AccessibilityHealth
 import io.airpilot.android.accessibility.SecureSettingsRebinder
 import io.airpilot.android.providers.ProviderStore
+import io.airpilot.android.scheduler.ScheduledTaskDatabase
+import io.airpilot.android.scheduler.TaskRunStatus
 import io.airpilot.android.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +65,27 @@ class KeepAliveService : Service() {
     }
 
     private val healScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var unlockReceiverRegistered = false
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT) return
+            if (AgentForegroundService.active != null) return
+            val access = ControlAccessibilityService.instance ?: return
+            if (!access.canTakeScreenshotNow()) return
+            val db = ScheduledTaskDatabase(applicationContext)
+            val nextPending = db.loadPendingUnlockTasks().firstOrNull() ?: return
+            val now = System.currentTimeMillis()
+            db.setPendingUnlock(nextPending.id, false)
+            db.markRunResult(nextPending.id, TaskRunStatus.RUNNING, "Running after unlock…", now, now)
+            runCatching {
+                ContextCompat.startForegroundService(
+                    applicationContext,
+                    AgentForegroundService.scheduledTaskIntent(applicationContext, nextPending),
+                )
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -91,6 +117,16 @@ class KeepAliveService : Service() {
         }
 
         isRunning = true
+        if (!unlockReceiverRegistered) {
+            val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(unlockReceiver, filter, RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(unlockReceiver, filter)
+            }
+            unlockReceiverRegistered = true
+        }
         if (ControlAccessibilityService.instance == null &&
             AccessibilityHealth.isEnabledInSettings(applicationContext) &&
             SecureSettingsRebinder.hasPermission(applicationContext)
@@ -114,6 +150,10 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        if (unlockReceiverRegistered) {
+            runCatching { unregisterReceiver(unlockReceiver) }
+            unlockReceiverRegistered = false
+        }
         healScope.cancel()
         super.onDestroy()
     }

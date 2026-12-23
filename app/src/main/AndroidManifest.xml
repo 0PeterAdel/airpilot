@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Optional user-granted ADB permission (same pattern as Tasker / Key Mapper) for 0.1s Accessibility self-heal -->
@@ -75,6 +77,11 @@
             android:name=".ui.WakeWordSetupActivity"
             android:exported="false"
             android:label="@string/wake_title" />
+
+        <activity
+            android:name=".ui.ScheduledTasksActivity"
+            android:exported="false"
+            android:label="@string/sched_title" />
 
         <activity
             android:name=".widget.WidgetStartActivity"
@@ -160,6 +167,18 @@
                 <action android:name="android.intent.action.PACKAGE_REMOVED" />
                 <action android:name="android.intent.action.PACKAGE_REPLACED" />
                 <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".scheduler.TaskAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.airpilot.android.ACTION_FIRE_TASK" />
+                <action android:name="io.airpilot.android.ACTION_RUN_SCHEDULED_NOW" />
+                <action android:name="io.airpilot.android.ACTION_SNOOZE_TASK_15M" />
+                <action android:name="io.airpilot.android.ACTION_SKIP_TASK" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
