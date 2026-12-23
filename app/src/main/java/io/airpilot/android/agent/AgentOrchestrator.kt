@@ -13,6 +13,7 @@ import io.airpilot.android.accessibility.CoordinateMapper
 import io.airpilot.android.accessibility.UiElement
 import io.airpilot.android.accessibility.UiTreeExtractor
 import io.airpilot.android.capture.FrameCapturer
+import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.input.SafeTextEditor
 import io.airpilot.android.memory.FactSource
