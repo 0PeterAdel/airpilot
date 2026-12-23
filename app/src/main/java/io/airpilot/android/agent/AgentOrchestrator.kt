@@ -639,8 +639,25 @@ class AgentOrchestrator(
             is AgentAction.Swipe -> {
                 val (sx, sy) = CoordinateMapper.norm1000ToScreen(action.fromX, action.fromY, screenBounds.width(), screenBounds.height())
                 val (ex, ey) = CoordinateMapper.norm1000ToScreen(action.toX, action.toY, screenBounds.width(), screenBounds.height())
-                val ok = gestures.swipe(sx, sy, ex, ey, action.durationMs)
-                ActionOutcome(ok, if (ok) "Swiped" else "Swipe failed")
+                val repeats = action.count.coerceIn(1, 10)
+                var done = 0
+                for (i in 0 until repeats) {
+                    if (cancelled.get()) {
+                        return ActionOutcome(false, "Cancelled after $done/$repeats scrolls", mutatesScreen = done > 0)
+                    }
+                    val preRev = service.currentUiRevision()
+                    val ok = gestures.swipe(sx, sy, ex, ey, action.durationMs)
+                    if (!ok) {
+                        return ActionOutcome(done > 0, if (done > 0) "Scrolled $done/$repeats times" else "Swipe failed", mutatesScreen = done > 0)
+                    }
+                    done++
+                    if (i < repeats - 1) {
+                        // Let RecyclerView / feed settle cleanly between consecutive flings.
+                        service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 150L, maxWaitMs = 340L)
+                    }
+                }
+                val detail = if (repeats > 1) "Scrolled $done/$repeats times" else "Swiped"
+                ActionOutcome(true, detail, mutatesScreen = true)
             }
             is AgentAction.TypeText -> {
                 val win = target ?: return ActionOutcome(false, "No editable target window", mutatesScreen = false)

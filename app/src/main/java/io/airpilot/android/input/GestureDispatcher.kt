@@ -15,6 +15,8 @@ import android.util.Log
 import io.airpilot.android.overlay.OverlayManager
 import io.airpilot.android.service.ControlAccessibilityService
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 /**
@@ -27,6 +29,9 @@ class GestureDispatcher(
     private val overlay: OverlayManager,
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val activeGestures = AtomicInteger(0)
+
+    fun isDispatching(): Boolean = activeGestures.get() > 0
 
     suspend fun tap(x: Float, y: Float, longPress: Boolean = false): Boolean {
         val clampedX = x.coerceIn(1f, (screenBounds.width() - 2).coerceAtLeast(1).toFloat())
@@ -61,24 +66,34 @@ class GestureDispatcher(
     private suspend fun dispatchStroke(stroke: StrokeDescription): Boolean =
         suspendCancellableCoroutine { cont ->
             main.post {
+                val finished = AtomicBoolean(false)
+                fun release() {
+                    if (finished.compareAndSet(false, true)) {
+                        activeGestures.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+                    }
+                }
                 val gesture = GestureDescription.Builder().addStroke(stroke).build()
                 val callback = object : AccessibilityService.GestureResultCallback() {
                     override fun onCompleted(description: GestureDescription) {
+                        release()
                         if (cont.isActive) cont.resume(true)
                     }
 
                     override fun onCancelled(description: GestureDescription) {
+                        release()
                         if (cont.isActive) cont.resume(false)
                     }
                 }
+                activeGestures.incrementAndGet()
                 val accepted = try {
                     service.dispatchGesture(gesture, callback, main)
                 } catch (e: RuntimeException) {
                     Log.w("AirPilot", "Gesture dispatch failed", e)
                     false
                 }
-                if (!accepted && cont.isActive) {
-                    cont.resume(false)
+                if (!accepted) {
+                    release()
+                    if (cont.isActive) cont.resume(false)
                 }
             }
         }

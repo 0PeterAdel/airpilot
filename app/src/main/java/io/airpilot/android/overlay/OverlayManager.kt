@@ -70,7 +70,6 @@ class OverlayManager(
     init {
         cursorOverlay.setSafeTop(safeTop)
         floatingPill.onDockSlotMoved = { cx, cy -> cursorOverlay.setDockTarget(cx, cy) }
-        cursorOverlay.onDockStateChanged = { docked -> floatingPill.setGliderDocked(docked) }
         cursorOverlay.connecting()
         // Window 1: ink highlights & status banner (non-touchable).
         windowMgr.addView(passthroughRoot, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
@@ -89,6 +88,14 @@ class OverlayManager(
     fun setPillState(label: String, accentColor: Int = 0xff22d3ee.toInt()) {
         floatingPill.setState(label, accentColor)
         cursorOverlay.setAccentColor(accentColor)
+    }
+
+    fun setCursorBusy(busy: Boolean) {
+        cursorOverlay.setBusy(busy)
+    }
+
+    fun returnCursorToDock() {
+        cursorOverlay.returnToDockNow()
     }
 
     fun connected(voice: Boolean) {
