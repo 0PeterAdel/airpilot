@@ -59,7 +59,6 @@ class OverlayManager(
         clipChildren = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         addView(inkCanvas, MATCH_PARENT, MATCH_PARENT)
-        addView(cursorOverlay, MATCH_PARENT, MATCH_PARENT)
         addView(
             statusBanner,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -69,8 +68,13 @@ class OverlayManager(
     }
 
     init {
+        cursorOverlay.setSafeTop(safeTop)
+        floatingPill.onDockSlotMoved = { cx, cy -> cursorOverlay.setDockTarget(cx, cy) }
+        cursorOverlay.onDockStateChanged = { docked -> floatingPill.setGliderDocked(docked) }
         cursorOverlay.connecting()
+        // Window 1: ink highlights & status banner (non-touchable).
         windowMgr.addView(passthroughRoot, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
+        // Window 2: floating HUD pill (touchable for Stop button).
         windowMgr.addView(
             floatingPill,
             makeParams(WRAP_CONTENT, WRAP_CONTENT, 0).apply {
@@ -78,10 +82,13 @@ class OverlayManager(
                 y = safeTop + px(8)
             },
         )
+        // Window 3: glider cursor ABOVE the pill so it sits cleanly inside the left dock slot while passing all touches through.
+        windowMgr.addView(cursorOverlay, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE))
     }
 
     fun setPillState(label: String, accentColor: Int = 0xff22d3ee.toInt()) {
         floatingPill.setState(label, accentColor)
+        cursorOverlay.setAccentColor(accentColor)
     }
 
     fun connected(voice: Boolean) {
@@ -208,7 +215,12 @@ class OverlayManager(
         confirm.dismiss()
         dismissAnswerCard()
         VoiceLevels.reset()
-        targetChanged(false)
+        inkCanvas.clear()
+        statusBanner.dismiss()
+        cursorOverlay.hide()
+        if (cursorOverlay.parent != null) {
+            runCatching { windowMgr.removeViewImmediate(cursorOverlay) }
+        }
         if (floatingPill.parent != null) {
             runCatching { windowMgr.removeViewImmediate(floatingPill) }
         }
