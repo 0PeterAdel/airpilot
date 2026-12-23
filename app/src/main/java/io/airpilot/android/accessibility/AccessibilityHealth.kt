@@ -37,7 +37,7 @@ enum class AccessibilityState {
 }
 
 object AccessibilityHealth {
-    const val RECONNECT_GRACE_MS = 3_000L
+    const val RECONNECT_GRACE_MS = 4_000L
 
     fun currentState(context: Context, elapsedSinceCheckMs: Long): AccessibilityState {
         val live = ControlAccessibilityService.instance != null

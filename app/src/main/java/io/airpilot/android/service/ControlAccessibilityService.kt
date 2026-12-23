@@ -109,12 +109,14 @@ class ControlAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        runCatching { KeepAliveService.sync(applicationContext) }
         notifyStatusChanged()
     }
 
     override fun onRebind(intent: Intent?) {
         super.onRebind(intent)
         instance = this
+        runCatching { KeepAliveService.sync(applicationContext) }
         notifyStatusChanged()
     }
 

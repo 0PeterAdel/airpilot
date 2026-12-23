@@ -29,6 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import io.airpilot.android.R
+import io.airpilot.android.accessibility.ShizukuRebinder
 import io.airpilot.android.providers.ModelCatalog
 import io.airpilot.android.providers.OpenRouterOAuth
 import io.airpilot.android.providers.ProviderConfig
@@ -38,6 +39,7 @@ import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.SmartModelSelector
 import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
+import io.airpilot.android.service.KeepAliveService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,6 +106,8 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
     private lateinit var stayInAppSwitch: Switch
+    private lateinit var keepAliveSwitch: Switch
+    private lateinit var shizukuSwitch: Switch
     private lateinit var speedProfileRow: LinearLayout
     private lateinit var maxStepsInput: EditText
 
@@ -387,13 +391,40 @@ class ProviderSettingsActivity : ComponentActivity() {
                 text = getString(R.string.setting_stay_in_app)
                 setTextColor(UiKit.TEXT)
                 isChecked = currentConfig.stayInCurrentApp
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
+            keepAliveSwitch = Switch(this).apply {
+                text = getString(R.string.setting_always_ready_keep_alive)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.alwaysReadyKeepAlive
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
+            shizukuSwitch = Switch(this).apply {
+                text = getString(R.string.setting_shizuku_self_heal)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.shizukuSelfHeal
                 setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 8))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        if (!ShizukuRebinder.isShizukuRunning()) {
+                            Toast.makeText(
+                                this@ProviderSettingsActivity,
+                                "Shizuku is not running on this device",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else if (!ShizukuRebinder.hasPermission()) {
+                            ShizukuRebinder.requestPermission()
+                        }
+                    }
+                }
             }
             safetyCard.addView(confirmSwitch)
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
             safetyCard.addView(stayInAppSwitch)
+            safetyCard.addView(keepAliveSwitch)
+            safetyCard.addView(shizukuSwitch)
 
             safetyCard.addView(
                 UiKit.caption(this, getString(R.string.setting_speed_mode)).apply {
@@ -431,6 +462,8 @@ class ProviderSettingsActivity : ComponentActivity() {
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
             stayInAppSwitch = Switch(this).apply { isChecked = currentConfig.stayInCurrentApp }
+            keepAliveSwitch = Switch(this).apply { isChecked = currentConfig.alwaysReadyKeepAlive }
+            shizukuSwitch = Switch(this).apply { isChecked = currentConfig.shizukuSelfHeal }
             speedProfileRow = LinearLayout(this)
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
@@ -944,6 +977,8 @@ class ProviderSettingsActivity : ComponentActivity() {
             useAnswerCard = answerCardSwitch.isChecked,
             stayInCurrentApp = stayInAppSwitch.isChecked,
             speedProfile = currentSpeedProfile,
+            alwaysReadyKeepAlive = keepAliveSwitch.isChecked,
+            shizukuSelfHeal = shizukuSwitch.isChecked,
             maxSteps = steps,
         )
     }
@@ -1029,6 +1064,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             return
         }
         store.save(draft)
+        KeepAliveService.sync(this)
         setResult(RESULT_OK)
         if (!isOnboarding) {
             Toast.makeText(this, "Saved (${draft.providerType.displayName.substringBefore(" (")})", Toast.LENGTH_SHORT).show()
