@@ -456,9 +456,10 @@ class AgentOrchestrator(
         } else {
             null
         }
-        val memoryHint = if (config.memoryEnabled && memory != null && activePkg != lastMemoryHintPackage && activePkg != "unknown") {
+        val mem = if (config.memoryEnabled) memory else null
+        val memoryHint = if (mem != null && activePkg != lastMemoryHintPackage && activePkg != "unknown") {
             lastMemoryHintPackage = activePkg
-            runCatching { memory.recallForApp(activePkg) }.getOrDefault("")
+            runCatching { mem.recallForApp(activePkg) }.getOrDefault("")
         } else {
             ""
         }
