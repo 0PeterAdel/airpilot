@@ -4,24 +4,59 @@
 
 package io.airpilot.android.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import io.airpilot.android.providers.ProviderStore
+import io.airpilot.android.providers.SessionMode
+import io.airpilot.android.service.AgentForegroundService
+import io.airpilot.android.service.ControlAccessibilityService
+import io.airpilot.android.update.AppUpdateManager
 
 /**
  * Opt-in transparent Digital Assistant trampoline (`android.intent.action.ASSIST`).
- * Summons AirPilot over whichever app is currently open without returning to Home,
- * only when the user explicitly selects AirPilot as their Android Digital Assistant.
+ * Launches [AgentForegroundService] directly over the current app when zero-prompt
+ * Accessibility capture is ready; otherwise falls back to [MainActivity].
  */
 class AssistLaunchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_AUTO_START, true)
-                .putExtra(MainActivity.EXTRA_STAY_IN_APP, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
+        val running = AgentForegroundService.active
+        if (running != null) {
+            running.stopSession("Stopped")
+            finish()
+            return
+        }
+
+        val cfg = ProviderStore(this).load()
+        val ax = ControlAccessibilityService.instance
+        val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasUpdate = AppUpdateManager(this)
+            .loadPendingUpdate(AppUpdateManager.installedVersionName(this)) != null
+        val canDirectStart = !hasUpdate &&
+            ax != null &&
+            ax.canTakeScreenshotNow() &&
+            cfg.useZeroPromptCapture &&
+            hasMic &&
+            cfg.validateForMode(SessionMode.GEMINI_LIVE) == null
+
+        if (canDirectStart) {
+            startForegroundService(
+                Intent(this, AgentForegroundService::class.java)
+                    .putExtra(AgentForegroundService.EXTRA_MODE, SessionMode.GEMINI_LIVE.id)
+                    .putExtra(AgentForegroundService.EXTRA_TASK, "")
+                    .putExtra(AgentForegroundService.EXTRA_STAY_IN_APP, true),
+            )
+        } else {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_AUTO_START, true)
+                    .putExtra(MainActivity.EXTRA_STAY_IN_APP, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
         finish()
     }
 }

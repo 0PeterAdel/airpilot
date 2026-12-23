@@ -85,6 +85,16 @@ class KeepAliveService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val enabled = runCatching { ProviderStore(applicationContext).load().alwaysReadyKeepAlive }.getOrDefault(false)
+        if (enabled) {
+            runCatching {
+                applicationContext.startForegroundService(Intent(applicationContext, KeepAliveService::class.java))
+            }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         isRunning = false
         super.onDestroy()
