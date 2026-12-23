@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
+import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.input.SystemGuards
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,6 +111,7 @@ class ControlAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         runCatching { KeepAliveService.sync(applicationContext) }
+        runCatching { AppLauncher.warmCacheAsync(applicationContext) }
         notifyStatusChanged()
     }
 

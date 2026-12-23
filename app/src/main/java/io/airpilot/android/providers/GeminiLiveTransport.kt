@@ -48,6 +48,7 @@ class GeminiLiveTransport(
         fun onReady()
         fun onAudioOut(pcm24k: ByteArray)
         fun onTranscript(text: String)
+        fun onUserTranscript(text: String, isFinal: Boolean) {}
         fun onInterrupted()
         fun onToolCall(callId: String, name: String, args: JSONObject)
         fun onError(message: String)
@@ -375,6 +376,16 @@ class GeminiLiveTransport(
         if (serverContent.optBoolean("interrupted", false)) {
             callbacks.onInterrupted()
             return
+        }
+
+        val inTx = serverContent.optJSONObject("inputTranscription") ?: serverContent.optJSONObject("input_transcription")
+        val inText = inTx?.optString("text", "").orEmpty()
+        val turnComplete = serverContent.optBoolean("turnComplete", false) ||
+            serverContent.optBoolean("turn_complete", false) ||
+            serverContent.optBoolean("generationComplete", false) ||
+            serverContent.optBoolean("generation_complete", false)
+        if (inText.isNotEmpty() || turnComplete) {
+            callbacks.onUserTranscript(inText, turnComplete)
         }
 
         val outTx = serverContent.optJSONObject("outputTranscription") ?: serverContent.optJSONObject("output_transcription")
