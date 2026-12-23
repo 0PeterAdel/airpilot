@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.airpilot.android.agent.AppLauncher
+import io.airpilot.android.scheduler.TaskScheduler
 import io.airpilot.android.wake.WakeProfileStore
 import io.airpilot.android.wake.WakeWordService
 
@@ -25,6 +26,7 @@ class BootAndPackageReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             -> {
                 runCatching { KeepAliveService.sync(appCtx) }
+                runCatching { TaskScheduler.rescheduleAll(appCtx) }
                 // Android 14/15 forbids starting microphone FGS from boot broadcast; notify user cleanly instead.
                 if (runCatching { WakeProfileStore(appCtx).isWakeEnabled() }.getOrDefault(false)) {
                     runCatching { WakeWordService.postBootResumeNotification(appCtx) }

@@ -25,6 +25,12 @@ import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProvider
 import io.airpilot.android.safety.OnDeviceSafetyGate
+import io.airpilot.android.scheduler.LockPolicy
+import io.airpilot.android.scheduler.ScheduleCalculator
+import io.airpilot.android.scheduler.ScheduleType
+import io.airpilot.android.scheduler.ScheduledTask
+import io.airpilot.android.scheduler.ScheduledTaskDatabase
+import io.airpilot.android.scheduler.TaskScheduler
 import io.airpilot.android.service.ControlAccessibilityService
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -588,6 +594,82 @@ class AgentOrchestrator(
                 }
                 val removed = mem.forgetMatching(action.query)
                 val msg = if (removed > 0) "Removed $removed memory item(s)" else "No matching memory found to forget"
+                ActionOutcome(true, msg, mutatesScreen = false)
+            }
+            is AgentAction.ScheduleTask -> {
+                val db = ScheduledTaskDatabase(service)
+                val type = ScheduleType.fromId(action.scheduleType)
+                val parsedTime = ScheduleCalculator.parseTimeOfDay(action.timeOfDay)
+                val hour = parsedTime?.first ?: 8
+                val minute = parsedTime?.second ?: 0
+                val now = System.currentTimeMillis()
+                val triggerOverride = if (type == ScheduleType.ONCE && action.delayMinutes > 0) {
+                    now + action.delayMinutes * 60_000L
+                } else {
+                    0L
+                }
+                val base = ScheduledTask(
+                    title = action.title,
+                    prompt = action.prompt,
+                    scheduleType = type,
+                    triggerAtMs = triggerOverride,
+                    intervalMinutes = action.intervalMinutes.coerceIn(
+                        ScheduledTask.MIN_INTERVAL_MINUTES,
+                        ScheduledTask.MAX_INTERVAL_MINUTES,
+                    ),
+                    hourOfDay = hour,
+                    minuteOfHour = minute,
+                    daysMask = ScheduleCalculator.parseDaysMask(action.daysOfWeek),
+                    lockPolicy = LockPolicy.fromId(action.lockPolicy),
+                    requireWifi = action.requireWifi,
+                    minBatteryPct = action.minBatteryPct.coerceIn(0, 100),
+                )
+                val nextMs = ScheduleCalculator.computeNextTriggerMs(base, now)
+                val saved = base.copy(triggerAtMs = nextMs)
+                db.upsert(saved)
+                TaskScheduler.scheduleTask(service, saved)
+                val badge = ScheduleCalculator.formatScheduleBadge(saved, isArabic = false)
+                val eta = ScheduleCalculator.formatCountdown(saved.triggerAtMs, now, isArabic = false)
+                val exact = if (TaskScheduler.canScheduleExactAlarms(service)) "exact" else "inexact"
+                announce("Scheduled: ${saved.title}")
+                ActionOutcome(
+                    true,
+                    "Scheduled '${saved.title}' ($badge, $eta, lock=${saved.lockPolicy.id}, $exact)",
+                    mutatesScreen = false,
+                )
+            }
+            is AgentAction.ListScheduledTasks -> {
+                val db = ScheduledTaskDatabase(service)
+                val tasks = db.listAll()
+                if (tasks.isEmpty()) {
+                    ActionOutcome(true, "No scheduled tasks saved yet.", mutatesScreen = false)
+                } else {
+                    val now = System.currentTimeMillis()
+                    val summary = tasks.joinToString("\n") { t ->
+                        val badge = ScheduleCalculator.formatScheduleBadge(t, isArabic = false)
+                        val eta = if (t.enabled) ScheduleCalculator.formatCountdown(t.triggerAtMs, now, isArabic = false) else "paused"
+                        "- ${t.title} [$badge · $eta · lock=${t.lockPolicy.id} · last=${t.lastStatus.id}]"
+                    }
+                    ActionOutcome(true, summary, mutatesScreen = false)
+                }
+            }
+            is AgentAction.CancelScheduledTask -> {
+                val db = ScheduledTaskDatabase(service)
+                val q = action.query.trim().lowercase()
+                val matches = db.listAll().filter {
+                    it.id.equals(q, ignoreCase = true) ||
+                        it.title.lowercase().contains(q) ||
+                        it.prompt.lowercase().contains(q)
+                }
+                matches.forEach {
+                    TaskScheduler.cancelTask(service, it.id)
+                    db.delete(it.id)
+                }
+                val msg = if (matches.isNotEmpty()) {
+                    "Cancelled ${matches.size} scheduled task(s)"
+                } else {
+                    "No matching scheduled task found for '${action.query}'"
+                }
                 ActionOutcome(true, msg, mutatesScreen = false)
             }
             is AgentAction.ListApps -> {

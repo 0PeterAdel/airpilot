@@ -45,6 +45,9 @@ import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProviderFactory
+import io.airpilot.android.scheduler.ScheduledTask
+import io.airpilot.android.scheduler.ScheduledTaskDatabase
+import io.airpilot.android.scheduler.TaskRunStatus
 import io.airpilot.android.ui.MainActivity
 import io.airpilot.android.update.AppUpdateManager
 import io.airpilot.android.wake.WakeWordService
@@ -72,7 +75,23 @@ class AgentForegroundService : Service() {
         const val EXTRA_MODE = "mode"
         const val EXTRA_TASK = "task"
         const val EXTRA_STAY_IN_APP = "stay_in_app"
+        const val EXTRA_SCHEDULED_TASK_ID = "scheduled_task_id"
         private const val SESSION_MAX_MS = 10 * 60 * 1000L
+        private const val SCHEDULED_SESSION_MAX_MS = 2 * 60 * 1000L
+
+        fun scheduledTaskIntent(context: Context, task: ScheduledTask): Intent {
+            val cfg = runCatching { ProviderStore(context).load() }.getOrNull()
+            val mode = if (cfg != null && cfg.validateForMode(SessionMode.SMART_VISION) == null) {
+                SessionMode.SMART_VISION
+            } else {
+                cfg?.mode ?: SessionMode.SMART_VISION
+            }
+            return Intent(context, AgentForegroundService::class.java)
+                .putExtra(EXTRA_MODE, mode.id)
+                .putExtra(EXTRA_TASK, task.prompt)
+                .putExtra(EXTRA_SCHEDULED_TASK_ID, task.id)
+                .putExtra(EXTRA_STAY_IN_APP, true)
+        }
 
         private val _status = MutableStateFlow("Idle")
         val status = _status.asStateFlow()
@@ -113,6 +132,8 @@ class AgentForegroundService : Service() {
     private var liveFastPath: LiveTranscriptFastPath? = null
     private var tts: TextToSpeech? = null
     private var receiverRegistered = false
+    private var activeScheduledTaskId: String? = null
+    private var scheduledStartedAtMs: Long = 0L
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -156,6 +177,9 @@ class AgentForegroundService : Service() {
         val modeId = intent?.getStringExtra(EXTRA_MODE) ?: config.mode.id
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
         val task = intent?.getStringExtra(EXTRA_TASK).orEmpty().trim()
+        val scheduledTaskId = intent?.getStringExtra(EXTRA_SCHEDULED_TASK_ID)?.takeIf { it.isNotBlank() }
+        activeScheduledTaskId = scheduledTaskId
+        scheduledStartedAtMs = if (scheduledTaskId != null) System.currentTimeMillis() else 0L
 
         val validationError = config.validateForMode(mode)
         if (validationError != null) {
@@ -314,7 +338,8 @@ class AgentForegroundService : Service() {
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             }
-            main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, SESSION_MAX_MS)
+            val maxMs = if (scheduledTaskId != null) SCHEDULED_SESSION_MAX_MS else SESSION_MAX_MS
+            main.postDelayed({ stopSession(getString(R.string.pill_timeout), timedOut = true) }, maxMs)
 
             if (mode == SessionMode.GEMINI_LIVE) {
                 startGeminiLive(config, brain, cap, ov, memoryEngine, runtimeBlock)
@@ -583,6 +608,30 @@ class AgentForegroundService : Service() {
         _status.value = reason ?: "Idle"
         if (reason != null && !shownPill) {
             Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
+        }
+        val finishedScheduledId = activeScheduledTaskId
+        val startedAt = scheduledStartedAtMs
+        activeScheduledTaskId = null
+        scheduledStartedAtMs = 0L
+        if (finishedScheduledId != null) {
+            val summary = reason ?: "Completed"
+            val failed = timedOut ||
+                summary.startsWith("Provider error", ignoreCase = true) ||
+                summary.startsWith("Startup failed", ignoreCase = true) ||
+                summary.startsWith("Stopped", ignoreCase = true) ||
+                summary.startsWith("Screen locked", ignoreCase = true) ||
+                summary.startsWith("Reached max steps", ignoreCase = true) ||
+                summary.startsWith("Re-enable", ignoreCase = true)
+            val status = if (failed) TaskRunStatus.FAILED else TaskRunStatus.SUCCESS
+            runCatching {
+                ScheduledTaskDatabase(applicationContext).markRunResult(
+                    taskId = finishedScheduledId,
+                    status = status,
+                    summary = summary,
+                    startedAt = if (startedAt > 0L) startedAt else System.currentTimeMillis(),
+                    finishedAt = System.currentTimeMillis(),
+                )
+            }
         }
         scope.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)

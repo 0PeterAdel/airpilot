@@ -797,6 +797,7 @@ class MainActivity : ComponentActivity() {
         val items = listOf(
             DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
             DarkSheets.SheetOption("wake", getString(R.string.menu_wake_word), getString(R.string.menu_wake_word_sub)),
+            DarkSheets.SheetOption("tasks", getString(R.string.menu_scheduled_tasks), getString(R.string.menu_scheduled_tasks_sub)),
             DarkSheets.SheetOption("memory", getString(R.string.menu_memory), "Preferences, playbooks & history"),
             DarkSheets.SheetOption("keep_alive", getString(R.string.menu_keep_alive), getString(R.string.menu_keep_alive_sub)),
             DarkSheets.SheetOption("check_update", getString(R.string.menu_check_updates), getString(R.string.menu_check_updates_sub, currentVer)),
@@ -808,6 +809,7 @@ class MainActivity : ComponentActivity() {
             when (opt.id) {
                 "providers" -> openProviderSettings()
                 "wake" -> startActivity(Intent(this, WakeWordSetupActivity::class.java))
+                "tasks" -> startActivity(Intent(this, ScheduledTasksActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
                 "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
                 "check_update" -> {
