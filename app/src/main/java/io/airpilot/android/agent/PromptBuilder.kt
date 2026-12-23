@@ -6,8 +6,6 @@ package io.airpilot.android.agent
 
 /** System and per-turn prompt templates for Smart Vision and Gemini Live modes. */
 object PromptBuilder {
-/** System and per-turn prompt templates for Smart Vision and Gemini Live modes. */
-object PromptBuilder {
     data class RuntimeContext(
         val appVersion: String,
         val androidRelease: String,
