@@ -126,8 +126,13 @@
     <string name="setting_always_ready_keep_alive">Always-Ready Standby (silent foreground keep-alive)</string>
     <string name="setting_shizuku_self_heal">Shizuku auto-reconnect (optional, restores Controls in 0.1s)</string>
     <string name="keep_alive_standby_title">Always-Ready Standby</string>
-    <string name="keep_alive_standby_sub">Silent background guard that keeps AirPilot Controls alive across Clear All and OEM battery savers.</string>
+    <string name="keep_alive_standby_sub">Silent background guard that shields AirPilot from Recents Clear All (X) while on Home and keeps Controls alive.</string>
+    <string name="keep_alive_secure_heal_title">Instant Auto-Heal (ADB once)</string>
+    <string name="keep_alive_secure_heal_sub">Restores Controls in 0.1s after Force Stop or reboot without Shizuku. Tap to copy ADB command.</string>
+    <string name="keep_alive_secure_heal_active_sub">Granted — AirPilot automatically reconnects Controls in ~0.1s.</string>
+    <string name="badge_optional_adb">Optional</string>
     <string name="keep_alive_shizuku_title">Shizuku 1-tap auto-reconnect</string>
     <string name="keep_alive_shizuku_sub">Automatically rebinds AirPilot Controls in ~0.1s without opening Accessibility Settings.</string>
     <string name="home_shizuku_healing">Reconnecting Controls via Shizuku…</string>
+    <string name="home_auto_healing">Reconnecting AirPilot Controls…</string>
 </resources>

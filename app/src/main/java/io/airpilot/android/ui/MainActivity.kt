@@ -5,6 +5,9 @@
 package io.airpilot.android.ui
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -34,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
 import io.airpilot.android.accessibility.AccessibilityHealth
 import io.airpilot.android.accessibility.AccessibilityState
+import io.airpilot.android.accessibility.SecureSettingsRebinder
 import io.airpilot.android.accessibility.ShizukuRebinder
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.providers.ProviderConfig
@@ -82,8 +86,9 @@ class MainActivity : ComponentActivity() {
     private var axCheckStartedAtMs = 0L
     private var pendingStartAfterReconnect = false
     private var pendingStayInApp = false
-    private var lastShizukuRebindAttemptMs = 0L
-    private var shizukuHealingInFlight = false
+    private var leavingForExternalFlow = false
+    private var lastSelfHealAttemptMs = 0L
+    private var selfHealingInFlight = false
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == ShizukuRebinder.REQUEST_CODE) {
@@ -93,7 +98,7 @@ class MainActivity : ComponentActivity() {
                     store.setShizukuSelfHeal(true)
                     Toast.makeText(this, "Shizuku auto-reconnect enabled", Toast.LENGTH_SHORT).show()
                     if (currentAccessibilityState() == AccessibilityState.KILLED_BY_SYSTEM) {
-                        attemptShizukuSelfHeal(startAfter = false)
+                        attemptAutoSelfHeal(startAfter = false)
                     } else if (currentStage == Stage.HOME) {
                         refreshHome()
                     }
@@ -261,6 +266,8 @@ class MainActivity : ComponentActivity() {
         triggerUpdateCheck(force = false)
 
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
+        leavingForExternalFlow = false
+        syncRecentsShield()
         if (currentStage == Stage.ACCESS) {
             if (ControlAccessibilityService.instance != null) {
                 showStage(finishOnboarding())
@@ -269,6 +276,37 @@ class MainActivity : ComponentActivity() {
             }
         } else if (currentStage == Stage.HOME) {
             refreshHome()
+        }
+    }
+
+    override fun onPause() {
+        syncRecentsShield()
+        super.onPause()
+    }
+
+    private fun syncRecentsShield() {
+        val exclude = AccessibilityHealth.shouldExcludeFromRecents(
+            setupComplete = store.isSetupComplete(),
+            isHomeStage = currentStage == Stage.HOME,
+            alwaysReadyKeepAlive = store.load().alwaysReadyKeepAlive,
+            leavingForExternalFlow = leavingForExternalFlow,
+        )
+        runCatching {
+            getSystemService(ActivityManager::class.java)?.appTasks?.forEach { task ->
+                task.setExcludeFromRecents(exclude)
+            }
+        }
+    }
+
+    private fun openProviderSettings(onboarding: Boolean = false) {
+        leavingForExternalFlow = true
+        syncRecentsShield()
+        val intent = Intent(this, ProviderSettingsActivity::class.java)
+        if (onboarding) {
+            intent.putExtra(ProviderSettingsActivity.EXTRA_ONBOARDING, true)
+            providerSetupLauncher.launch(intent)
+        } else {
+            startActivity(intent)
         }
     }
 
@@ -336,6 +374,8 @@ class MainActivity : ComponentActivity() {
 
     private fun showStage(stage: Stage) {
         currentStage = stage
+        if (stage == Stage.HOME) leavingForExternalFlow = false
+        syncRecentsShield()
         stageContainer.removeAllViews()
         val view = when (stage) {
             Stage.WELCOME -> buildWelcomeView()
@@ -381,10 +421,7 @@ class MainActivity : ComponentActivity() {
 
         val startBtn = UiKit.pillButton(this, getString(R.string.get_started), primary = true).apply {
             setOnClickListener {
-                providerSetupLauncher.launch(
-                    Intent(this@MainActivity, ProviderSettingsActivity::class.java)
-                        .putExtra(ProviderSettingsActivity.EXTRA_ONBOARDING, true),
-                )
+                openProviderSettings(onboarding = true)
             }
         }
         val skipBtn = TextView(this).apply {
@@ -644,8 +681,8 @@ class MainActivity : ComponentActivity() {
         val cfg = store.load()
         val running = AgentForegroundService.active != null
         val axState = currentAccessibilityState()
-        if (!running && axState == AccessibilityState.KILLED_BY_SYSTEM && canAutoShizukuHeal(cfg)) {
-            attemptShizukuSelfHeal(startAfter = false)
+        if (!running && axState == AccessibilityState.KILLED_BY_SYSTEM && canAutoSelfHeal(cfg)) {
+            attemptAutoSelfHeal(startAfter = false)
         }
         scheduleReconnectRecheckIfNeeded(axState)
         val hasLiveKey = cfg.effectiveGeminiLiveKey().isNotBlank()
@@ -656,7 +693,7 @@ class MainActivity : ComponentActivity() {
 
         homeStatus?.text = when {
             running -> AgentForegroundService.status.value
-            shizukuHealingInFlight -> getString(R.string.home_shizuku_healing)
+            selfHealingInFlight -> getString(R.string.home_auto_healing)
             axState == AccessibilityState.RECONNECTING -> getString(R.string.home_reconnecting_accessibility)
             axState == AccessibilityState.KILLED_BY_SYSTEM -> getString(R.string.home_accessibility_killed)
             axState == AccessibilityState.DISABLED -> getString(R.string.home_enable_accessibility)
@@ -665,7 +702,7 @@ class MainActivity : ComponentActivity() {
         }
         homeStatus?.setTextColor(
             when {
-                running || shizukuHealingInFlight || axState == AccessibilityState.RECONNECTING -> UiKit.CYAN
+                running || selfHealingInFlight || axState == AccessibilityState.RECONNECTING -> UiKit.CYAN
                 axState != AccessibilityState.CONNECTED || !hasLiveKey -> UiKit.AMBER
                 else -> UiKit.MUTED
             },
@@ -716,7 +753,7 @@ class MainActivity : ComponentActivity() {
             searchable = false,
         ) { chosen ->
             if (chosen.id == "__manage__") {
-                startActivity(Intent(this, ProviderSettingsActivity::class.java))
+                openProviderSettings()
             } else {
                 store.setActiveProvider(ProviderType.fromId(chosen.id))
                 refreshHome()
@@ -746,7 +783,7 @@ class MainActivity : ComponentActivity() {
         )
         DarkSheets.showMenuSheet(this, getString(R.string.app_name), items) { opt ->
             when (opt.id) {
-                "providers" -> startActivity(Intent(this, ProviderSettingsActivity::class.java))
+                "providers" -> openProviderSettings()
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
                 "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
                 "widget" -> {
@@ -773,23 +810,33 @@ class MainActivity : ComponentActivity() {
         showKeepAliveSheet(needsReconnect = true)
     }
 
-    private fun canAutoShizukuHeal(cfg: ProviderConfig): Boolean {
-        if (!cfg.shizukuSelfHeal || shizukuHealingInFlight) return false
+    private fun canAutoSelfHeal(cfg: ProviderConfig): Boolean {
+        if (selfHealingInFlight) return false
         val now = SystemClock.elapsedRealtime()
-        if (lastShizukuRebindAttemptMs != 0L && now - lastShizukuRebindAttemptMs < 15_000L) return false
-        return ShizukuRebinder.hasPermission()
+        if (lastSelfHealAttemptMs != 0L && now - lastSelfHealAttemptMs < 15_000L) return false
+        return SecureSettingsRebinder.hasPermission(this) ||
+            (cfg.shizukuSelfHeal && ShizukuRebinder.hasPermission())
     }
 
-    private fun attemptShizukuSelfHeal(startAfter: Boolean) {
-        if (shizukuHealingInFlight) return
-        lastShizukuRebindAttemptMs = SystemClock.elapsedRealtime()
-        shizukuHealingInFlight = true
+    private fun attemptAutoSelfHeal(startAfter: Boolean) {
+        if (selfHealingInFlight) return
+        val useSecureSettings = SecureSettingsRebinder.hasPermission(this)
+        val useShizuku = store.load().shizukuSelfHeal && ShizukuRebinder.hasPermission()
+        if (!useSecureSettings && !useShizuku) {
+            if (startAfter) showAccessibilityRecoverySheet()
+            return
+        }
+        lastSelfHealAttemptMs = SystemClock.elapsedRealtime()
+        selfHealingInFlight = true
         if (startAfter) pendingStartAfterReconnect = true
-        homeStatus?.text = getString(R.string.home_shizuku_healing)
+        homeStatus?.text = getString(if (useSecureSettings) R.string.home_auto_healing else R.string.home_shizuku_healing)
         homeStatus?.setTextColor(UiKit.CYAN)
         updateScope.launch {
-            val ok = runCatching { ShizukuRebinder.rebindControls(this@MainActivity) }.getOrDefault(false)
-            shizukuHealingInFlight = false
+            val ok = when {
+                useSecureSettings -> runCatching { SecureSettingsRebinder.rebindControls(this@MainActivity) }.getOrDefault(false)
+                else -> runCatching { ShizukuRebinder.rebindControls(this@MainActivity) }.getOrDefault(false)
+            }
+            selfHealingInFlight = false
             if (isFinishing || isDestroyed) return@launch
             if (ok) {
                 axCheckStartedAtMs = SystemClock.elapsedRealtime()
@@ -808,6 +855,7 @@ class MainActivity : ComponentActivity() {
         val cfg = store.load()
         val standbyOn = cfg.alwaysReadyKeepAlive
         val standbyActive = standbyOn && KeepAliveService.isRunning
+        val secureHealGranted = SecureSettingsRebinder.hasPermission(this)
         val unusedOff = AccessibilityHealth.isUnusedAppRestrictionsDisabled(this)
         val shizukuRunning = ShizukuRebinder.isShizukuRunning()
         val shizukuReady = ShizukuRebinder.hasPermission()
@@ -843,6 +891,18 @@ class MainActivity : ComponentActivity() {
                     ),
                     badgeColor = if (standbyOn) UiKit.GREEN else UiKit.CYAN,
                     badgeBg = if (standbyOn) 0x2622c55e else 0x2622d3ee,
+                ),
+            )
+            add(
+                DarkSheets.SheetOption(
+                    id = "secure_heal",
+                    title = getString(R.string.keep_alive_secure_heal_title),
+                    subtitle = getString(
+                        if (secureHealGranted) R.string.keep_alive_secure_heal_active_sub else R.string.keep_alive_secure_heal_sub,
+                    ),
+                    badge = getString(if (secureHealGranted) R.string.badge_active else R.string.badge_optional_adb),
+                    badgeColor = if (secureHealGranted) UiKit.GREEN else UiKit.CYAN,
+                    badgeBg = if (secureHealGranted) 0x2622c55e else 0x2622d3ee,
                 ),
             )
             if (shizukuRunning || cfg.shizukuSelfHeal) {
@@ -916,11 +976,26 @@ class MainActivity : ComponentActivity() {
                     val next = !store.load().alwaysReadyKeepAlive
                     store.setAlwaysReadyKeepAlive(next)
                     KeepAliveService.sync(this)
+                    syncRecentsShield()
                     Toast.makeText(
                         this,
                         if (next) "Always-Ready Standby enabled" else "Always-Ready Standby paused",
                         Toast.LENGTH_SHORT,
                     ).show()
+                }
+                "secure_heal" -> {
+                    if (SecureSettingsRebinder.hasPermission(this)) {
+                        if (needsReconnect) {
+                            attemptAutoSelfHeal(startAfter = false)
+                        } else {
+                            Toast.makeText(this, "Instant Auto-Heal is already active", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        val cmd = SecureSettingsRebinder.adbGrantCommand(packageName)
+                        val cm = getSystemService(ClipboardManager::class.java)
+                        cm?.setPrimaryClip(ClipData.newPlainText("AirPilot ADB grant", cmd))
+                        Toast.makeText(this, "Copied ADB command to clipboard", Toast.LENGTH_LONG).show()
+                    }
                 }
                 "shizuku" -> {
                     if (!ShizukuRebinder.isShizukuRunning()) {
@@ -931,7 +1006,7 @@ class MainActivity : ComponentActivity() {
                         val enable = !cfg.shizukuSelfHeal || needsReconnect
                         store.setShizukuSelfHeal(enable)
                         if (needsReconnect && enable) {
-                            attemptShizukuSelfHeal(startAfter = false)
+                            attemptAutoSelfHeal(startAfter = false)
                         } else {
                             Toast.makeText(
                                 this,
@@ -966,8 +1041,8 @@ class MainActivity : ComponentActivity() {
                 return
             }
             AccessibilityState.KILLED_BY_SYSTEM -> {
-                if (canAutoShizukuHeal(store.load())) {
-                    attemptShizukuSelfHeal(startAfter = true)
+                if (canAutoSelfHeal(store.load())) {
+                    attemptAutoSelfHeal(startAfter = true)
                     return
                 }
                 showAccessibilityRecoverySheet()
@@ -991,7 +1066,7 @@ class MainActivity : ComponentActivity() {
         val error = cfg.validateForMode(SessionMode.GEMINI_LIVE)
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
-            startActivity(Intent(this, ProviderSettingsActivity::class.java))
+            openProviderSettings()
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

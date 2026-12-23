@@ -126,8 +126,13 @@
     <string name="setting_always_ready_keep_alive">وضع الاستعداد الدائم (حماية صامتة في الخلفية)</string>
     <string name="setting_shizuku_self_heal">إعادة الربط التلقائي عبر Shizuku (اختياري، 0.1 ثانية)</string>
     <string name="keep_alive_standby_title">وضع الاستعداد الدائم</string>
-    <string name="keep_alive_standby_sub">خدمة صامتة خفيفة تحفظ أولوية التطبيق وتمنع منظفات النظام من إيقاف تحكم AirPilot.</string>
+    <string name="keep_alive_standby_sub">خدمة صامتة تحمي AirPilot من زر المسح (X) في التطبيقات الأخيرة وتبقي التحكم نشطاً دائماً.</string>
+    <string name="keep_alive_secure_heal_title">إصلاح تلقائي فوري (أمر ADB مرة واحدة)</string>
+    <string name="keep_alive_secure_heal_sub">يعيد ربط التحكم خلال 0.1 ثانية حتى بعد الإيقاف القسري أو إعادة التشغيل بدون Shizuku. اضغط لنسخ أمر ADB.</string>
+    <string name="keep_alive_secure_heal_active_sub">مفعّل — يعيد AirPilot ربط التحكم تلقائياً خلال 0.1 ثانية.</string>
+    <string name="badge_optional_adb">اختياري</string>
     <string name="keep_alive_shizuku_title">إعادة ربط تلقائي عبر Shizuku</string>
     <string name="keep_alive_shizuku_sub">يعيد تنشيط تحكم AirPilot تلقائياً خلال ~0.1 ثانية دون فتح إعدادات إمكانية الوصول.</string>
     <string name="home_shizuku_healing">جارٍ إعادة ربط التحكم عبر Shizuku…</string>
+    <string name="home_auto_healing">جارٍ إعادة ربط تحكم AirPilot…</string>
 </resources>

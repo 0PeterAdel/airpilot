@@ -6,6 +6,7 @@ package io.airpilot.android
 
 import io.airpilot.android.accessibility.AccessibilityHealth
 import io.airpilot.android.accessibility.AccessibilityState
+import io.airpilot.android.accessibility.SecureSettingsRebinder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,5 +71,58 @@ class AccessibilityHealthTest {
         assertFalse(AccessibilityHealth.isXiaomiFamily("Samsung"))
         assertFalse(AccessibilityHealth.isXiaomiFamily("OnePlus"))
         assertFalse(AccessibilityHealth.isXiaomiFamily(""))
+    }
+
+    @Test
+    fun `shouldExcludeFromRecents protects Home only when standby is enabled and not leaving for external flow`() {
+        assertTrue(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = true,
+                isHomeStage = true,
+                alwaysReadyKeepAlive = true,
+                leavingForExternalFlow = false,
+            ),
+        )
+        assertFalse(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = false,
+                isHomeStage = true,
+                alwaysReadyKeepAlive = true,
+            ),
+        )
+        assertFalse(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = true,
+                isHomeStage = false,
+                alwaysReadyKeepAlive = true,
+            ),
+        )
+        assertFalse(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = true,
+                isHomeStage = true,
+                alwaysReadyKeepAlive = false,
+            ),
+        )
+        assertFalse(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = true,
+                isHomeStage = true,
+                alwaysReadyKeepAlive = true,
+                leavingForExternalFlow = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `adbGrantCommand builds exact WRITE_SECURE_SETTINGS grant for release and debug packages`() {
+        assertEquals(
+            "adb shell pm grant io.airpilot.android android.permission.WRITE_SECURE_SETTINGS",
+            SecureSettingsRebinder.adbGrantCommand("io.airpilot.android"),
+        )
+        assertEquals(
+            "adb shell pm grant io.airpilot.android.debug android.permission.WRITE_SECURE_SETTINGS",
+            SecureSettingsRebinder.adbGrantCommand("io.airpilot.android.debug"),
+        )
     }
 }
