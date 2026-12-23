@@ -8,6 +8,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Handler
@@ -15,52 +16,80 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import io.airpilot.android.R
+import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * AirPilot's floating cyan glider cursor with expanding ripple feedback on taps,
- * smooth drag glide on swipes, and automatic bottom-right idle parking so it never
- * blocks the middle of the user's screen.
+ * AirPilot's floating glider cursor that docks cleanly inside [FloatingHudPill]'s left
+ * circular socket, syncs its accent color and tap ripple smoothly with the active session
+ * state, launches smoothly to targets on taps/swipes, and flies back into the pill when idle.
  */
 internal class PointerView(context: Context) : FrameLayout(context) {
     companion object {
-        internal const val IDLE_PARK_DELAY_MS = 900L
+        internal const val IDLE_PARK_DELAY_MS = 850L
+        internal const val TIP_OFFSET_DP = 12f
+        internal const val GLIDER_CENTER_X_DP = 21.5f
+        internal const val GLIDER_CENTER_Y_DP = 22.0f
+        internal const val DOCK_SCALE = 0.62f
+
+        internal fun computeDockedViewOrigin(
+            slotCenterX: Float,
+            slotCenterY: Float,
+            density: Float,
+        ): Pair<Float, Float> {
+            return (slotCenterX - GLIDER_CENTER_X_DP * density) to
+                (slotCenterY - GLIDER_CENTER_Y_DP * density)
+        }
 
         internal fun computeDockPosition(
             screenWidth: Int,
-            screenHeight: Int,
+            @Suppress("UNUSED_PARAMETER") screenHeight: Int,
             density: Float,
+            safeTopPx: Int = (36f * density).toInt(),
         ): Pair<Float, Float> {
-            val x = (screenWidth - 56f * density).coerceAtLeast(16f * density)
-            val y = (screenHeight - 118f * density).coerceAtLeast(96f * density)
+            // Fallback top-center pill slot position used only before FloatingHudPill measures.
+            val x = (screenWidth * 0.5f - 76f * density).coerceAtLeast(24f * density)
+            val y = (safeTopPx + 29f * density).coerceAtLeast(24f * density)
             return x to y
         }
     }
 
+    var onDockStateChanged: ((docked: Boolean) -> Unit)? = null
+
     private val density = resources.displayMetrics.density
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val fluidEase = PathInterpolator(0.22f, 1f, 0.36f, 1f)
     private val cursorCanvas = GliderCanvas(context)
     private val greetingChip = BannerView(context, displayDurationMs = 4500L, compact = true)
+    private val selfLoc = IntArray(2)
 
+    private var safeTopPx = (36f * density).toInt()
+    private var dockCenterX = 0f
+    private var dockCenterY = 0f
+    private var hasMeasuredDock = false
     private var anchorX = 0f
     private var anchorY = 0f
     private var active = false
-    private var parked = false
-    private var floatPhase = 0f
+    private var parked = true
+    private var returningToDock = false
+    private var breathePhase = 0f
 
     private val parkRunnable = Runnable {
         if (active) parkAtDock(animate = true)
     }
 
-    private val floatAnim = ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
-        duration = 3200L
+    private val breatheAnim = ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
+        duration = 2400L
         repeatCount = ValueAnimator.INFINITE
         addUpdateListener {
-            floatPhase = it.animatedValue as Float
-            if (active && parked) {
-                cursorCanvas.translationY = sin(floatPhase.toDouble()).toFloat() * 3f * density
+            breathePhase = it.animatedValue as Float
+            if (active && parked && !returningToDock) {
+                val pulse = DOCK_SCALE * (1f + 0.04f + 0.04f * sin(breathePhase.toDouble()).toFloat())
+                cursorCanvas.scaleX = pulse
+                cursorCanvas.scaleY = pulse
             }
         }
     }
@@ -68,29 +97,82 @@ internal class PointerView(context: Context) : FrameLayout(context) {
     init {
         clipChildren = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        cursorCanvas.pivotX = GLIDER_CENTER_X_DP * density
+        cursorCanvas.pivotY = GLIDER_CENTER_Y_DP * density
         addView(cursorCanvas, LayoutParams((72 * density).toInt(), (72 * density).toInt()))
-        addView(greetingChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        addView(
+            greetingChip,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+        )
         cursorCanvas.visibility = View.INVISIBLE
+    }
+
+    fun setSafeTop(topPx: Int) {
+        safeTopPx = topPx
+    }
+
+    fun setDockTarget(screenX: Float, screenY: Float) {
+        if (isAttachedToWindow) {
+            getLocationOnScreen(selfLoc)
+        } else {
+            selfLoc[0] = 0
+            selfLoc[1] = 0
+        }
+        dockCenterX = screenX - selfLoc[0]
+        dockCenterY = screenY - selfLoc[1]
+        hasMeasuredDock = true
+
+        if (active && parked && !returningToDock) {
+            val (originX, originY) = computeDockedViewOrigin(dockCenterX, dockCenterY, density)
+            anchorX = originX
+            anchorY = originY
+            val shifted = abs(cursorCanvas.x - originX) > 1f || abs(cursorCanvas.y - originY) > 1f
+            if (cursorCanvas.visibility == View.VISIBLE && ValueAnimator.areAnimatorsEnabled() && shifted) {
+                breatheAnim.cancel()
+                cursorCanvas.animate().cancel()
+                cursorCanvas.animate()
+                    .x(originX)
+                    .y(originY)
+                    .scaleX(DOCK_SCALE)
+                    .scaleY(DOCK_SCALE)
+                    .alpha(1f)
+                    .setDuration(140L)
+                    .setInterpolator(fluidEase)
+                    .withEndAction {
+                        if (active && parked && !returningToDock) startBreatheIfIdle()
+                    }
+                    .start()
+            } else {
+                cursorCanvas.x = originX
+                cursorCanvas.y = originY
+                cursorCanvas.scaleX = DOCK_SCALE
+                cursorCanvas.scaleY = DOCK_SCALE
+            }
+        } else if (active && returningToDock) {
+            parkAtDock(animate = true)
+        }
+    }
+
+    fun setAccentColor(color: Int) {
+        cursorCanvas.setAccentColor(color)
     }
 
     fun connecting() {
         active = true
         parkAtDock(animate = false)
         cursorCanvas.visibility = View.VISIBLE
-        cursorCanvas.alpha = 0.72f
+        cursorCanvas.alpha = 1f
     }
 
     fun finishConnecting() {
-        cursorCanvas.alpha = if (parked) 0.75f else 1f
+        cursorCanvas.alpha = 1f
     }
 
     fun greet() {
         finishConnecting()
         parkAtDock(animate = false)
-        val screenW = if (width > 0) width else resources.displayMetrics.widthPixels
-        val chipW = (180f * density).coerceAtMost((screenW - 32f * density).coerceAtLeast(100f))
-        greetingChip.x = (anchorX - chipW - 10f * density).coerceAtLeast(16f * density)
-        greetingChip.y = (anchorY - 6f * density).coerceAtLeast(64f * density)
+        val (_, cy) = currentDockCenter()
+        greetingChip.y = (cy + 26f * density).coerceAtLeast(64f * density)
         greetingChip.show(context.getString(R.string.voice_greeting))
     }
 
@@ -99,58 +181,92 @@ internal class PointerView(context: Context) : FrameLayout(context) {
     }
 
     fun targetChanged(available: Boolean) {
-        active = available
         if (!available) {
-            mainHandler.removeCallbacks(parkRunnable)
-            floatAnim.cancel()
-            cursorCanvas.animate().cancel()
-            cursorCanvas.visibility = View.INVISIBLE
-            greetingChip.dismiss()
-        } else {
-            cursorCanvas.visibility = View.VISIBLE
-            if (parked && ValueAnimator.areAnimatorsEnabled() && !floatAnim.isRunning) {
-                floatAnim.start()
+            dismissGreeting()
+            // Keep the glider docked visibly inside FloatingHudPill across transient window switches.
+            if (active && (!parked || returningToDock)) {
+                parkAtDock(animate = true)
             }
+        } else {
+            active = true
+            cursorCanvas.visibility = View.VISIBLE
+            startBreatheIfIdle()
         }
+    }
+
+    fun hide() {
+        active = false
+        returningToDock = false
+        mainHandler.removeCallbacks(parkRunnable)
+        breatheAnim.cancel()
+        cursorCanvas.animate().cancel()
+        cursorCanvas.cancelAnimators()
+        cursorCanvas.visibility = View.INVISIBLE
+        greetingChip.dismiss()
     }
 
     fun point(x: Float, y: Float, press: Boolean, travelMs: Long = 110L) {
         dismissGreeting()
         mainHandler.removeCallbacks(parkRunnable)
-        floatAnim.cancel()
+        breatheAnim.cancel()
         cursorCanvas.animate().cancel()
         cursorCanvas.translationY = 0f
 
+        val launchingFromDock = parked
         active = true
-        parked = false
-        anchorX = x - 12f * density
-        anchorY = y - 12f * density
+        returningToDock = false
+        if (parked) {
+            parked = false
+            onDockStateChanged?.invoke(false)
+        }
+        anchorX = x - TIP_OFFSET_DP * density
+        anchorY = y - TIP_OFFSET_DP * density
+        val dur = if (launchingFromDock) {
+            maxOf(travelMs, 240L).coerceIn(180L, 480L)
+        } else {
+            travelMs.coerceIn(70L, 480L)
+        }
         cursorCanvas.visibility = View.VISIBLE
         cursorCanvas.alpha = 1f
+        if (press && !launchingFromDock) {
+            cursorCanvas.triggerRipple()
+        }
         cursorCanvas.animate()
             .x(anchorX)
             .y(anchorY)
+            .scaleX(1f)
+            .scaleY(1f)
             .alpha(1f)
-            .setDuration(travelMs.coerceIn(60L, 600L))
-            .setInterpolator(DecelerateInterpolator())
+            .setDuration(dur)
+            .setInterpolator(fluidEase)
+            .withEndAction {
+                if (active && press && launchingFromDock) {
+                    cursorCanvas.triggerRipple()
+                }
+            }
             .start()
-        if (press) cursorCanvas.triggerRipple()
-        scheduleIdlePark(travelMs.coerceIn(60L, 600L) + IDLE_PARK_DELAY_MS)
+        scheduleIdlePark(dur + IDLE_PARK_DELAY_MS)
     }
 
     fun drag(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 200L) {
         dismissGreeting()
         mainHandler.removeCallbacks(parkRunnable)
-        floatAnim.cancel()
+        breatheAnim.cancel()
         cursorCanvas.animate().cancel()
         cursorCanvas.translationY = 0f
 
+        val launchingFromDock = parked
         active = true
-        parked = false
-        val sx = fromX - 12f * density
-        val sy = fromY - 12f * density
-        val ex = toX - 12f * density
-        val ey = toY - 12f * density
+        returningToDock = false
+        if (parked) {
+            parked = false
+            onDockStateChanged?.invoke(false)
+        }
+        val sx = fromX - TIP_OFFSET_DP * density
+        val sy = fromY - TIP_OFFSET_DP * density
+        val ex = toX - TIP_OFFSET_DP * density
+        val ey = toY - TIP_OFFSET_DP * density
+        val approachDur = if (launchingFromDock) 200L else 75L
         val dragDur = durationMs.coerceIn(80L, 1200L)
         anchorX = ex
         anchorY = ey
@@ -159,9 +275,11 @@ internal class PointerView(context: Context) : FrameLayout(context) {
         cursorCanvas.animate()
             .x(sx)
             .y(sy)
+            .scaleX(1f)
+            .scaleY(1f)
             .alpha(1f)
-            .setDuration(70L)
-            .setInterpolator(DecelerateInterpolator())
+            .setDuration(approachDur)
+            .setInterpolator(fluidEase)
             .withEndAction {
                 if (!active) return@withEndAction
                 cursorCanvas.triggerRipple()
@@ -169,11 +287,24 @@ internal class PointerView(context: Context) : FrameLayout(context) {
                     .x(ex)
                     .y(ey)
                     .setDuration(dragDur)
-                    .setInterpolator(DecelerateInterpolator())
+                    .setInterpolator(fluidEase)
                     .start()
             }
             .start()
-        scheduleIdlePark(70L + dragDur + IDLE_PARK_DELAY_MS)
+        scheduleIdlePark(approachDur + dragDur + IDLE_PARK_DELAY_MS)
+    }
+
+    private fun currentDockCenter(): Pair<Float, Float> {
+        if (hasMeasuredDock) return dockCenterX to dockCenterY
+        val sw = if (width > 0) width else resources.displayMetrics.widthPixels
+        val sh = if (height > 0) height else resources.displayMetrics.heightPixels
+        return computeDockPosition(sw, sh, density, safeTopPx)
+    }
+
+    private fun startBreatheIfIdle() {
+        if (active && parked && !returningToDock && ValueAnimator.areAnimatorsEnabled() && !breatheAnim.isRunning) {
+            breatheAnim.start()
+        }
     }
 
     private fun scheduleIdlePark(delayMs: Long) {
@@ -182,48 +313,82 @@ internal class PointerView(context: Context) : FrameLayout(context) {
     }
 
     private fun parkAtDock(animate: Boolean) {
-        val sw = if (width > 0) width else resources.displayMetrics.widthPixels
-        val sh = if (height > 0) height else resources.displayMetrics.heightPixels
-        val (dx, dy) = computeDockPosition(sw, sh, density)
-        anchorX = dx - 12f * density
-        anchorY = dy - 12f * density
-        parked = true
+        val (cx, cy) = currentDockCenter()
+        val (originX, originY) = computeDockedViewOrigin(cx, cy, density)
+        anchorX = originX
+        anchorY = originY
+        breatheAnim.cancel()
         cursorCanvas.animate().cancel()
         cursorCanvas.translationY = 0f
+
         if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            returningToDock = true
             cursorCanvas.animate()
-                .x(anchorX)
-                .y(anchorY)
-                .alpha(0.75f)
-                .setDuration(260L)
-                .setInterpolator(DecelerateInterpolator())
+                .x(originX)
+                .y(originY)
+                .scaleX(DOCK_SCALE)
+                .scaleY(DOCK_SCALE)
+                .alpha(1f)
+                .setDuration(340L)
+                .setInterpolator(fluidEase)
                 .withEndAction {
-                    if (active && parked && !floatAnim.isRunning) floatAnim.start()
+                    returningToDock = false
+                    if (!active) return@withEndAction
+                    parked = true
+                    onDockStateChanged?.invoke(true)
+                    startBreatheIfIdle()
                 }
                 .start()
         } else {
-            cursorCanvas.x = anchorX
-            cursorCanvas.y = anchorY
-            cursorCanvas.alpha = 0.75f
-            if (active && ValueAnimator.areAnimatorsEnabled() && !floatAnim.isRunning) {
-                floatAnim.start()
-            }
+            returningToDock = false
+            parked = true
+            cursorCanvas.x = originX
+            cursorCanvas.y = originY
+            cursorCanvas.scaleX = DOCK_SCALE
+            cursorCanvas.scaleY = DOCK_SCALE
+            cursorCanvas.alpha = 1f
+            onDockStateChanged?.invoke(true)
+            startBreatheIfIdle()
         }
     }
 
     override fun onDetachedFromWindow() {
         mainHandler.removeCallbacks(parkRunnable)
-        floatAnim.cancel()
+        breatheAnim.cancel()
         cursorCanvas.animate().cancel()
-        cursorCanvas.cancelRipple()
+        cursorCanvas.cancelAnimators()
         super.onDetachedFromWindow()
     }
 
     private inner class GliderCanvas(ctx: Context) : View(ctx) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
+        private val cornerEffect = CornerPathEffect(1.2f * density)
+        private var currentColor = 0xff22d3ee.toInt()
+        private var targetColor = currentColor
+        private var colorAnim: ValueAnimator? = null
         private var rippleProgress = 1f
         private var rippleAnim: ValueAnimator? = null
+
+        fun setAccentColor(color: Int) {
+            if (color == targetColor) return
+            targetColor = color
+            colorAnim?.cancel()
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                currentColor = color
+                invalidate()
+                return
+            }
+            colorAnim = ValueAnimator.ofArgb(currentColor, targetColor).apply {
+                duration = 220L
+                interpolator = fluidEase
+                addUpdateListener {
+                    currentColor = it.animatedValue as Int
+                    invalidate()
+                }
+                start()
+            }
+        }
 
         fun triggerRipple() {
             rippleAnim?.cancel()
@@ -239,20 +404,27 @@ internal class PointerView(context: Context) : FrameLayout(context) {
             }
         }
 
-        fun cancelRipple() {
+        fun cancelAnimators() {
             rippleAnim?.cancel()
+            colorAnim?.cancel()
         }
 
         override fun onDraw(canvas: Canvas) {
-            val tipX = 12f * density
-            val tipY = 12f * density
+            val tipX = TIP_OFFSET_DP * density
+            val tipY = TIP_OFFSET_DP * density
 
             if (rippleProgress < 1f) {
                 val radius = (6f + rippleProgress * 28f) * density
                 val alpha = ((1f - rippleProgress) * 200).toInt().coerceIn(0, 255)
+                paint.pathEffect = null
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2.2f * density
-                paint.color = Color.argb(alpha, 34, 211, 238)
+                paint.color = Color.argb(
+                    alpha,
+                    Color.red(currentColor),
+                    Color.green(currentColor),
+                    Color.blue(currentColor),
+                )
                 canvas.drawCircle(tipX, tipY, radius, paint)
             }
 
@@ -264,13 +436,15 @@ internal class PointerView(context: Context) : FrameLayout(context) {
             path.lineTo(tipX + s * 0.34f, tipY + s * 1.0f)
             path.close()
 
+            paint.pathEffect = cornerEffect
             paint.style = Paint.Style.FILL
-            paint.color = 0xff22d3ee.toInt()
+            paint.color = currentColor
             canvas.drawPath(path, paint)
 
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.6f * density
             paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeCap = Paint.Cap.ROUND
             paint.color = Color.WHITE
             canvas.drawPath(path, paint)
         }

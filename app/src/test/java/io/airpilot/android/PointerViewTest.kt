@@ -5,21 +5,41 @@
 package io.airpilot.android
 
 import io.airpilot.android.overlay.PointerView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PointerViewTest {
     @Test
-    fun `computeDockPosition parks cursor in bottom-right safe area away from center`() {
+    fun `computeDockPosition parks fallback dock in top-center HUD band`() {
         val (x, y) = PointerView.computeDockPosition(screenWidth = 1080, screenHeight = 2400, density = 3f)
-        assertTrue("Expected dock x near right edge, got $x", x > 1080f * 0.75f && x < 1080f)
-        assertTrue("Expected dock y near bottom edge, got $y", y > 2400f * 0.75f && y < 2400f)
+        assertTrue("Expected fallback dock x near horizontal center, got $x", x > 1080f * 0.2f && x < 1080f * 0.55f)
+        assertTrue("Expected fallback dock y in top HUD band, got $y", y > 0f && y < 2400f * 0.2f)
     }
 
     @Test
     fun `computeDockPosition stays safe on compact screens`() {
         val (x, y) = PointerView.computeDockPosition(screenWidth = 100, screenHeight = 120, density = 2f)
-        assertTrue(x >= 32f)
-        assertTrue(y >= 192f)
+        assertTrue("Expected x >= 48f, got $x", x >= 48f)
+        assertTrue("Expected y >= 48f, got $y", y >= 48f)
+    }
+
+    @Test
+    fun `computeDockedViewOrigin centers glider visual pivot on pill slot`() {
+        for (density in listOf(2f, 3f)) {
+            val slotCx = 420f
+            val slotCy = 150f
+            val (originX, originY) = PointerView.computeDockedViewOrigin(slotCx, slotCy, density)
+            assertEquals(slotCx, originX + PointerView.GLIDER_CENTER_X_DP * density, 0.01f)
+            assertEquals(slotCy, originY + PointerView.GLIDER_CENTER_Y_DP * density, 0.01f)
+        }
+    }
+
+    @Test
+    fun `DOCK_SCALE fits glider cleanly inside circular dock socket`() {
+        assertTrue(
+            "Expected DOCK_SCALE in (0.5, 0.8), got ${PointerView.DOCK_SCALE}",
+            PointerView.DOCK_SCALE > 0.5f && PointerView.DOCK_SCALE < 0.8f,
+        )
     }
 }
