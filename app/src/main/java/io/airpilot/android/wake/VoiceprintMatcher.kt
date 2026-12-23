@@ -20,9 +20,9 @@ object VoiceprintMatcher {
         val dtwMargin: Float,
         val speakerFloorOffset: Float,
     ) {
-        STRICT("strict", dtwMargin = 0.05f, speakerFloorOffset = 0.04f),
-        BALANCED("balanced", dtwMargin = 0.11f, speakerFloorOffset = -0.02f),
-        SENSITIVE("sensitive", dtwMargin = 0.17f, speakerFloorOffset = -0.07f),
+        STRICT("strict", dtwMargin = -0.04f, speakerFloorOffset = 0.05f),
+        BALANCED("balanced", dtwMargin = 0.00f, speakerFloorOffset = 0.00f),
+        SENSITIVE("sensitive", dtwMargin = 0.06f, speakerFloorOffset = -0.06f),
         ;
 
         companion object {
@@ -187,7 +187,7 @@ object VoiceprintMatcher {
             for (d in 0 until dim) master[d] += sample.speakerCentroid[d]
         }
         val masterCentroid = l2Normalize(master)
-        val dtwThreshold = (meanPairDtw + 0.12f).coerceIn(0.24f, 0.56f)
+        val dtwThreshold = (meanPairDtw + 0.11f).coerceIn(0.18f, 0.44f)
         val speakerThreshold = (minSpeakerSim - 0.08f).coerceIn(0.56f, 0.84f)
         val consistencyScore = ((1f - meanPairDtw) * 100f).coerceIn(0f, 100f)
         val minFrames = samples.minOf { it.frames.size }
@@ -228,7 +228,7 @@ object VoiceprintMatcher {
         val scoreDtw = 0.65f * best + 0.35f * avgTop2
         val speakerSim = cosineSimilarity(candidate.speakerCentroid, profile.masterSpeakerCentroid)
 
-        val effDtw = (profile.dtwThreshold + sensitivity.dtwMargin).coerceIn(0.18f, 0.66f)
+        val effDtw = (profile.dtwThreshold + sensitivity.dtwMargin).coerceIn(0.14f, 0.50f)
         val effSpeaker = (profile.speakerThreshold + sensitivity.speakerFloorOffset).coerceIn(0.45f, 0.90f)
 
         val phraseOk = scoreDtw <= effDtw

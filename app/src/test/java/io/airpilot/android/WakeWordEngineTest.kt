@@ -16,9 +16,8 @@ import kotlin.math.abs
 class WakeWordEngineTest {
 
     private fun makeVec(seed: Int, dim: Int = 96): FloatArray {
-        val raw = FloatArray(dim) { i ->
-            kotlin.math.sin((seed * 17 + i * 0.43)).toFloat()
-        }
+        val rng = java.util.Random(seed.toLong() * 1_000_003L + 17L)
+        val raw = FloatArray(dim) { rng.nextGaussian().toFloat() }
         return VoiceprintMatcher.l2Normalize(raw)
     }
 
@@ -89,7 +88,7 @@ class WakeWordEngineTest {
         assertTrue("Expected calibration success, got ${ok.exceptionOrNull()}", ok.isSuccess)
         val profile = ok.getOrThrow()
         assertEquals("يا إيربايلوت", profile.phraseName)
-        assertTrue(profile.dtwThreshold in 0.24f..0.56f)
+        assertTrue(profile.dtwThreshold in 0.18f..0.44f)
         assertTrue(profile.speakerThreshold in 0.56f..0.84f)
         assertTrue(profile.consistencyScore > 80f)
 
