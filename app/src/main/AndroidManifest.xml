@@ -72,6 +72,11 @@
             android:label="@string/memory_title" />
 
         <activity
+            android:name=".ui.WakeWordSetupActivity"
+            android:exported="false"
+            android:label="@string/wake_title" />
+
+        <activity
             android:name=".widget.WidgetStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"
@@ -136,6 +141,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps AirPilot Accessibility Controls alive across OEM task cleaners when Always-Ready Standby is enabled." />
         </service>
+
+        <service
+            android:name=".wake.WakeWordService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="microphone" />
 
         <receiver
             android:name=".service.BootAndPackageReceiver"

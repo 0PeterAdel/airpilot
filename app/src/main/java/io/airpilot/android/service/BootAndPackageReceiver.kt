@@ -8,9 +8,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.airpilot.android.agent.AppLauncher
+import io.airpilot.android.wake.WakeProfileStore
+import io.airpilot.android.wake.WakeWordService
 
 /**
  * Restores Always-Ready standby after device reboot or app self-update,
+ * posts a safe 1-tap resume notification for Wake Word on Android 14/15,
  * and refreshes the in-memory [AppLauncher] cache when apps are installed or removed.
  */
 class BootAndPackageReceiver : BroadcastReceiver() {
@@ -20,7 +23,13 @@ class BootAndPackageReceiver : BroadcastReceiver() {
         when (action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> runCatching { KeepAliveService.sync(appCtx) }
+            -> {
+                runCatching { KeepAliveService.sync(appCtx) }
+                // Android 14/15 forbids starting microphone FGS from boot broadcast; notify user cleanly instead.
+                if (runCatching { WakeProfileStore(appCtx).isWakeEnabled() }.getOrDefault(false)) {
+                    runCatching { WakeWordService.postBootResumeNotification(appCtx) }
+                }
+            }
             Intent.ACTION_PACKAGE_ADDED,
             Intent.ACTION_PACKAGE_REMOVED,
             Intent.ACTION_PACKAGE_REPLACED,

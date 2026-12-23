@@ -14,3 +14,5 @@
     <init>(android.content.Context);
     *;
 }
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
