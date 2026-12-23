@@ -16,8 +16,15 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import io.airpilot.android.R
+import io.airpilot.android.accessibility.AccessibilityHealth
+import io.airpilot.android.accessibility.SecureSettingsRebinder
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Lightweight, silent opt-in Foreground Service ("Always-Ready Standby") that elevates
@@ -52,6 +59,8 @@ class KeepAliveService : Service() {
         }
     }
 
+    private val healScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -82,6 +91,14 @@ class KeepAliveService : Service() {
         }
 
         isRunning = true
+        if (ControlAccessibilityService.instance == null &&
+            AccessibilityHealth.isEnabledInSettings(applicationContext) &&
+            SecureSettingsRebinder.hasPermission(applicationContext)
+        ) {
+            healScope.launch {
+                runCatching { SecureSettingsRebinder.rebindControls(applicationContext) }
+            }
+        }
         return START_STICKY
     }
 
@@ -97,6 +114,7 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        healScope.cancel()
         super.onDestroy()
     }
 
@@ -105,7 +123,7 @@ class KeepAliveService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.keep_alive_channel_name),
-            NotificationManager.IMPORTANCE_MIN,
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setShowBadge(false)
             setSound(null, null)
@@ -131,7 +149,7 @@ class KeepAliveService : Service() {
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(getString(R.string.keep_alive_notif_title))
             .setContentText(getString(R.string.keep_alive_notif_body))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
             .setSilent(true)

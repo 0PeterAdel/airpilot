@@ -103,6 +103,18 @@ object AccessibilityHealth {
     }
 
     /**
+     * Returns true when AirPilot should hide its main task card from Recents while idle on Home
+     * so OEM "Clear All (X)" cleaners (e.g., Xiaomi HyperOS) do not hard-kill Accessibility.
+     * Stays false during onboarding, when standby is off, or while switching out to copy API keys.
+     */
+    fun shouldExcludeFromRecents(
+        setupComplete: Boolean,
+        isHomeStage: Boolean,
+        alwaysReadyKeepAlive: Boolean,
+        leavingForExternalFlow: Boolean = false,
+    ): Boolean = setupComplete && isHomeStage && alwaysReadyKeepAlive && !leavingForExternalFlow
+
+    /**
      * Best-effort shortcut to OEM Autostart / Battery unrestricted settings so users can
      * prevent aggressive task killers (e.g., Xiaomi HyperOS/MIUI) from dropping Accessibility.
      */
