@@ -107,13 +107,16 @@
     <string name="keep_alive_autostart_title">Background Autostart</string>
     <string name="keep_alive_autostart_sub">Keep AirPilot enabled in Xiaomi / HyperOS Background autostart.</string>
     <string name="keep_alive_lock_title">Lock AirPilot in Recents (🔒)</string>
-    <string name="keep_alive_lock_sub">Open Recents → hold AirPilot → tap Lock 🔒 so Clear All (X) skips it. Tap here to also turn OFF “Pause app activity if unused”.</string>
-    <string name="keep_alive_unused_sub">Turn OFF “Pause app activity if unused” so Android keeps permissions active.</string>
+    <string name="keep_alive_lock_sub">Open Recents → hold AirPilot → tap Lock 🔒 once so Clear All (X) skips it (Android cannot detect this padlock automatically).</string>
+    <string name="keep_alive_unused_title">Keep permissions active (Unused app)</string>
+    <string name="keep_alive_unused_sub">Turn OFF “Pause app activity if unused” in App info so Android never pauses permissions.</string>
+    <string name="keep_alive_unused_ok_sub">“Pause app activity if unused” is OFF — permissions stay active.</string>
     <string name="badge_fix_now">Fix now</string>
     <string name="badge_enabled">Allowed</string>
     <string name="badge_required">Stops X kill</string>
     <string name="badge_recommended">Recommended</string>
     <string name="badge_active">Active</string>
+    <string name="badge_tip">HyperOS tip</string>
 
     <!-- Always-Ready Keep-Alive & Shizuku Self-Heal -->
     <string name="keep_alive_channel_name">Always-Ready Standby</string>

@@ -807,6 +807,8 @@ class MainActivity : ComponentActivity() {
     private fun showKeepAliveSheet(needsReconnect: Boolean) {
         val cfg = store.load()
         val standbyOn = cfg.alwaysReadyKeepAlive
+        val standbyActive = standbyOn && KeepAliveService.isRunning
+        val unusedOff = AccessibilityHealth.isUnusedAppRestrictionsDisabled(this)
         val shizukuRunning = ShizukuRebinder.isShizukuRunning()
         val shizukuReady = ShizukuRebinder.hasPermission()
         val batteryOk = AccessibilityHealth.isIgnoringBatteryOptimizations(this)
@@ -832,7 +834,13 @@ class MainActivity : ComponentActivity() {
                     id = "standby",
                     title = getString(R.string.keep_alive_standby_title),
                     subtitle = getString(R.string.keep_alive_standby_sub),
-                    badge = getString(if (standbyOn) R.string.badge_active else R.string.badge_recommended),
+                    badge = getString(
+                        when {
+                            standbyActive -> R.string.badge_active
+                            standbyOn -> R.string.badge_enabled
+                            else -> R.string.badge_recommended
+                        },
+                    ),
                     badgeColor = if (standbyOn) UiKit.GREEN else UiKit.CYAN,
                     badgeBg = if (standbyOn) 0x2622c55e else 0x2622d3ee,
                 ),
@@ -859,6 +867,16 @@ class MainActivity : ComponentActivity() {
                     badgeBg = if (batteryOk) 0x2622c55e else 0x26f59e0b,
                 ),
             )
+            add(
+                DarkSheets.SheetOption(
+                    id = "app_info",
+                    title = getString(R.string.keep_alive_unused_title),
+                    subtitle = getString(if (unusedOff) R.string.keep_alive_unused_ok_sub else R.string.keep_alive_unused_sub),
+                    badge = getString(if (unusedOff) R.string.badge_enabled else R.string.badge_fix_now),
+                    badgeColor = if (unusedOff) UiKit.GREEN else UiKit.AMBER,
+                    badgeBg = if (unusedOff) 0x2622c55e else 0x26f59e0b,
+                ),
+            )
             if (isXiaomi) {
                 add(
                     DarkSheets.SheetOption(
@@ -875,17 +893,9 @@ class MainActivity : ComponentActivity() {
                         id = "recents_lock",
                         title = getString(R.string.keep_alive_lock_title),
                         subtitle = getString(R.string.keep_alive_lock_sub),
-                        badge = getString(R.string.badge_required),
-                        badgeColor = UiKit.AMBER,
-                        badgeBg = 0x26f59e0b,
-                    ),
-                )
-            } else {
-                add(
-                    DarkSheets.SheetOption(
-                        id = "app_info",
-                        title = getString(R.string.open_app_info),
-                        subtitle = getString(R.string.keep_alive_unused_sub),
+                        badge = getString(R.string.badge_tip),
+                        badgeColor = UiKit.CYAN,
+                        badgeBg = 0x2622d3ee,
                     ),
                 )
             }

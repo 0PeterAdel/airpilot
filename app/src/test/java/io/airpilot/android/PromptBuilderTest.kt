@@ -17,10 +17,11 @@ class PromptBuilderTest {
         val live = PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT
 
         for (prompt in listOf(smart, live)) {
-            assertTrue(prompt.contains("ACTION-FIRST RULE"))
-            assertTrue(prompt.contains("DO, DON'T INSTRUCT"))
+            assertTrue(prompt.contains("ACTION-FIRST & ULTRA-CONCISE"))
+            assertTrue(prompt.contains("2–6 words max"))
+            assertTrue(prompt.contains("NEVER narrate"))
             assertTrue(prompt.contains("NEVER"))
-            assertTrue(prompt.indexOf("ACTION-FIRST RULE") < prompt.indexOf("Android Navigation Playbook"))
+            assertTrue(prompt.indexOf("ACTION-FIRST") < prompt.indexOf("Android Navigation Playbook"))
             assertTrue(prompt.contains("open_app"))
         }
     }
@@ -71,6 +72,8 @@ class PromptBuilderTest {
             assertTrue(prompt.contains("recall_memory"))
             assertTrue(prompt.contains("forget_memory"))
             assertTrue(prompt.contains("zero-prompt"))
+            assertTrue(prompt.contains("Egyptian software engineer"))
+            assertTrue(prompt.contains("genuine pride"))
         }
     }
 

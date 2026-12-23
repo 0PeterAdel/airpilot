@@ -107,13 +107,16 @@
     <string name="keep_alive_autostart_title">التشغيل التلقائي في الخلفية</string>
     <string name="keep_alive_autostart_sub">تأكد من تفعيل AirPilot في التشغيل التلقائي لـ Xiaomi / HyperOS.</string>
     <string name="keep_alive_lock_title">قفل AirPilot في التطبيقات الأخيرة (🔒)</string>
-    <string name="keep_alive_lock_sub">افتح التطبيقات الأخيرة ← اضغط مطولاً على AirPilot ← اضغط القفل 🔒 ليتجاهله زر المسح X. اضغط هنا أيضاً لإيقاف «إيقاف نشاط التطبيق مؤقتاً».</string>
-    <string name="keep_alive_unused_sub">أوقف «إيقاف نشاط التطبيق مؤقتاً» ليبقي أندرويد الصلاحيات نشطة.</string>
+    <string name="keep_alive_lock_sub">افتح التطبيقات الأخيرة ← اضغط مطولاً على AirPilot ← اضغط القفل 🔒 مرة واحدة ليتجاهله زر المسح X (لا يتيح أندرويد قراءة حالة القفل تلقائياً).</string>
+    <string name="keep_alive_unused_title">إبقاء الصلاحيات نشطة (التطبيق غير المستخدم)</string>
+    <string name="keep_alive_unused_sub">أوقف «إيقاف نشاط التطبيق مؤقتاً إذا لم يُستخدم» من معلومات التطبيق.</string>
+    <string name="keep_alive_unused_ok_sub">تم إيقاف «إيقاف نشاط التطبيق مؤقتاً» — الصلاحيات نشطة دائماً.</string>
     <string name="badge_fix_now">فعّل الآن</string>
     <string name="badge_enabled">مفعّل</string>
     <string name="badge_required">يمنع المسح</string>
     <string name="badge_recommended">موصى به</string>
     <string name="badge_active">نشط</string>
+    <string name="badge_tip">نصيحة HyperOS</string>
 
     <!-- Always-Ready Keep-Alive & Shizuku Self-Heal -->
     <string name="keep_alive_channel_name">وضع الاستعداد الدائم</string>

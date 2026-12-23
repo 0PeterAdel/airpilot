@@ -121,6 +121,14 @@ object AccessibilityHealth {
             ?.isIgnoringBatteryOptimizations(context.packageName) == true
     }.getOrDefault(false)
 
+    /**
+     * Returns true when "Pause app activity if unused" / auto-revoke restrictions are turned OFF
+     * for AirPilot (available natively on Android 11+, `minSdk = 30`).
+     */
+    fun isUnusedAppRestrictionsDisabled(context: Context): Boolean = runCatching {
+        context.packageManager.isAutoRevokeWhitelisted
+    }.getOrDefault(false)
+
     fun buildBatteryUnrestrictedIntent(context: Context): Intent {
         val pm = context.packageManager
         val direct = Intent(

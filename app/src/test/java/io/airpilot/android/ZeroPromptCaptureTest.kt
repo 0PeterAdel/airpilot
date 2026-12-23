@@ -122,4 +122,20 @@ class ZeroPromptCaptureTest {
             ),
         )
     }
+
+    @Test
+    fun `both base and v33 accessibility XML configs declare canTakeScreenshot true`() {
+        val candidates = listOf(
+            java.io.File("src/main/res/xml/accessibility.xml"),
+            java.io.File("src/main/res/xml-v33/accessibility.xml"),
+        )
+        for (file in candidates) {
+            val resolved = if (file.exists()) file else java.io.File("app/${file.path}")
+            assertTrue("Missing ${resolved.path}", resolved.exists())
+            assertTrue(
+                "Missing android:canTakeScreenshot=\"true\" in ${resolved.path}",
+                resolved.readText().contains("android:canTakeScreenshot=\"true\""),
+            )
+        }
+    }
 }
