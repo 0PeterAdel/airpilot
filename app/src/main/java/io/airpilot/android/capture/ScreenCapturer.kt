@@ -46,7 +46,7 @@ class ScreenCapturer(
     private val maxEdge: Int = DEFAULT_MAX_EDGE,
     private val jpegQuality: Int = DEFAULT_JPEG_QUALITY,
     private val onStopped: () -> Unit,
-) : AutoCloseable {
+) : FrameCapturer {
 
     data class CapturedFrame(
         val jpeg: ByteArray,
@@ -184,14 +184,14 @@ class ScreenCapturer(
     }
 
     /** Switches capture resolution/quality in-place without restarting MediaProjection. */
-    fun setLowBandwidth(enabled: Boolean) {
+    override fun setLowBandwidth(enabled: Boolean) {
         if (lowBandwidth != enabled) {
             lowBandwidth = enabled
             forceNextEncode = true
         }
     }
 
-    fun start(minIntervalMs: Long = 350L) {
+    override fun start(minIntervalMs: Long) {
         val mgr = context.getSystemService(MediaProjectionManager::class.java)
             ?: error("MediaProjectionManager unavailable")
         val mp = mgr.getMediaProjection(android.app.Activity.RESULT_OK, projectionData)
@@ -225,15 +225,15 @@ class ScreenCapturer(
         )
     }
 
-    fun latestFrame(): CapturedFrame? = latest.get()
+    override fun latestFrame(): CapturedFrame? = latest.get()
 
     /**
      * Forces capture/encode of a frame newer than [afterMs], falling back to the latest
      * cached frame if the screen stays visually static within [timeoutMs].
      */
-    suspend fun captureFreshFrame(
-        afterMs: Long = System.currentTimeMillis(),
-        timeoutMs: Long = 240L,
+    override suspend fun captureFreshFrame(
+        afterMs: Long,
+        timeoutMs: Long,
     ): CapturedFrame? {
         if (closed) return latest.get()
         latest.get()?.let { existing ->

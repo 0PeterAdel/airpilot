@@ -106,6 +106,7 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
     private lateinit var stayInAppSwitch: Switch
+    private lateinit var zeroPromptCaptureSwitch: Switch
     private lateinit var keepAliveSwitch: Switch
     private lateinit var shizukuSwitch: Switch
     private lateinit var speedProfileRow: LinearLayout
@@ -393,6 +394,12 @@ class ProviderSettingsActivity : ComponentActivity() {
                 isChecked = currentConfig.stayInCurrentApp
                 setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
             }
+            zeroPromptCaptureSwitch = Switch(this).apply {
+                text = getString(R.string.setting_zero_prompt_capture)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.useZeroPromptCapture
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
             keepAliveSwitch = Switch(this).apply {
                 text = getString(R.string.setting_always_ready_keep_alive)
                 setTextColor(UiKit.TEXT)
@@ -423,6 +430,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
             safetyCard.addView(stayInAppSwitch)
+            safetyCard.addView(zeroPromptCaptureSwitch)
             safetyCard.addView(keepAliveSwitch)
             safetyCard.addView(shizukuSwitch)
 
@@ -462,6 +470,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
             stayInAppSwitch = Switch(this).apply { isChecked = currentConfig.stayInCurrentApp }
+            zeroPromptCaptureSwitch = Switch(this).apply { isChecked = currentConfig.useZeroPromptCapture }
             keepAliveSwitch = Switch(this).apply { isChecked = currentConfig.alwaysReadyKeepAlive }
             shizukuSwitch = Switch(this).apply { isChecked = currentConfig.shizukuSelfHeal }
             speedProfileRow = LinearLayout(this)
@@ -976,6 +985,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             memoryEnabled = memorySwitch.isChecked,
             useAnswerCard = answerCardSwitch.isChecked,
             stayInCurrentApp = stayInAppSwitch.isChecked,
+            useZeroPromptCapture = zeroPromptCaptureSwitch.isChecked,
             speedProfile = currentSpeedProfile,
             alwaysReadyKeepAlive = keepAliveSwitch.isChecked,
             shizukuSelfHeal = shizukuSwitch.isChecked,

@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
 
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            requestScreenCapture()
+            startCaptureOrLaunch()
         } else {
             Toast.makeText(this, "Microphone permission is required for Gemini Live voice", Toast.LENGTH_LONG).show()
         }
@@ -171,19 +171,37 @@ class MainActivity : ComponentActivity() {
         val stayInApp = pendingStayInApp || store.load().stayInCurrentApp
         pendingStayInApp = false
         if (res.resultCode == RESULT_OK && data != null) {
-            val svc = Intent(this, AgentForegroundService::class.java)
-                .putExtra(AgentForegroundService.EXTRA_PROJECTION, data)
-                .putExtra(AgentForegroundService.EXTRA_MODE, SessionMode.GEMINI_LIVE.id)
-                .putExtra(AgentForegroundService.EXTRA_TASK, "")
-                .putExtra(AgentForegroundService.EXTRA_STAY_IN_APP, stayInApp)
-            startForegroundService(svc)
-            if (stayInApp) {
-                moveTaskToBack(true)
-            } else {
-                refreshHome()
-            }
+            launchAgentService(projectionData = data, stayInApp = stayInApp)
         } else {
             Toast.makeText(this, "Screen capture permission is required", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchAgentService(projectionData: Intent?, stayInApp: Boolean) {
+        val svc = Intent(this, AgentForegroundService::class.java)
+            .putExtra(AgentForegroundService.EXTRA_MODE, SessionMode.GEMINI_LIVE.id)
+            .putExtra(AgentForegroundService.EXTRA_TASK, "")
+            .putExtra(AgentForegroundService.EXTRA_STAY_IN_APP, stayInApp)
+        if (projectionData != null) {
+            svc.putExtra(AgentForegroundService.EXTRA_PROJECTION, projectionData)
+        }
+        startForegroundService(svc)
+        if (stayInApp) {
+            moveTaskToBack(true)
+        } else {
+            refreshHome()
+        }
+    }
+
+    private fun startCaptureOrLaunch() {
+        val cfg = store.load()
+        val ax = ControlAccessibilityService.instance
+        val stayInApp = pendingStayInApp || cfg.stayInCurrentApp
+        if (cfg.useZeroPromptCapture && ax != null && ax.canTakeScreenshotNow()) {
+            pendingStayInApp = false
+            launchAgentService(projectionData = null, stayInApp = stayInApp)
+        } else {
+            requestScreenCapture()
         }
     }
 
@@ -970,7 +988,7 @@ class MainActivity : ComponentActivity() {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        requestScreenCapture()
+        startCaptureOrLaunch()
     }
 
     private fun requestScreenCapture() {

@@ -12,7 +12,7 @@ import android.os.Looper
 import io.airpilot.android.accessibility.CoordinateMapper
 import io.airpilot.android.accessibility.UiElement
 import io.airpilot.android.accessibility.UiTreeExtractor
-import io.airpilot.android.capture.ScreenCapturer
+import io.airpilot.android.capture.FrameCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.input.SafeTextEditor
 import io.airpilot.android.memory.FactSource
@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AgentOrchestrator(
     private val service: ControlAccessibilityService,
     private val screenBounds: Rect,
-    private val capturer: ScreenCapturer,
+    private val capturer: FrameCapturer,
     private val overlay: OverlayManager,
     private val gestures: GestureDispatcher,
     private val config: ProviderConfig,
@@ -184,7 +184,7 @@ class AgentOrchestrator(
                 null
             } else {
                 val frame = if (step > 1 && lastActionCompletedMs > 0L) {
-                    capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 240L) ?: waitForFrame()
+                    capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 420L) ?: waitForFrame()
                 } else {
                     waitForFrame()
                 }
