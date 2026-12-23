@@ -174,7 +174,7 @@ class WakeWordSetupActivity : ComponentActivity() {
         packCard.addView(
             packProgress,
             LinearLayout.LayoutParams(MATCH_PARENT, UiKit.dp(this, 6)).apply {
-                bottomMargin = UiKit.dp(this, 10)
+                bottomMargin = UiKit.dp(this@WakeWordSetupActivity, 10)
             },
         )
 
