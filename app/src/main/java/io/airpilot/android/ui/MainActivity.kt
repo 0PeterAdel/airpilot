@@ -866,14 +866,20 @@ class MainActivity : ComponentActivity() {
             subtitle = "Keys, OAuth & models",
             accentColor = UiKit.CYAN,
         )
+        val secondaryHero = DarkSheets.GridOption(
+            id = "wake",
+            iconRes = R.drawable.ic_mic,
+            title = getString(R.string.menu_wake_word),
+            subtitle = "Offline custom phrase & Voice Match",
+            accentColor = 0xff60a5fa.toInt(),
+        )
         val gridItems = listOf(
             DarkSheets.GridOption("copilot", R.drawable.ic_spark, getString(R.string.menu_copilot), "Silent bar", UiKit.CYAN),
-            DarkSheets.GridOption("wake", R.drawable.ic_mic, getString(R.string.menu_wake_word), "Offline trigger", 0xff60a5fa.toInt()),
-            DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
             DarkSheets.GridOption("routines", R.drawable.ic_menu_routines, getString(R.string.menu_routines), "AI & Record", UiKit.GREEN),
+            DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
             DarkSheets.GridOption("memory", R.drawable.ic_menu_memory, getString(R.string.menu_memory), "Playbooks", 0xffa78bfa.toInt()),
-            DarkSheets.GridOption("mcp", R.drawable.ic_menu_mcp, getString(R.string.menu_mcp), "SOON", 0xff64748b.toInt()),
             DarkSheets.GridOption("keep_alive", R.drawable.ic_menu_shield, getString(R.string.menu_keep_alive), "Stay active", 0xff34d399.toInt()),
+            DarkSheets.GridOption("mcp", R.drawable.ic_menu_mcp, getString(R.string.menu_mcp), "SOON", 0xff64748b.toInt()),
             DarkSheets.GridOption("widget", R.drawable.ic_menu_widget, getString(R.string.menu_widget), "1×1 launcher", 0xff94a3b8.toInt()),
             DarkSheets.GridOption("replay", R.drawable.ic_menu_replay, getString(R.string.menu_replay_setup), "Setup guide", 0xff94a3b8.toInt()),
         )
@@ -881,7 +887,14 @@ class MainActivity : ComponentActivity() {
             DarkSheets.GridOption("check_update", R.drawable.ic_menu_update, "v$currentVer"),
             DarkSheets.GridOption("github", R.drawable.ic_menu_code, "GitHub"),
         )
-        DarkSheets.showGridMenuSheet(this, getString(R.string.app_name), hero, gridItems, footerItems) { id ->
+        DarkSheets.showGridMenuSheet(
+            this,
+            getString(R.string.app_name),
+            hero,
+            gridItems,
+            footerItems,
+            secondaryHero = secondaryHero,
+        ) { id ->
             when (id) {
                 "providers" -> openProviderSettings()
                 "copilot" -> {
