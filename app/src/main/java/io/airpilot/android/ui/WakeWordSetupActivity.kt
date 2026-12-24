@@ -92,6 +92,7 @@ class WakeWordSetupActivity : ComponentActivity() {
     private lateinit var enrollStatus: TextView
     private lateinit var recordBtn: Button
     private lateinit var testBtn: Button
+    private lateinit var negativeBtn: Button
     private lateinit var testResultView: TextView
     private lateinit var consistencyView: TextView
     private lateinit var masterSwitch: Switch
@@ -322,7 +323,25 @@ class WakeWordSetupActivity : ComponentActivity() {
         testBtn = UiKit.pillButton(this, getString(R.string.wake_test_start), primary = false).apply {
             setOnClickListener { toggleLiveTest() }
         }
-        enrollCard.addView(testBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        enrollCard.addView(
+            testBtn,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@WakeWordSetupActivity, 8)
+            },
+        )
+
+        negativeBtn = UiKit.pillButton(
+            this,
+            getString(R.string.wake_negative_btn, 0),
+            primary = false,
+            fill = UiKit.SURFACE_ALT,
+            ink = UiKit.CYAN,
+            strokeColor = 0x3322d3ee,
+        ).apply {
+            textSize = 13f
+            setOnClickListener { onRecordNegativeClicked() }
+        }
+        enrollCard.addView(negativeBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         testResultView = UiKit.caption(this, "").apply {
             gravity = Gravity.CENTER
@@ -551,6 +570,9 @@ class WakeWordSetupActivity : ComponentActivity() {
         recordBtn.isEnabled = packReady && !isCapturing && !isTesting
         testBtn.isEnabled = packReady && profile != null && !isCapturing
         testBtn.text = getString(if (isTesting) R.string.wake_test_stop else R.string.wake_test_start)
+        negativeBtn.visibility = if (profile != null) View.VISIBLE else View.GONE
+        negativeBtn.isEnabled = packReady && profile != null && !isCapturing && !isTesting
+        negativeBtn.text = getString(R.string.wake_negative_btn, profile?.negativeTemplates?.size ?: 0)
         resetBtn.visibility = if (profile != null || enrolledTemplates.isNotEmpty()) View.VISIBLE else View.GONE
         sensitivityValue.text = sensitivityLabel(store.sensitivity())
         updatingUi = true
@@ -684,6 +706,47 @@ class WakeWordSetupActivity : ComponentActivity() {
         ensureMicAndRun { startLiveTestLoop() }
     }
 
+    private fun onRecordNegativeClicked() {
+        if (!WakeModelManager.isPackReady(this) || !store.hasEnrolledProfile()) return
+        ensureMicAndRun { captureNegativeSample() }
+    }
+
+    private fun captureNegativeSample() {
+        stopCaptureAndTest(resumeWake = false)
+        WakeWordService.pauseForSession()
+        isCapturing = true
+        enrollStatus.text = getString(R.string.wake_negative_prompt)
+        enrollStatus.setTextColor(UiKit.CYAN)
+        syncUi()
+
+        captureJob = uiScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                captureSingleUtteranceAndEmbed { phaseMsg ->
+                    runOnUiThread {
+                        if (isCapturing) {
+                            enrollStatus.text = phaseMsg
+                            enrollStatus.setTextColor(UiKit.CYAN)
+                        }
+                    }
+                }
+            }
+            isCapturing = false
+            VoiceLevels.reset()
+            when (outcome) {
+                is CaptureOutcome.Failed -> {
+                    enrollStatus.text = outcome.message
+                    enrollStatus.setTextColor(UiKit.AMBER)
+                }
+                is CaptureOutcome.Ok -> {
+                    val count = store.addNegativeTemplate(outcome.template)
+                    enrollStatus.text = getString(R.string.wake_negative_saved, count)
+                    enrollStatus.setTextColor(UiKit.GREEN)
+                }
+            }
+            syncUi()
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun startLiveTestLoop() {
         stopCaptureAndTest(resumeWake = false)
@@ -788,7 +851,7 @@ class WakeWordSetupActivity : ComponentActivity() {
                                         sensitivity = store.sensitivity(),
                                         voiceMatchOnly = store.isVoiceMatchOnly(),
                                     )
-                                    val phrasePct = ((1f - (res.dtwDistance / 0.8f)).coerceIn(0f, 1f) * 100f).toInt()
+                                    val phrasePct = ((1f - (res.phonemeDistance / 0.65f)).coerceIn(0f, 1f) * 100f).toInt()
                                     val voicePct = (res.speakerSimilarity.coerceIn(0f, 1f) * 100f).toInt()
                                     if (res.accepted && store.isChimeEnabled()) WakeChimePlayer.play()
                                     withContext(Dispatchers.Main) {

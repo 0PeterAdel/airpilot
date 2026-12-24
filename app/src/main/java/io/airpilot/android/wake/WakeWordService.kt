@@ -58,9 +58,10 @@ class WakeWordService : Service() {
         private const val SAMPLE_RATE = SileroVadEngine.SAMPLE_RATE
         private const val CHUNK_SAMPLES = SileroVadEngine.CHUNK_SAMPLES
         private const val PRE_ROLL_SAMPLES = 5_120 // 320 ms circular buffer
-        private const val MAX_UTTERANCE_SAMPLES = 38_400 // 2.4 s max wake phrase
+        private const val MAX_UTTERANCE_SAMPLES = 35_200 // 2.2 s max wake phrase
         private const val MIN_UTTERANCE_SAMPLES = 4_800 // 0.30 s minimum speech
         private const val END_SILENCE_CHUNKS = 9 // ~288 ms silence
+        private const val QUIET_RESET_CHUNKS = 13 // ~416 ms silence after continuous speech
         private const val TRIGGER_COOLDOWN_MS = 2_200L
 
         @Volatile
@@ -292,6 +293,8 @@ class WakeWordService : Service() {
             val utterance = ArrayList<Short>(MAX_UTTERANCE_SAMPLES)
             var inSpeech = false
             var silenceChunks = 0
+            var skipUntilSilence = false
+            var quietResetChunks = 0
             var lastTriggerMs = 0L
 
             try {
@@ -335,6 +338,16 @@ class WakeWordService : Service() {
                     if (read < CHUNK_SAMPLES) continue
 
                     val prob = runCatching { vad.speechProbability(chunk) }.getOrDefault(0f)
+                    if (skipUntilSilence) {
+                        if (prob < 0.30f) quietResetChunks++ else quietResetChunks = 0
+                        if (quietResetChunks >= QUIET_RESET_CHUNKS) {
+                            skipUntilSilence = false
+                            quietResetChunks = 0
+                            preRollIdx = 0
+                            preRollFilled = false
+                        }
+                        continue
+                    }
                     if (!inSpeech) {
                         for (s in chunk) {
                             preRoll[preRollIdx] = s
@@ -355,7 +368,18 @@ class WakeWordService : Service() {
                         for (s in chunk) utterance.add(s)
                         if (prob < 0.35f) silenceChunks++ else silenceChunks = 0
                         val timedOut = utterance.size >= MAX_UTTERANCE_SAMPLES
-                        if (silenceChunks >= END_SILENCE_CHUNKS || timedOut) {
+                        if (timedOut && silenceChunks < END_SILENCE_CHUNKS) {
+                            // Continuous Speech Guard: ongoing conversation — discard instead of slicing mid-sentence!
+                            inSpeech = false
+                            silenceChunks = 0
+                            skipUntilSilence = true
+                            quietResetChunks = 0
+                            utterance.clear()
+                            preRollIdx = 0
+                            preRollFilled = false
+                            continue
+                        }
+                        if (silenceChunks >= END_SILENCE_CHUNKS) {
                             inSpeech = false
                             silenceChunks = 0
                             if (utterance.size >= MIN_UTTERANCE_SAMPLES &&

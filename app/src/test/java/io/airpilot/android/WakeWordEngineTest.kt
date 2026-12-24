@@ -105,8 +105,9 @@ class WakeWordEngineTest {
         assertTrue("Expected calibration success, got ${ok.exceptionOrNull()}", ok.isSuccess)
         val profile = ok.getOrThrow()
         assertEquals("يا إيربايلوت", profile.phraseName)
-        assertTrue(profile.dtwThreshold in 0.18f..0.44f)
-        assertTrue(profile.speakerThreshold in 0.56f..0.84f)
+        assertTrue(profile.dtwThreshold in 0.08f..0.28f)
+        assertTrue(profile.phonemeDtwThreshold in 0.11f..0.34f)
+        assertTrue(profile.speakerThreshold in 0.58f..0.85f)
         assertTrue(profile.consistencyScore > 80f)
 
         val badSamples = listOf(
@@ -163,6 +164,48 @@ class WakeWordEngineTest {
             profile,
         )
         assertFalse("Expected short burst rejected", burst.accepted)
+    }
+
+    @Test
+    fun `speaker-removed phoneme DTW rejects different phrase even with dominant speaker weight`() {
+        val owner = makeVec(31)
+        val profile = VoiceprintMatcher.calibrate(
+            "يا إيربايلوت",
+            listOf(
+                makeTemplate(phraseSeed = 10, speakerVec = owner, frameCount = 8, speakerWeight = 0.72f),
+                makeTemplate(phraseSeed = 10, speakerVec = blend(owner, makeVec(32), 0.05f), frameCount = 8, speakerWeight = 0.72f),
+                makeTemplate(phraseSeed = 10, speakerVec = blend(owner, makeVec(33), 0.04f), frameCount = 9, speakerWeight = 0.72f),
+            ),
+        ).getOrThrow()
+
+        // Same speaker speaking completely different words with heavy speaker timbre bleed (0.72)
+        val everydayTalk = makeTemplate(phraseSeed = 88, speakerVec = owner, frameCount = 8, speakerWeight = 0.72f)
+        val res = VoiceprintMatcher.evaluate(
+            everydayTalk,
+            profile,
+            VoiceprintMatcher.WakeSensitivity.BALANCED,
+            voiceMatchOnly = true,
+        )
+        assertFalse("Expected different phrase by same speaker rejected: $res", res.accepted)
+    }
+
+    @Test
+    fun `negative template calibration rejects everyday speech similar to negative sample`() {
+        val owner = makeVec(41)
+        val everydayPhrase = makeTemplate(phraseSeed = 50, speakerVec = owner, frameCount = 8, speakerWeight = 0.45f)
+        val profile = VoiceprintMatcher.calibrate(
+            phraseName = "Hey AirPilot",
+            samples = listOf(
+                makeTemplate(phraseSeed = 12, speakerVec = owner, frameCount = 8, speakerWeight = 0.45f),
+                makeTemplate(phraseSeed = 12, speakerVec = blend(owner, makeVec(42), 0.05f), frameCount = 8, speakerWeight = 0.45f),
+                makeTemplate(phraseSeed = 12, speakerVec = blend(owner, makeVec(43), 0.05f), frameCount = 8, speakerWeight = 0.45f),
+            ),
+            existingNegatives = listOf(everydayPhrase),
+        ).getOrThrow()
+
+        val similarEveryday = makeTemplate(phraseSeed = 50, speakerVec = blend(owner, makeVec(44), 0.04f), frameCount = 8, speakerWeight = 0.45f)
+        val negRes = VoiceprintMatcher.evaluate(similarEveryday, profile, VoiceprintMatcher.WakeSensitivity.SENSITIVE)
+        assertFalse("Expected everyday phrase rejected by negative calibration: $negRes", negRes.accepted)
     }
 
     @Test
