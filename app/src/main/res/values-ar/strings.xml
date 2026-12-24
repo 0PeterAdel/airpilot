@@ -318,9 +318,22 @@
     <string name="copilot_inserted_toast">تم إدراج الرد</string>
     <string name="copilot_insert_failed">اضغط داخل خانة الكتابة أولاً ثم حاول مجدداً</string>
     <string name="copilot_insert_no_controls">فعّل تحكم AirPilot لإدراج النص</string>
-    <string name="copilot_protected_app">تطبيق محمي — مساعد الشاشة متوقف هنا لحمايتك.</string>
+    <string name="copilot_protected_app">تطبيق محمي — Screen AirPilot متوقف هنا لحمايتك.</string>
     <string name="copilot_no_controls">التحكم متوقف — فعّل إمكانية الوصول لقراءة الشاشة.</string>
     <string name="copilot_enable_btn">تفعيل</string>
     <string name="copilot_no_key">اربط مفتاح ذكاء اصطناعي لتحليل هذه الشاشة.</string>
     <string name="copilot_setup_btn">إعداد</string>
+
+    <string name="recorder_card_title">● سجّل بيدك (ورّيني مرة)</string>
+    <string name="recorder_card_sub">نفّذ الخطوات مرة واحدة — AirPilot يعيدها أوفلاين (0 توكن) مع منقذ ذكي تلقائي.</string>
+    <string name="recorder_card_badge">جديد</string>
+    <string name="recorder_pill_rec">تسجيل</string>
+    <string name="recorder_pill_ready">نفّذ خطواتك…</string>
+    <string name="recorder_pill_done">■ تم</string>
+    <string name="recorder_undo_cd">تراجع عن آخر خطوة</string>
+    <string name="recorder_needs_controls">فعّل تحكم AirPilot في إمكانية الوصول لبدء التسجيل.</string>
+    <string name="recorder_started_toast">بدأ التسجيل — اضغط «تم» عند الانتهاء</string>
+    <string name="recorder_empty_toast">لم يتم تسجيل أي خطوات.</string>
+    <string name="recorder_review_title">حفظ الروتين المسجّل (%1$d خطوات)</string>
+    <string name="recorder_review_sub">راجع الخطوات (اضغط × لحذف أي خطوة زائدة). المنقذ الذكي يعمل تلقائياً عند تغيّر الشاشة.</string>
 </resources>

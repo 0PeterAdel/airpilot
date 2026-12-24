@@ -7,7 +7,9 @@ package io.airpilot.android.ui
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -21,9 +23,11 @@ import androidx.activity.ComponentActivity
 import io.airpilot.android.R
 import io.airpilot.android.routines.RoutineDatabase
 import io.airpilot.android.routines.RoutineExecutor
+import io.airpilot.android.routines.RoutineRecorder
 import io.airpilot.android.routines.RoutineStep
 import io.airpilot.android.routines.RoutineStepType
 import io.airpilot.android.routines.SavedRoutine
+import io.airpilot.android.service.ControlAccessibilityService
 import io.airpilot.android.scheduler.LockPolicy
 import io.airpilot.android.scheduler.ScheduleCalculator
 import io.airpilot.android.scheduler.ScheduleType
@@ -41,6 +45,10 @@ import kotlinx.coroutines.withContext
  * Pure OLED screen for creating, running, and scheduling 0-token offline Saved Routines.
  */
 class RoutinesActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_RECORDED_STEPS_JSON = "recorded_steps_json"
+    }
+
     private lateinit var db: RoutineDatabase
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyView: TextView
@@ -135,7 +143,48 @@ class RoutinesActivity : ComponentActivity() {
 
         content.addView(
             UiKit.caption(this, getString(R.string.routines_subtitle)).apply {
-                setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 14))
+                setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 12))
+            },
+        )
+
+        // Show-Me-Once Record by Demonstration Card
+        val recCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0x1f22d3ee)
+                cornerRadius = UiKit.dp(this@RoutinesActivity, 16).toFloat()
+                setStroke(maxOf(1, UiKit.dp(this@RoutinesActivity, 1)), 0x6622d3ee)
+            }
+            setPadding(
+                UiKit.dp(this@RoutinesActivity, 16),
+                UiKit.dp(this@RoutinesActivity, 14),
+                UiKit.dp(this@RoutinesActivity, 14),
+                UiKit.dp(this@RoutinesActivity, 14),
+            )
+            setOnClickListener { startHandRecording() }
+        }
+        val recTextCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        recTextCol.addView(
+            TextView(this).apply {
+                text = getString(R.string.recorder_card_title)
+                setTextColor(UiKit.TEXT)
+                textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            },
+        )
+        recTextCol.addView(
+            UiKit.caption(this, getString(R.string.recorder_card_sub)).apply {
+                textSize = 12.5f
+                setPadding(0, UiKit.dp(this@RoutinesActivity, 2), UiKit.dp(this@RoutinesActivity, 8), 0)
+            },
+        )
+        recCard.addView(recTextCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        recCard.addView(UiKit.badge(this, getString(R.string.recorder_card_badge), 0x33ef4444, 0xfff87171.toInt()))
+        content.addView(
+            recCard,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@RoutinesActivity, 16)
             },
         )
 
@@ -213,6 +262,134 @@ class RoutinesActivity : ComponentActivity() {
         content.addView(emptyView, MATCH_PARENT, WRAP_CONTENT)
 
         setContentView(scroll)
+        handleRecordedIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRecordedIntent(intent)
+    }
+
+    private fun handleRecordedIntent(inIntent: Intent?) {
+        val raw = inIntent?.getStringExtra(EXTRA_RECORDED_STEPS_JSON) ?: return
+        inIntent.removeExtra(EXTRA_RECORDED_STEPS_JSON)
+        val steps = RoutineStep.listFromJson(raw)
+        if (steps.isEmpty()) {
+            Toast.makeText(this, getString(R.string.recorder_empty_toast), Toast.LENGTH_SHORT).show()
+            return
+        }
+        showReviewRecordedDialog(steps)
+    }
+
+    private fun startHandRecording() {
+        val service = ControlAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, getString(R.string.recorder_needs_controls), Toast.LENGTH_LONG).show()
+            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            return
+        }
+        RoutineRecorder.start(service)
+        Toast.makeText(this, getString(R.string.recorder_started_toast), Toast.LENGTH_SHORT).show()
+        moveTaskToBack(true)
+    }
+
+    private fun showReviewRecordedDialog(initialSteps: List<RoutineStep>) {
+        val working = initialSteps.toMutableList()
+        val isAr = isArabicLocale()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(UiKit.SURFACE)
+            setPadding(
+                UiKit.dp(this@RoutinesActivity, 20),
+                UiKit.dp(this@RoutinesActivity, 16),
+                UiKit.dp(this@RoutinesActivity, 20),
+                UiKit.dp(this@RoutinesActivity, 8),
+            )
+        }
+        val nameField = UiKit.field(this, getString(R.string.routines_field_name))
+        val triggerField = UiKit.field(this, getString(R.string.routines_field_trigger))
+        val stepsWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderSteps() {
+            stepsWrap.removeAllViews()
+            working.forEachIndexed { idx, step ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = UiKit.roundedBg(this@RoutinesActivity, UiKit.SURFACE_ALT, 12, UiKit.BORDER)
+                    setPadding(
+                        UiKit.dp(this@RoutinesActivity, 12),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                    )
+                }
+                row.addView(
+                    TextView(this).apply {
+                        text = "${idx + 1}. ${step.describe(isAr)}"
+                        setTextColor(UiKit.TEXT)
+                        textSize = 13f
+                    },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                row.addView(
+                    TextView(this).apply {
+                        text = "×"
+                        setTextColor(UiKit.DANGER)
+                        textSize = 17f
+                        gravity = Gravity.CENTER
+                        setPadding(UiKit.dp(this@RoutinesActivity, 8), 0, UiKit.dp(this@RoutinesActivity, 8), 0)
+                        setOnClickListener {
+                            working.removeAt(idx)
+                            renderSteps()
+                        }
+                    },
+                )
+                stepsWrap.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = UiKit.dp(this@RoutinesActivity, 6)
+                    },
+                )
+            }
+        }
+        renderSteps()
+
+        container.addView(nameField)
+        container.addView(triggerField)
+        container.addView(
+            UiKit.caption(this, getString(R.string.recorder_review_sub)).apply {
+                setPadding(0, UiKit.dp(this@RoutinesActivity, 8), 0, UiKit.dp(this@RoutinesActivity, 6))
+            },
+        )
+        container.addView(stepsWrap)
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(getString(R.string.recorder_review_title, working.size))
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                if (working.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.recorder_empty_toast), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val defaultName = if (isAr) "روتين مسجّل" else "Recorded Routine"
+                val name = nameField.text?.toString().orEmpty().trim().ifEmpty { defaultName }
+                val trigger = triggerField.text?.toString().orEmpty().trim()
+                db.upsert(
+                    SavedRoutine(
+                        name = name,
+                        emoji = "🎯",
+                        triggerPhrases = if (trigger.isNotEmpty()) listOf(trigger) else emptyList(),
+                        steps = working.toList(),
+                    ),
+                )
+                Toast.makeText(this, getString(R.string.routines_saved_toast, name), Toast.LENGTH_SHORT).show()
+                refreshList()
+            }
+            .show()
     }
 
     override fun onResume() {

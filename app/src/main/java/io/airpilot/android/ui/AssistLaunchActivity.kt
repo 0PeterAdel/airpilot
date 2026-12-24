@@ -37,7 +37,11 @@ class AssistLaunchActivity : ComponentActivity() {
             CopilotContextHolder.captureBeforeLaunch(this, ax)
             startActivity(
                 Intent(this, SpotlightCopilotActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                    ),
             )
             finish()
             return

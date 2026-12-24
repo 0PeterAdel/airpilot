@@ -86,13 +86,15 @@
         <activity
             android:name=".ui.RoutinesActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:label="@string/routines_title" />
 
         <activity
             android:name=".ui.SpotlightCopilotActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
             android:label="@string/copilot_title"
             android:theme="@style/Theme.AirPilot.Transparent"
             android:windowSoftInputMode="adjustResize|stateHidden" />

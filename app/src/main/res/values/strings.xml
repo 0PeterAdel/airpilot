@@ -318,9 +318,22 @@
     <string name="copilot_inserted_toast">Reply inserted</string>
     <string name="copilot_insert_failed">Tap the reply text box first, then try again</string>
     <string name="copilot_insert_no_controls">Enable AirPilot Controls to insert text</string>
-    <string name="copilot_protected_app">Protected app — Screen Copilot is paused here for your safety.</string>
+    <string name="copilot_protected_app">Protected app — Screen AirPilot is paused here for your safety.</string>
     <string name="copilot_no_controls">Controls are off — enable Accessibility to read this screen.</string>
     <string name="copilot_enable_btn">Enable</string>
     <string name="copilot_no_key">Connect an AI provider key to analyze this screen.</string>
     <string name="copilot_setup_btn">Setup</string>
+
+    <string name="recorder_card_title">● Record by Hand (Show Me Once)</string>
+    <string name="recorder_card_sub">Do the steps once — AirPilot replays them offline (0 tokens) with AI Self-Healing.</string>
+    <string name="recorder_card_badge">NEW</string>
+    <string name="recorder_pill_rec">Rec</string>
+    <string name="recorder_pill_ready">Do your steps…</string>
+    <string name="recorder_pill_done">■ Done</string>
+    <string name="recorder_undo_cd">Undo last step</string>
+    <string name="recorder_needs_controls">Enable AirPilot Controls in Accessibility to record steps.</string>
+    <string name="recorder_started_toast">Recording started — tap Done when finished</string>
+    <string name="recorder_empty_toast">No steps were recorded.</string>
+    <string name="recorder_review_title">Save recorded routine (%1$d steps)</string>
+    <string name="recorder_review_sub">Review steps below (tap × to remove any extra step). AI Self-Healing stays ON automatically.</string>
 </resources>
