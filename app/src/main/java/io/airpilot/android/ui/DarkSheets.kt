@@ -425,6 +425,64 @@ internal object DarkSheets {
         )
     }
 
+    private fun buildHeroBannerCard(
+        context: Context,
+        dialog: Dialog,
+        opt: GridOption,
+        onSelect: (String) -> Unit,
+    ): LinearLayout {
+        val fill = (opt.accentColor and 0x00ffffff) or 0x1c000000
+        val stroke = (opt.accentColor and 0x00ffffff) or 0x4d000000
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = UiKit.dp(context, 16).toFloat()
+                setStroke(maxOf(1, UiKit.dp(context, 1)), stroke)
+            }
+            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 12))
+            setOnClickListener {
+                dialog.dismiss()
+                onSelect(opt.id)
+            }
+            addView(
+                tintedIconBox(context, opt.iconRes, opt.accentColor, 38, 20),
+                LinearLayout.LayoutParams(UiKit.dp(context, 38), UiKit.dp(context, 38)).apply {
+                    marginEnd = UiKit.dp(context, 12)
+                },
+            )
+            val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(
+                TextView(context).apply {
+                    text = opt.title
+                    setTextColor(UiKit.TEXT)
+                    textSize = 15f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            if (opt.subtitle.isNotBlank()) {
+                col.addView(
+                    UiKit.caption(context, opt.subtitle).apply {
+                        textSize = 12f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
+                )
+            }
+            addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(
+                TextView(context).apply {
+                    text = "›"
+                    setTextColor(opt.accentColor)
+                    textSize = 22f
+                },
+            )
+        }
+    }
+
     /** Displays a compact Dark OLED 2-column Bento grid menu with crisp vector icons. */
     fun showGridMenuSheet(
         context: Context,
@@ -432,65 +490,29 @@ internal object DarkSheets {
         hero: GridOption,
         gridItems: List<GridOption>,
         footerItems: List<GridOption>,
+        secondaryHero: GridOption? = null,
         onSelect: (String) -> Unit,
     ) {
         val dialog = newSheetDialog(context)
         val (shell, body) = sheetShell(context, title)
 
-        // Hero card (full width)
-        val heroCard = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                setColor(0x1f22d3ee)
-                cornerRadius = UiKit.dp(context, 16).toFloat()
-                setStroke(maxOf(1, UiKit.dp(context, 1)), 0x5522d3ee)
-            }
-            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 12))
-            setOnClickListener {
-                dialog.dismiss()
-                onSelect(hero.id)
-            }
-        }
-        heroCard.addView(
-            tintedIconBox(context, hero.iconRes, hero.accentColor, 38, 20),
-            LinearLayout.LayoutParams(UiKit.dp(context, 38), UiKit.dp(context, 38)).apply {
-                marginEnd = UiKit.dp(context, 12)
-            },
-        )
-        val heroCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        heroCol.addView(
-            TextView(context).apply {
-                text = hero.title
-                setTextColor(UiKit.TEXT)
-                textSize = 15f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                maxLines = 1
-            },
-        )
-        if (hero.subtitle.isNotBlank()) {
-            heroCol.addView(
-                UiKit.caption(context, hero.subtitle).apply {
-                    textSize = 12f
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                },
-            )
-        }
-        heroCard.addView(heroCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        heroCard.addView(
-            TextView(context).apply {
-                text = "›"
-                setTextColor(UiKit.CYAN)
-                textSize = 22f
-            },
-        )
+        // Primary hero card (full width)
         body.addView(
-            heroCard,
+            buildHeroBannerCard(context, dialog, hero, onSelect),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 bottomMargin = UiKit.dp(context, 10)
             },
         )
+
+        // Optional secondary full-width banner card (keeps remaining grid symmetrical)
+        if (secondaryHero != null) {
+            body.addView(
+                buildHeroBannerCard(context, dialog, secondaryHero, onSelect),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = UiKit.dp(context, 10)
+                },
+            )
+        }
 
         // 2-column compact Bento grid
         gridItems.chunked(2).forEach { pair ->
