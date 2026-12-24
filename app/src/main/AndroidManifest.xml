@@ -89,6 +89,15 @@
             android:label="@string/routines_title" />
 
         <activity
+            android:name=".ui.SpotlightCopilotActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:label="@string/copilot_title"
+            android:theme="@style/Theme.AirPilot.Transparent"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <activity
             android:name=".widget.WidgetStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"
@@ -129,6 +138,17 @@
             <meta-data
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.CopilotTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/copilot_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

@@ -22,6 +22,12 @@ import java.util.concurrent.TimeUnit
 interface VisionProvider {
     val name: String
     suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?): AgentPlan
+    suspend fun generateText(
+        systemPrompt: String,
+        userPrompt: String,
+        screenshotJpeg: ByteArray? = null,
+        maxOutputTokens: Int = 1024,
+    ): String
     suspend fun testConnection(): Result<String>
 }
 
@@ -197,6 +203,47 @@ class GeminiVisionProvider(
         ActionParser.parsePlanJson(text)
     }
 
+    override suspend fun generateText(
+        systemPrompt: String,
+        userPrompt: String,
+        screenshotJpeg: ByteArray?,
+        maxOutputTokens: Int,
+    ): String = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) throw IOException("Missing Gemini API key")
+        val cleanModel = model.removePrefix("models/")
+        val url = "$baseUrl/models/$cleanModel:generateContent"
+
+        val hasImage = screenshotJpeg != null && screenshotJpeg.isNotEmpty()
+        val parts = JSONArray()
+        if (hasImage) {
+            parts.put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject()
+                        .put("mime_type", "image/jpeg")
+                        .put("data", encodeBase64(screenshotJpeg!!)),
+                ),
+            )
+        }
+        parts.put(JSONObject().put("text", userPrompt))
+
+        val thinking = defaultThinking(cleanModel)
+        val genConfig = JSONObject()
+            .put("temperature", 0.25)
+            .put("maxOutputTokens", outputBudget(maxOutputTokens, thinking))
+        if (thinking != null) genConfig.put("thinkingConfig", thinking)
+        if (hasImage && !mediaResolution.isNullOrBlank()) {
+            genConfig.put("mediaResolution", mediaResolution)
+        }
+
+        val payload = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", genConfig)
+
+        executeGenerate(url, payload).trim()
+    }
+
     override suspend fun testConnection(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (apiKey.isBlank()) throw IOException("Gemini API key is empty")
@@ -349,6 +396,52 @@ class OpenAICompatibleVisionProvider(
             }
             val text = extractChatText(JSONObject(body))
             ActionParser.parsePlanJson(text)
+        }
+    }
+
+    override suspend fun generateText(
+        systemPrompt: String,
+        userPrompt: String,
+        screenshotJpeg: ByteArray?,
+        maxOutputTokens: Int,
+    ): String = withContext(Dispatchers.IO) {
+        val content = JSONArray()
+        if (screenshotJpeg != null && screenshotJpeg.isNotEmpty()) {
+            content.put(
+                JSONObject()
+                    .put("type", "image_url")
+                    .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,${encodeBase64(screenshotJpeg)}")),
+            )
+        }
+        content.put(JSONObject().put("type", "text").put("text", userPrompt))
+
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", systemPrompt))
+            .put(JSONObject().put("role", "user").put("content", content))
+
+        val payload = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", 0.25)
+            .put("max_tokens", maxOutputTokens)
+
+        val builder = Request.Builder()
+            .url("$baseUrl/chat/completions")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+        if (apiKey.isNotBlank()) {
+            builder.header("Authorization", "Bearer $apiKey")
+        }
+        if (vendorName == ProviderType.OPENROUTER.id) {
+            builder.header("HTTP-Referer", "https://github.com/0PeterAdel/airpilot")
+            builder.header("X-Title", "AirPilot Android")
+        }
+
+        client.newCall(builder.build()).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IOException("$vendorName HTTP ${resp.code}: ${sanitizeError(body, apiKey)}")
+            }
+            extractChatText(JSONObject(body)).trim()
         }
     }
 

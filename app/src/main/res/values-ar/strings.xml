@@ -153,7 +153,7 @@
     <string name="wake_pack_ready_toast">تم التحقق من حزمة الاستيقاظ الصوتي وهي جاهزة</string>
     <string name="wake_phrase_title">اسم الاستيقاظ المخصّص</string>
     <string name="wake_phrase_sub">اختر اسماً جاهزاً أو اكتب أي عبارة بالعربي أو الإنجليزي لإيقاظ AirPilot.</string>
-    <string name="wake_phrase_hint">مثال: يا إيربايلوت، Hey AirPilot، يا صاحبي…</string>
+    <string name="wake_phrase_hint">مثال: يا بايلوت، Hey Pilot، يا صاحبي…</string>
     <string name="wake_enroll_title">بصمة صوتك (3 تسجيلات)</string>
     <string name="wake_enroll_idle">اضغط بالأسفل وقل عبارة الاستيقاظ بوضوح 3 مرات.</string>
     <string name="wake_record_btn">تسجيل العيّنة %1$d / %2$d</string>
@@ -163,6 +163,7 @@
     <string name="wake_sample_saved">تم حفظ العيّنة %1$d/%2$d — اضغط لتسجيل التالية.</string>
     <string name="wake_sample_too_quiet">الصوت غير واضح، اقترب من الميكروفون وحاول مجدداً.</string>
     <string name="wake_enroll_done">بصمة صوتك جاهزة! نسبة الثبات: %1$d%%</string>
+    <string name="wake_enroll_done_active">بصمة صوتك جاهزة (%1$d%%) — تم تفعيل الاستيقاظ الصوتي تلقائياً لـ «%2$s»!</string>
     <string name="wake_calibrated_summary">«%1$s» مسجّلة · ثبات %2$d%%</string>
     <string name="wake_test_start">اختبار بصمة الصوت مباشرة</string>
     <string name="wake_test_stop">إيقاف الاختبار</string>
@@ -283,4 +284,38 @@
     <string name="routines_step_shortcut">اختصار جهاز</string>
     <string name="routines_pick_step">اختر نوع الخطوة</string>
     <string name="routines_required">أدخل اسم الروتين والخطوة الأولى على الأقل.</string>
+
+    <string name="menu_copilot">مساعد الشاشة</string>
+    <string name="menu_copilot_sub">شريط Spotlight صامت · لخّص، ترجم، اكتب رد</string>
+    <string name="setting_assist_spotlight">زر المساعد يفتح مساعد الشاشة الصامت (Spotlight)</string>
+    <string name="copilot_tile_label">مساعد AirPilot</string>
+    <string name="copilot_tile_subtitle">شريط الشاشة</string>
+    <string name="copilot_title">مساعد الشاشة</string>
+    <string name="copilot_mic_cd">التبديل إلى الجلسة الصوتية المباشرة</string>
+    <string name="copilot_badge_ready">جاهز</string>
+    <string name="copilot_badge_protected">تطبيق محمي</string>
+    <string name="copilot_mode_text_first">نص سريع</string>
+    <string name="copilot_mode_vision">رؤية</string>
+    <string name="copilot_action_summarize">لخّص</string>
+    <string name="copilot_action_translate">ترجم</string>
+    <string name="copilot_action_reply">اكتب رد</string>
+    <string name="copilot_action_extract">استخرج</string>
+    <string name="copilot_tone_friendly">ودي</string>
+    <string name="copilot_tone_professional">رسمي</string>
+    <string name="copilot_tone_short">مختصر</string>
+    <string name="copilot_input_hint">اسأل أو نفّذ أمراً على هذه الشاشة…</string>
+    <string name="copilot_send_btn">إرسال</string>
+    <string name="copilot_reading_app">جارٍ قراءة %1$s…</string>
+    <string name="copilot_thinking">جارٍ التحليل…</string>
+    <string name="copilot_running_local">جارٍ تشغيل «%1$s»…</string>
+    <string name="copilot_insert_btn">إدراج في الحقل</string>
+    <string name="copilot_follow_up_btn">متابعة كتابة</string>
+    <string name="copilot_inserted_toast">تم إدراج الرد</string>
+    <string name="copilot_insert_failed">اضغط داخل خانة الكتابة أولاً ثم حاول مجدداً</string>
+    <string name="copilot_insert_no_controls">فعّل تحكم AirPilot لإدراج النص</string>
+    <string name="copilot_protected_app">تطبيق محمي — مساعد الشاشة متوقف هنا لحمايتك.</string>
+    <string name="copilot_no_controls">التحكم متوقف — فعّل إمكانية الوصول لقراءة الشاشة.</string>
+    <string name="copilot_enable_btn">تفعيل</string>
+    <string name="copilot_no_key">اربط مفتاح ذكاء اصطناعي لتحليل هذه الشاشة.</string>
+    <string name="copilot_setup_btn">إعداد</string>
 </resources>

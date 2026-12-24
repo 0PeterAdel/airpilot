@@ -64,7 +64,7 @@ class WakeWordSetupActivity : ComponentActivity() {
         private const val REQUIRED_SAMPLES = 3
         private const val SAMPLE_RATE = SileroVadEngine.SAMPLE_RATE
         private const val CHUNK_SAMPLES = SileroVadEngine.CHUNK_SAMPLES
-        private val PRESET_PHRASES = listOf("Hey AirPilot", "يا إيربايلوت", "Hey Pilot", "يا صاحبي")
+        private val PRESET_PHRASES = listOf("Hey Pilot", "يا بايلوت", "Hey AirPilot", "يا صاحبي")
     }
 
     private lateinit var store: WakeProfileStore
@@ -676,9 +676,15 @@ class WakeWordSetupActivity : ComponentActivity() {
                         val cal = VoiceprintMatcher.calibrate(store.phraseName(), enrolledTemplates.toList())
                         cal.onSuccess { profile ->
                             store.saveProfile(profile, enrolledPcm.toList())
+                            store.setWakeEnabled(true)
+                            WakeWordService.start(applicationContext)
                             enrolledTemplates.clear()
                             enrolledPcm.clear()
-                            enrollStatus.text = getString(R.string.wake_enroll_done, profile.consistencyScore.toInt())
+                            enrollStatus.text = getString(
+                                R.string.wake_enroll_done_active,
+                                profile.consistencyScore.toInt(),
+                                profile.phraseName,
+                            )
                             enrollStatus.setTextColor(UiKit.GREEN)
                             if (store.isChimeEnabled()) {
                                 launch(Dispatchers.IO) { WakeChimePlayer.play() }

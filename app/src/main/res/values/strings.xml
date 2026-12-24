@@ -153,7 +153,7 @@
     <string name="wake_pack_ready_toast">Offline Wake Word pack verified &amp; ready</string>
     <string name="wake_phrase_title">Custom Wake Name</string>
     <string name="wake_phrase_sub">Pick a preset or type any Arabic or English phrase to wake AirPilot.</string>
-    <string name="wake_phrase_hint">e.g. Hey AirPilot, يا إيربايلوت, Jarvis…</string>
+    <string name="wake_phrase_hint">e.g. Hey Pilot, يا بايلوت, يا صاحبي…</string>
     <string name="wake_enroll_title">Your Voiceprint (3 samples)</string>
     <string name="wake_enroll_idle">Tap below and say your wake phrase clearly 3 times.</string>
     <string name="wake_record_btn">Record sample %1$d / %2$d</string>
@@ -163,6 +163,7 @@
     <string name="wake_sample_saved">Sample %1$d/%2$d saved — tap to record next.</string>
     <string name="wake_sample_too_quiet">Could not hear clearly. Speak closer to the mic and try again.</string>
     <string name="wake_enroll_done">Voiceprint ready! Consistency: %1$d%%</string>
+    <string name="wake_enroll_done_active">Voiceprint ready (%1$d%%) — Hands-Free Wake Word is now ON for “%2$s”!</string>
     <string name="wake_calibrated_summary">“%1$s” enrolled · %2$d%% consistency</string>
     <string name="wake_test_start">Test my voiceprint live</string>
     <string name="wake_test_stop">Stop live test</string>
@@ -283,4 +284,38 @@
     <string name="routines_step_shortcut">Device Shortcut</string>
     <string name="routines_pick_step">Choose step action</string>
     <string name="routines_required">Enter a routine name and at least step 1.</string>
+
+    <string name="menu_copilot">Screen Copilot</string>
+    <string name="menu_copilot_sub">Silent Spotlight bar · summarize, translate, reply</string>
+    <string name="setting_assist_spotlight">Assistant gesture opens silent Screen Copilot (Spotlight)</string>
+    <string name="copilot_tile_label">AirPilot Copilot</string>
+    <string name="copilot_tile_subtitle">Screen bar</string>
+    <string name="copilot_title">Screen Copilot</string>
+    <string name="copilot_mic_cd">Switch to live voice session</string>
+    <string name="copilot_badge_ready">Ready</string>
+    <string name="copilot_badge_protected">Protected app</string>
+    <string name="copilot_mode_text_first">Text-First</string>
+    <string name="copilot_mode_vision">Vision</string>
+    <string name="copilot_action_summarize">Summarize</string>
+    <string name="copilot_action_translate">Translate</string>
+    <string name="copilot_action_reply">Draft Reply</string>
+    <string name="copilot_action_extract">Extract</string>
+    <string name="copilot_tone_friendly">Friendly</string>
+    <string name="copilot_tone_professional">Professional</string>
+    <string name="copilot_tone_short">Short</string>
+    <string name="copilot_input_hint">Ask or run a command on this screen…</string>
+    <string name="copilot_send_btn">Send</string>
+    <string name="copilot_reading_app">Reading %1$s…</string>
+    <string name="copilot_thinking">Thinking…</string>
+    <string name="copilot_running_local">Running “%1$s”…</string>
+    <string name="copilot_insert_btn">Insert into field</string>
+    <string name="copilot_follow_up_btn">Follow up</string>
+    <string name="copilot_inserted_toast">Reply inserted</string>
+    <string name="copilot_insert_failed">Tap the reply text box first, then try again</string>
+    <string name="copilot_insert_no_controls">Enable AirPilot Controls to insert text</string>
+    <string name="copilot_protected_app">Protected app — Screen Copilot is paused here for your safety.</string>
+    <string name="copilot_no_controls">Controls are off — enable Accessibility to read this screen.</string>
+    <string name="copilot_enable_btn">Enable</string>
+    <string name="copilot_no_key">Connect an AI provider key to analyze this screen.</string>
+    <string name="copilot_setup_btn">Setup</string>
 </resources>

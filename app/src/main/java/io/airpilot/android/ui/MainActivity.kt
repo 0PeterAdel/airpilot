@@ -796,6 +796,7 @@ class MainActivity : ComponentActivity() {
         val currentVer = AppUpdateManager.installedVersionName(this)
         val items = listOf(
             DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
+            DarkSheets.SheetOption("copilot", getString(R.string.menu_copilot), getString(R.string.menu_copilot_sub)),
             DarkSheets.SheetOption("wake", getString(R.string.menu_wake_word), getString(R.string.menu_wake_word_sub)),
             DarkSheets.SheetOption("tasks", getString(R.string.menu_scheduled_tasks), getString(R.string.menu_scheduled_tasks_sub)),
             DarkSheets.SheetOption("routines", getString(R.string.menu_routines), getString(R.string.menu_routines_sub)),
@@ -809,6 +810,10 @@ class MainActivity : ComponentActivity() {
         DarkSheets.showMenuSheet(this, getString(R.string.app_name), items) { opt ->
             when (opt.id) {
                 "providers" -> openProviderSettings()
+                "copilot" -> {
+                    io.airpilot.android.copilot.CopilotContextHolder.captureBeforeLaunch(this, ControlAccessibilityService.instance)
+                    startActivity(Intent(this, SpotlightCopilotActivity::class.java))
+                }
                 "wake" -> startActivity(Intent(this, WakeWordSetupActivity::class.java))
                 "tasks" -> startActivity(Intent(this, ScheduledTasksActivity::class.java))
                 "routines" -> startActivity(Intent(this, RoutinesActivity::class.java))

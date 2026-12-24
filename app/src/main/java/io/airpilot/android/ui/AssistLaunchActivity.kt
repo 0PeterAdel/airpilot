@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import io.airpilot.android.copilot.CopilotContextHolder
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.providers.SessionMode
 import io.airpilot.android.service.AgentForegroundService
@@ -17,8 +18,8 @@ import io.airpilot.android.update.AppUpdateManager
 
 /**
  * Opt-in transparent Digital Assistant trampoline (`android.intent.action.ASSIST`).
- * Launches [AgentForegroundService] directly over the current app when zero-prompt
- * Accessibility capture is ready; otherwise falls back to [MainActivity].
+ * Launches [AgentForegroundService] directly over the current app by default, or
+ * [SpotlightCopilotActivity] when `assistLaunchesSpotlight` is enabled in Settings.
  */
 class AssistLaunchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +33,15 @@ class AssistLaunchActivity : ComponentActivity() {
 
         val cfg = ProviderStore(this).load()
         val ax = ControlAccessibilityService.instance
+        if (cfg.assistLaunchesSpotlight) {
+            CopilotContextHolder.captureBeforeLaunch(this, ax)
+            startActivity(
+                Intent(this, SpotlightCopilotActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            finish()
+            return
+        }
         val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val hasUpdate = AppUpdateManager(this)
             .loadPendingUpdate(AppUpdateManager.installedVersionName(this)) != null
