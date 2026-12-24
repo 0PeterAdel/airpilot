@@ -11,7 +11,7 @@
 (() => {
   "use strict";
 
-  const HASH_V150 = "4068e10c7941d29eaf8aa9f9fa712e4879389b622bb71712d47f9c4171c00d76";
+  const HASH_V150 = "d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc";
   const ADB_COMMANDS = {
     unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.5.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V150}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
     win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.5.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
