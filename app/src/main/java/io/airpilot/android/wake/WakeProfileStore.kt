@@ -60,29 +60,14 @@ class WakeProfileStore(context: Context) {
         val json = JSONObject()
             .put("phraseName", profile.phraseName)
             .put("dtwThreshold", profile.dtwThreshold.toDouble())
+            .put("phonemeDtwThreshold", profile.phonemeDtwThreshold.toDouble())
             .put("speakerThreshold", profile.speakerThreshold.toDouble())
             .put("consistencyScore", profile.consistencyScore.toDouble())
             .put("minFrames", profile.minFrames)
             .put("maxFrames", profile.maxFrames)
             .put("masterSpeakerCentroid", encodeFloatArray(profile.masterSpeakerCentroid))
-            .put(
-                "templates",
-                JSONArray().apply {
-                    profile.templates.forEach { t ->
-                        put(
-                            JSONObject()
-                                .put("durationMs", t.durationMs)
-                                .put("speakerCentroid", encodeFloatArray(t.speakerCentroid))
-                                .put(
-                                    "frames",
-                                    JSONArray().apply {
-                                        t.frames.forEach { f -> put(encodeFloatArray(f)) }
-                                    },
-                                ),
-                        )
-                    }
-                },
-            )
+            .put("templates", encodeTemplates(profile.templates))
+            .put("negativeTemplates", encodeTemplates(profile.negativeTemplates.takeLast(MAX_NEGATIVES)))
         profileFile.writeText(json.toString())
         setPhraseName(profile.phraseName)
 
@@ -100,32 +85,80 @@ class WakeProfileStore(context: Context) {
         if (!hasEnrolledProfile()) return null
         return runCatching {
             val obj = JSONObject(profileFile.readText())
-            val templatesArr = obj.getJSONArray("templates")
-            val templates = ArrayList<VoiceprintMatcher.EnrolledTemplate>(templatesArr.length())
-            for (i in 0 until templatesArr.length()) {
-                val tObj = templatesArr.getJSONObject(i)
-                val framesArr = tObj.getJSONArray("frames")
-                val frames = ArrayList<FloatArray>(framesArr.length())
-                for (j in 0 until framesArr.length()) {
-                    frames += decodeFloatArray(framesArr.getJSONArray(j))
+            val templates = decodeTemplates(obj.getJSONArray("templates"))
+            val negatives = obj.optJSONArray("negativeTemplates")?.let(::decodeTemplates).orEmpty()
+            val hasPhoneme = obj.has("phonemeDtwThreshold")
+            if (!hasPhoneme && templates.size >= 3) {
+                // Seamlessly upgrade legacy v1 profiles with speaker-removed phoneme calibration.
+                val upgraded = VoiceprintMatcher.calibrate(
+                    phraseName = obj.optString("phraseName", DEFAULT_PHRASE),
+                    samples = templates,
+                    existingNegatives = negatives,
+                ).getOrNull()
+                if (upgraded != null) {
+                    saveProfile(upgraded)
+                    return@runCatching upgraded
                 }
-                templates += VoiceprintMatcher.EnrolledTemplate(
-                    frames = frames,
-                    speakerCentroid = decodeFloatArray(tObj.getJSONArray("speakerCentroid")),
-                    durationMs = tObj.optInt("durationMs", 1000),
-                )
             }
             VoiceprintMatcher.CalibratedProfile(
                 phraseName = obj.optString("phraseName", DEFAULT_PHRASE),
                 templates = templates,
                 masterSpeakerCentroid = decodeFloatArray(obj.getJSONArray("masterSpeakerCentroid")),
-                dtwThreshold = obj.optDouble("dtwThreshold", 0.36).toFloat(),
-                speakerThreshold = obj.optDouble("speakerThreshold", 0.65).toFloat(),
+                dtwThreshold = obj.optDouble("dtwThreshold", 0.22).toFloat(),
+                speakerThreshold = obj.optDouble("speakerThreshold", 0.68).toFloat(),
                 consistencyScore = obj.optDouble("consistencyScore", 80.0).toFloat(),
                 minFrames = obj.optInt("minFrames", 1),
                 maxFrames = obj.optInt("maxFrames", 16),
+                phonemeDtwThreshold = obj.optDouble("phonemeDtwThreshold", 0.24).toFloat(),
+                negativeTemplates = negatives,
             )
         }.getOrNull()
+    }
+
+    fun addNegativeTemplate(template: VoiceprintMatcher.EnrolledTemplate): Int {
+        val current = loadProfile() ?: return 0
+        val next = (current.negativeTemplates + template).takeLast(MAX_NEGATIVES)
+        saveProfile(current.copy(negativeTemplates = next))
+        return next.size
+    }
+
+    fun clearNegativeTemplates() {
+        val current = loadProfile() ?: return
+        saveProfile(current.copy(negativeTemplates = emptyList()))
+    }
+
+    private fun encodeTemplates(list: List<VoiceprintMatcher.EnrolledTemplate>): JSONArray = JSONArray().apply {
+        list.forEach { t ->
+            put(
+                JSONObject()
+                    .put("durationMs", t.durationMs)
+                    .put("speakerCentroid", encodeFloatArray(t.speakerCentroid))
+                    .put(
+                        "frames",
+                        JSONArray().apply {
+                            t.frames.forEach { f -> put(encodeFloatArray(f)) }
+                        },
+                    ),
+            )
+        }
+    }
+
+    private fun decodeTemplates(arr: JSONArray): List<VoiceprintMatcher.EnrolledTemplate> {
+        val out = ArrayList<VoiceprintMatcher.EnrolledTemplate>(arr.length())
+        for (i in 0 until arr.length()) {
+            val tObj = arr.getJSONObject(i)
+            val framesArr = tObj.getJSONArray("frames")
+            val frames = ArrayList<FloatArray>(framesArr.length())
+            for (j in 0 until framesArr.length()) {
+                frames += decodeFloatArray(framesArr.getJSONArray(j))
+            }
+            out += VoiceprintMatcher.EnrolledTemplate(
+                frames = frames,
+                speakerCentroid = decodeFloatArray(tObj.getJSONArray("speakerCentroid")),
+                durationMs = tObj.optInt("durationMs", 1000),
+            )
+        }
+        return out
     }
 
     fun clearProfile() {
@@ -148,6 +181,7 @@ class WakeProfileStore(context: Context) {
 
     companion object {
         const val DEFAULT_PHRASE = "Hey AirPilot"
+        const val MAX_NEGATIVES = 12
         private const val PREFS_NAME = "airpilot_wake_prefs"
         private const val KEY_ENABLED = "wake_enabled"
         private const val KEY_PHRASE = "wake_phrase"

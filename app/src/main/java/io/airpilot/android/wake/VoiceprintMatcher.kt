@@ -20,9 +20,9 @@ object VoiceprintMatcher {
         val dtwMargin: Float,
         val speakerFloorOffset: Float,
     ) {
-        STRICT("strict", dtwMargin = -0.04f, speakerFloorOffset = 0.05f),
+        STRICT("strict", dtwMargin = -0.025f, speakerFloorOffset = 0.05f),
         BALANCED("balanced", dtwMargin = 0.00f, speakerFloorOffset = 0.00f),
-        SENSITIVE("sensitive", dtwMargin = 0.06f, speakerFloorOffset = -0.06f),
+        SENSITIVE("sensitive", dtwMargin = 0.035f, speakerFloorOffset = -0.05f),
         ;
 
         companion object {
@@ -46,6 +46,8 @@ object VoiceprintMatcher {
         val consistencyScore: Float,
         val minFrames: Int,
         val maxFrames: Int,
+        val phonemeDtwThreshold: Float = 0.24f,
+        val negativeTemplates: List<EnrolledTemplate> = emptyList(),
     )
 
     data class MatchResult(
@@ -54,7 +56,29 @@ object VoiceprintMatcher {
         val dtwDistance: Float,
         val speakerSimilarity: Float,
         val reason: String,
+        val phonemeDistance: Float = 0f,
     )
+
+    /**
+     * Subtracts the speaker-centroid projection from each frame and re-normalizes,
+     * isolating temporal phoneme rhythm/content from the speaker's constant timbre.
+     */
+    fun extractPhonemeFrames(
+        frames: List<FloatArray>,
+        speakerCentroid: FloatArray,
+        alpha: Float = 0.82f,
+    ): List<FloatArray> {
+        if (frames.isEmpty() || speakerCentroid.isEmpty()) return frames
+        val c = l2Normalize(speakerCentroid)
+        return frames.map { f ->
+            if (f.size != c.size) {
+                f
+            } else {
+                val proj = cosineSimilarity(f, c) * alpha
+                l2Normalize(FloatArray(f.size) { i -> f[i] - proj * c[i] })
+            }
+        }
+    }
 
     fun l2Normalize(vec: FloatArray): FloatArray {
         var normSq = 0.0
@@ -170,7 +194,11 @@ object VoiceprintMatcher {
         return pcm.copyOfRange(startIdx, endIdx)
     }
 
-    fun calibrate(phraseName: String, samples: List<EnrolledTemplate>): Result<CalibratedProfile> {
+    fun calibrate(
+        phraseName: String,
+        samples: List<EnrolledTemplate>,
+        existingNegatives: List<EnrolledTemplate> = emptyList(),
+    ): Result<CalibratedProfile> {
         if (samples.size < 3) {
             return Result.failure(IllegalArgumentException("Please record at least 3 voice samples."))
         }
@@ -204,8 +232,19 @@ object VoiceprintMatcher {
             for (d in 0 until dim) master[d] += sample.speakerCentroid[d]
         }
         val masterCentroid = l2Normalize(master)
-        val dtwThreshold = (meanPairDtw + 0.11f).coerceIn(0.18f, 0.44f)
-        val speakerThreshold = (minSpeakerSim - 0.08f).coerceIn(0.56f, 0.84f)
+
+        val phonemeSamples = samples.map { extractPhonemeFrames(it.frames, masterCentroid) }
+        val pairPhonemeDtws = mutableListOf<Float>()
+        for (i in phonemeSamples.indices) {
+            for (j in i + 1 until phonemeSamples.size) {
+                pairPhonemeDtws += bandedCosineDtw(phonemeSamples[i], phonemeSamples[j])
+            }
+        }
+        val meanPairPhonemeDtw = pairPhonemeDtws.average().toFloat()
+
+        val dtwThreshold = (meanPairDtw + 0.065f).coerceIn(0.08f, 0.28f)
+        val phonemeDtwThreshold = (meanPairPhonemeDtw + 0.085f).coerceIn(0.11f, 0.34f)
+        val speakerThreshold = (minSpeakerSim - 0.07f).coerceIn(0.58f, 0.85f)
         val consistencyScore = ((1f - meanPairDtw) * 100f).coerceIn(0f, 100f)
         val minFrames = samples.minOf { it.frames.size }
         val maxFrames = samples.maxOf { it.frames.size }
@@ -220,6 +259,8 @@ object VoiceprintMatcher {
                 consistencyScore = consistencyScore,
                 minFrames = minFrames,
                 maxFrames = maxFrames,
+                phonemeDtwThreshold = phonemeDtwThreshold,
+                negativeTemplates = existingNegatives,
             ),
         )
     }
@@ -231,37 +272,62 @@ object VoiceprintMatcher {
         voiceMatchOnly: Boolean = true,
     ): MatchResult {
         if (candidate.frames.isEmpty() || profile.templates.isEmpty()) {
-            return MatchResult(false, 0f, 2f, 0f, "Empty audio features")
+            return MatchResult(false, 0f, 2f, 0f, "Empty audio features", phonemeDistance = 2f)
         }
-        val minAllowed = max(1, (profile.minFrames * 0.45f).toInt())
-        val maxAllowed = max(profile.minFrames + 4, (profile.maxFrames * 2.4f).toInt())
+        // Tighter duration guard blocks long normal sentences from passing as a wake phrase.
+        val minAllowed = max(1, (profile.minFrames * 0.65f).toInt())
+        val maxAllowed = max(profile.maxFrames + 3, (profile.maxFrames * 1.60f).toInt())
         if (candidate.frames.size < minAllowed || candidate.frames.size > maxAllowed) {
-            return MatchResult(false, 0f, 2f, 0f, "Duration mismatch")
+            return MatchResult(false, 0f, 2f, 0f, "Duration mismatch", phonemeDistance = 2f)
         }
 
         val dtws = profile.templates.map { bandedCosineDtw(candidate.frames, it.frames) }.sorted()
         val best = dtws.first()
         val avgTop2 = if (dtws.size >= 2) (dtws[0] + dtws[1]) / 2f else best
-        val scoreDtw = 0.65f * best + 0.35f * avgTop2
+        val worst = dtws.last()
+        val scoreDtw = 0.50f * best + 0.30f * avgTop2 + 0.20f * worst
+
+        // Speaker-removed phoneme trajectory comparison (stops same-voice false positives!).
+        val candPhonemes = extractPhonemeFrames(candidate.frames, profile.masterSpeakerCentroid)
+        val tplPhonemeDtws = profile.templates.map {
+            bandedCosineDtw(candPhonemes, extractPhonemeFrames(it.frames, profile.masterSpeakerCentroid))
+        }.sorted()
+        val pBest = tplPhonemeDtws.first()
+        val pTop2 = if (tplPhonemeDtws.size >= 2) (tplPhonemeDtws[0] + tplPhonemeDtws[1]) / 2f else pBest
+        val scorePhonemeDtw = 0.55f * pBest + 0.45f * pTop2
+
         val speakerSim = cosineSimilarity(candidate.speakerCentroid, profile.masterSpeakerCentroid)
 
-        val effDtw = (profile.dtwThreshold + sensitivity.dtwMargin).coerceIn(0.14f, 0.50f)
-        val effSpeaker = (profile.speakerThreshold + sensitivity.speakerFloorOffset).coerceIn(0.45f, 0.90f)
+        val effDtw = (profile.dtwThreshold + sensitivity.dtwMargin).coerceIn(0.06f, 0.32f)
+        val effPhoneme = (profile.phonemeDtwThreshold + sensitivity.dtwMargin * 1.2f).coerceIn(0.09f, 0.38f)
+        val effSpeaker = (profile.speakerThreshold + sensitivity.speakerFloorOffset).coerceIn(0.48f, 0.90f)
 
-        val phraseOk = scoreDtw <= effDtw
+        val rejectedByNegative = if (profile.negativeTemplates.isNotEmpty()) {
+            val bestNegPhonemeDtw = profile.negativeTemplates.minOf { neg ->
+                bandedCosineDtw(candPhonemes, extractPhonemeFrames(neg.frames, profile.masterSpeakerCentroid))
+            }
+            bestNegPhonemeDtw <= scorePhonemeDtw + 0.025f
+        } else {
+            false
+        }
+
+        val rawOk = scoreDtw <= effDtw
+        val phonemeOk = scorePhonemeDtw <= effPhoneme
         val speakerOk = !voiceMatchOnly || speakerSim >= effSpeaker
-        val accepted = phraseOk && speakerOk
+        val accepted = rawOk && phonemeOk && speakerOk && !rejectedByNegative
 
-        val phraseConf = (1f - (scoreDtw / (effDtw * 1.4f))).coerceIn(0f, 1f)
+        val phraseConf = (1f - (scorePhonemeDtw / (effPhoneme * 1.5f))).coerceIn(0f, 1f)
         val confidence = if (voiceMatchOnly) {
-            (0.60f * phraseConf + 0.40f * speakerSim.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            (0.65f * phraseConf + 0.35f * speakerSim.coerceIn(0f, 1f)).coerceIn(0f, 1f)
         } else {
             phraseConf
         }
         val reason = when {
             accepted -> "Matched ${profile.phraseName}"
-            !phraseOk -> "Phrase mismatch"
-            else -> "Voiceprint did not match enrolled speaker"
+            rejectedByNegative -> "Matched everyday speech"
+            !speakerOk -> "Voiceprint did not match enrolled speaker"
+            !phonemeOk -> "Different phrase (same voice)"
+            else -> "Phrase mismatch"
         }
         return MatchResult(
             accepted = accepted,
@@ -269,6 +335,7 @@ object VoiceprintMatcher {
             dtwDistance = scoreDtw,
             speakerSimilarity = speakerSim,
             reason = reason,
+            phonemeDistance = scorePhonemeDtw,
         )
     }
 }

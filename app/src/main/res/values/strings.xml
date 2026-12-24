@@ -191,6 +191,9 @@
     <string name="wake_resumed_toast">Wake Word listening resumed</string>
     <string name="wake_hearing_you">Hearing you… keep speaking</string>
     <string name="wake_processing_sample">Processing voiceprint…</string>
+    <string name="wake_negative_btn">Train to ignore normal speech (%1$d saved)</string>
+    <string name="wake_negative_prompt">Say a normal everyday sentence (not your wake phrase)…</string>
+    <string name="wake_negative_saved">Saved! AirPilot will now ignore similar speech (%1$d total).</string>
     <string name="wake_channel_name">Offline Wake Word</string>
     <string name="wake_notif_title">Listening for “%1$s”</string>
     <string name="wake_notif_body">100% offline · Voice Match active</string>
