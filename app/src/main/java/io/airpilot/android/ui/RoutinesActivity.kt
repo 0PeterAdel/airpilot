@@ -17,8 +17,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -619,11 +617,27 @@ class RoutinesActivity : ComponentActivity() {
             },
         )
 
-        val promptField = UiKit.field(this, getString(R.string.routines_ai_hint)).apply {
-            minLines = 2
-            maxLines = 4
-            gravity = Gravity.TOP or Gravity.START
+        var promptFieldRef: EditText? = null
+        val (promptComposer, promptField) = UiKit.voiceComposer(
+            this,
+            getString(R.string.routines_ai_hint),
+            "",
+            getString(R.string.voice_dictate_cd),
+        ) {
+            val target = promptFieldRef ?: return@voiceComposer
+            activeSpeechField = target
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isAr) "ar-EG" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.routines_ai_hint))
+            }
+            runCatching { speechLauncher.launch(speechIntent) }
+                .onFailure {
+                    activeSpeechField = null
+                    Toast.makeText(this@RoutinesActivity, getString(R.string.voice_dictate_unavailable), Toast.LENGTH_SHORT).show()
+                }
         }
+        promptFieldRef = promptField
 
         // One-tap example chips
         val exScroll = HorizontalScrollView(this).apply {
@@ -840,45 +854,7 @@ class RoutinesActivity : ComponentActivity() {
         val innerCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(exScroll)
-            val promptRow = LinearLayout(this@RoutinesActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            promptRow.addView(promptField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            val micBtn = ImageButton(this@RoutinesActivity).apply {
-                setImageResource(R.drawable.ic_mic)
-                imageTintList = ColorStateList.valueOf(UiKit.CYAN)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                contentDescription = getString(R.string.voice_dictate_cd)
-                background = UiKit.roundedBg(this@RoutinesActivity, 0x2222d3ee, 14, 0x4422d3ee)
-                setPadding(
-                    UiKit.dp(this@RoutinesActivity, 10),
-                    UiKit.dp(this@RoutinesActivity, 10),
-                    UiKit.dp(this@RoutinesActivity, 10),
-                    UiKit.dp(this@RoutinesActivity, 10),
-                )
-                setOnClickListener {
-                    activeSpeechField = promptField
-                    val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isAr) "ar-EG" else "en-US")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.routines_ai_hint))
-                    }
-                    runCatching { speechLauncher.launch(speechIntent) }
-                        .onFailure {
-                            activeSpeechField = null
-                            Toast.makeText(this@RoutinesActivity, getString(R.string.voice_dictate_unavailable), Toast.LENGTH_SHORT).show()
-                        }
-                }
-            }
-            promptRow.addView(
-                micBtn,
-                LinearLayout.LayoutParams(UiKit.dp(this@RoutinesActivity, 46), UiKit.dp(this@RoutinesActivity, 46)).apply {
-                    marginStart = UiKit.dp(this@RoutinesActivity, 8)
-                    bottomMargin = UiKit.dp(this@RoutinesActivity, 10)
-                },
-            )
-            addView(promptRow)
+            addView(promptComposer)
             addView(genBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = UiKit.dp(this@RoutinesActivity, 6)
             })

@@ -5,6 +5,7 @@
 package io.airpilot.android.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.airpilot.android.R
@@ -149,6 +151,66 @@ internal object UiKit {
             topMargin = dp(ctx, 6)
             bottomMargin = dp(ctx, 10)
         }
+    }
+
+    /**
+     * Compact, pill-rounded chat/instruction input with a vertically centered circular mic button.
+     * Ensures the microphone icon and text input share a single capsule with balanced padding.
+     */
+    fun voiceComposer(
+        ctx: Context,
+        hintText: String,
+        initialText: String = "",
+        micContentDesc: String,
+        onMicClick: () -> Unit,
+    ): Pair<LinearLayout, EditText> {
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(ctx, SURFACE_ALT, 24, BORDER)
+            minimumHeight = dp(ctx, 48)
+            setPaddingRelative(dp(ctx, 16), dp(ctx, 5), dp(ctx, 6), dp(ctx, 5))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = dp(ctx, 6)
+                bottomMargin = dp(ctx, 10)
+            }
+        }
+        val editText = EditText(ctx).apply {
+            hint = hintText
+            setHintTextColor(MUTED)
+            setTextColor(TEXT)
+            textSize = 14.5f
+            background = null
+            isSingleLine = false
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 1
+            maxLines = 4
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPaddingRelative(0, dp(ctx, 7), dp(ctx, 8), dp(ctx, 7))
+            if (initialText.isNotEmpty()) {
+                setText(initialText)
+            }
+        }
+        val micBtn = ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_mic)
+            imageTintList = ColorStateList.valueOf(CYAN)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            contentDescription = micContentDesc
+            background = roundedBg(ctx, 0x2222d3ee, 999, 0x4422d3ee)
+            val pad = dp(ctx, 8)
+            setPadding(pad, pad, pad, pad)
+            setOnClickListener { onMicClick() }
+        }
+        container.addView(editText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        container.addView(
+            micBtn,
+            LinearLayout.LayoutParams(dp(ctx, 36), dp(ctx, 36)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+            },
+        )
+        return container to editText
     }
 
     /** Primary or secondary tactile pill button with spring press scale. */

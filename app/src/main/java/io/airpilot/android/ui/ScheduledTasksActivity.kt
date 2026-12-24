@@ -26,8 +26,6 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -630,35 +628,16 @@ class ScheduledTasksActivity : ComponentActivity() {
         val titleField = UiKit.field(this, getString(R.string.sched_field_title)).apply {
             setText(existing?.title.orEmpty())
         }
-        val promptField = UiKit.field(this, getString(R.string.sched_field_prompt)).apply {
-            isSingleLine = false
-            minLines = 2
-            maxLines = 4
-            setText(existing?.prompt.orEmpty())
-        }
-        val promptRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        promptRow.addView(promptField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        val micBtn = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_mic)
-            imageTintList = ColorStateList.valueOf(UiKit.CYAN)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            contentDescription = getString(R.string.voice_dictate_cd)
-            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x2222d3ee, 14, 0x4422d3ee)
-            setPadding(UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10))
-            setOnClickListener { launchVoiceDictation(promptField) }
-        }
-        promptRow.addView(
-            micBtn,
-            LinearLayout.LayoutParams(UiKit.dp(this, 44), UiKit.dp(this, 44)).apply {
-                marginStart = UiKit.dp(this@ScheduledTasksActivity, 8)
-                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 10)
-            },
-        )
+        var promptFieldRef: EditText? = null
+        val (promptComposer, promptField) = UiKit.voiceComposer(
+            this,
+            getString(R.string.sched_field_prompt),
+            existing?.prompt.orEmpty(),
+            getString(R.string.voice_dictate_cd),
+        ) { promptFieldRef?.let { launchVoiceDictation(it) } }
+        promptFieldRef = promptField
         container.addView(titleField)
-        container.addView(promptRow)
+        container.addView(promptComposer)
 
         lateinit var typeBtn: LinearLayout
         lateinit var timeBtn: LinearLayout
