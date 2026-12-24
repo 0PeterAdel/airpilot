@@ -1,0 +1,4 @@
+AirPilot v1.4.0 — Hands-Free Autonomy:
+• Offline Custom Wake Word & Voice Match Lock (any Arabic/English phrase, on-device ONNX + Silero VAD v5 + 96-D speaker voiceprint, compressed universal APK).
+• Autonomous Task Scheduler: hourly/daily/weekly/one-time jobs, AlarmManager exact/fallback, lock-screen policies (Run on unlock / Notify / Skip), quiet hours, Wi-Fi/battery rules, 7-run status dots & quick recipes.
+• 0-Token Offline Saved Routines with starter modes & scheduler integration.
