@@ -93,6 +93,19 @@ class AgentForegroundService : Service() {
                 .putExtra(EXTRA_STAY_IN_APP, true)
         }
 
+        fun triggerPromptIntent(context: Context, title: String, prompt: String): Intent {
+            val cfg = runCatching { ProviderStore(context).load() }.getOrNull()
+            val mode = if (cfg != null && cfg.validateForMode(SessionMode.SMART_VISION) == null) {
+                SessionMode.SMART_VISION
+            } else {
+                cfg?.mode ?: SessionMode.SMART_VISION
+            }
+            return Intent(context, AgentForegroundService::class.java)
+                .putExtra(EXTRA_MODE, mode.id)
+                .putExtra(EXTRA_TASK, prompt)
+                .putExtra(EXTRA_STAY_IN_APP, true)
+        }
+
         private val _status = MutableStateFlow("Idle")
         val status = _status.asStateFlow()
 

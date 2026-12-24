@@ -24,6 +24,8 @@ import io.airpilot.android.accessibility.SecureSettingsRebinder
 import io.airpilot.android.providers.ProviderStore
 import io.airpilot.android.scheduler.ScheduledTaskDatabase
 import io.airpilot.android.scheduler.TaskRunStatus
+import io.airpilot.android.triggers.EventTriggerDatabase
+import io.airpilot.android.triggers.SystemEventMonitor
 import io.airpilot.android.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +50,9 @@ class KeepAliveService : Service() {
 
         fun sync(context: Context) {
             val appCtx = context.applicationContext
-            val enabled = runCatching { ProviderStore(appCtx).load().alwaysReadyKeepAlive }.getOrDefault(false)
-            if (enabled) {
+            val keepAliveEnabled = runCatching { ProviderStore(appCtx).load().alwaysReadyKeepAlive }.getOrDefault(false)
+            val triggersEnabled = runCatching { EventTriggerDatabase(appCtx).hasEnabledTriggers() }.getOrDefault(false)
+            if (keepAliveEnabled || triggersEnabled) {
                 runCatching {
                     appCtx.startForegroundService(Intent(appCtx, KeepAliveService::class.java))
                 }
@@ -117,6 +120,7 @@ class KeepAliveService : Service() {
         }
 
         isRunning = true
+        SystemEventMonitor.register(applicationContext)
         if (!unlockReceiverRegistered) {
             val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -150,6 +154,7 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        SystemEventMonitor.unregister(applicationContext)
         if (unlockReceiverRegistered) {
             runCatching { unregisterReceiver(unlockReceiver) }
             unlockReceiverRegistered = false
