@@ -178,7 +178,7 @@ class GeminiVisionProvider(
                     "inline_data",
                     JSONObject()
                         .put("mime_type", "image/jpeg")
-                        .put("data", encodeBase64(screenshotJpeg!!)),
+                        .put("data", encodeBase64(screenshotJpeg)),
                 ),
             )
         }
@@ -221,7 +221,7 @@ class GeminiVisionProvider(
                     "inline_data",
                     JSONObject()
                         .put("mime_type", "image/jpeg")
-                        .put("data", encodeBase64(screenshotJpeg!!)),
+                        .put("data", encodeBase64(screenshotJpeg)),
                 ),
             )
         }

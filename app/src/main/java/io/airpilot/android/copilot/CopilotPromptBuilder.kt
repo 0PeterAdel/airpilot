@@ -120,15 +120,33 @@ object CopilotEntityExtractor {
             }
         }
 
-        EMAIL_RE.findAll(text).forEach { add(EntityType.EMAIL, it.value) }
-        URL_RE.findAll(text).forEach { add(EntityType.URL, it.value) }
+        val excludedRanges = mutableListOf<IntRange>()
+
+        EMAIL_RE.findAll(text).forEach { m ->
+            add(EntityType.EMAIL, m.value)
+            excludedRanges += m.range
+        }
+        URL_RE.findAll(text).forEach { m ->
+            add(EntityType.URL, m.value)
+            excludedRanges += m.range
+        }
+        DATE_TIME_RE.findAll(text).forEach { m ->
+            add(EntityType.DATE_TIME, m.value)
+            excludedRanges += m.range
+        }
         PHONE_RE.findAll(text).forEach { match ->
+            val overlapsExcluded = excludedRanges.any { r ->
+                match.range.first <= r.last && match.range.last >= r.first
+            }
             val digits = match.value.count { it.isDigit() }
-            if (digits in 8..15 && !EMAIL_RE.containsMatchIn(match.value)) {
-                add(EntityType.PHONE, match.value)
+            if (!overlapsExcluded && digits in 8..15) {
+                val dedupDigits = match.value.filter { it.isDigit() }
+                val phoneKey = "phone:$dedupDigits"
+                if (out.size < MAX_ENTITIES && seen.add(phoneKey)) {
+                    out += ExtractedEntity(EntityType.PHONE, match.value.trim())
+                }
             }
         }
-        DATE_TIME_RE.findAll(text).forEach { add(EntityType.DATE_TIME, it.value) }
         return out
     }
 }
