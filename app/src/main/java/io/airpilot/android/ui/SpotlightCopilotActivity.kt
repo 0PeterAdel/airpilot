@@ -305,9 +305,9 @@ class SpotlightCopilotActivity : ComponentActivity() {
         )
         panel.addView(noControlsBanner, topMarginParams(10))
 
-        // Missing API key banner
+        // Missing API key banner (offline commands & routines still work!)
         noKeyBanner = makeBanner(
-            text = getString(R.string.copilot_no_key),
+            text = getString(R.string.copilot_no_key_offline_hint),
             bgColor = 0x26f59e0b,
             borderColor = 0x55f59e0b,
             textColor = UiKit.AMBER,
@@ -675,6 +675,35 @@ class SpotlightCopilotActivity : ComponentActivity() {
 
         val cfg = store.load()
         if (cfg.providerType.requiresApiKey && cfg.effectiveVisionKey().isBlank()) {
+            // Zero-key fast path: try Saved Routines & InstantCommands offline before asking for a key!
+            if (action == CopilotAction.CUSTOM && customQuery.isNotBlank()) {
+                val routines = RoutineDatabase(this).listAll()
+                val matchedRoutine = RoutineMatcher.findMatch(customQuery, routines)
+                if (matchedRoutine != null) {
+                    val report = RoutineExecutor.executeSync(applicationContext, matchedRoutine)
+                    answerCard.setContent(getString(R.string.copilot_offline_ran), report.summary)
+                    answerCard.visibility = View.VISIBLE
+                    return
+                }
+                val instant = InstantCommands.match(customQuery)
+                if (!instant.isNullOrEmpty()) {
+                    val results = instant.mapNotNull { act ->
+                        when (act) {
+                            is AgentAction.OpenApp -> AppLauncher.openApp(applicationContext, act.query).second
+                            is AgentAction.OpenSettings -> AppLauncher.openSettings(applicationContext, act.section).second
+                            is AgentAction.WebSearch -> AppLauncher.openWebSearch(applicationContext, act.query).second
+                            is AgentAction.OpenUrl -> AppLauncher.openSafeUrl(applicationContext, act.url).second
+                            is AgentAction.DeviceShortcut -> AppLauncher.executeDeviceShortcut(applicationContext, act.kind, act.value, act.label).second
+                            else -> null
+                        }
+                    }
+                    if (results.isNotEmpty()) {
+                        answerCard.setContent(getString(R.string.copilot_offline_ran), results.joinToString("\n"))
+                        answerCard.visibility = View.VISIBLE
+                        return
+                    }
+                }
+            }
             noKeyBanner.visibility = View.VISIBLE
             return
         }

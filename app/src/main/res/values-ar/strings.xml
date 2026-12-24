@@ -398,4 +398,18 @@
     <string name="trig_recipe_unplug_badge">فصل · الطقس</string>
     <string name="trig_recipe_vip_title">تنبيه التوصيل</string>
     <string name="trig_recipe_vip_badge">إشعار · تلخيص</string>
+
+    <string name="menu_mcp">جسر MCP</string>
+    <string name="menu_mcp_soon_toast">جسر MCP (Wi-Fi / Tailscale) قادم قريباً!</string>
+    <string name="home_zero_key_routines">روتينات أوفلاين (بدون مفتاح)</string>
+    <string name="home_zero_key_connect">مفتاح Gemini مجاني (20 ثانية)</string>
+    <string name="routines_import_btn">استيراد</string>
+    <string name="routines_share_btn">مشاركة</string>
+    <string name="routines_import_title">استيراد وصفة .airpilot</string>
+    <string name="routines_import_hint">الصق رابط airpilot://routine أو كود JSON…</string>
+    <string name="routines_import_preview_note">راجع كل الخطوات جيداً قبل حفظ أي روتين مشترك.</string>
+    <string name="routines_import_invalid">تعذّر قراءة الوصفة. الصق رابط airpilot://routine أو JSON صحيحاً.</string>
+    <string name="routines_imported_toast">تم استيراد «%1$s»</string>
+    <string name="copilot_offline_ran">تم التنفيذ أوفلاين (0 توكن)</string>
+    <string name="copilot_no_key_offline_hint">لا يوجد مفتاح API بعد — الأوامر الفورية والروتينات تعمل أوفلاين الآن! أضف مفتاح Gemini مجاني لتحليل الشاشة.</string>
 </resources>

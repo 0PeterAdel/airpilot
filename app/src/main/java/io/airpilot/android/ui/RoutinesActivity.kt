@@ -53,6 +53,7 @@ import kotlinx.coroutines.withContext
 class RoutinesActivity : ComponentActivity() {
     companion object {
         const val EXTRA_RECORDED_STEPS_JSON = "recorded_steps_json"
+        const val EXTRA_IMPORT_RECIPE = "extra_import_recipe"
     }
 
     private lateinit var db: RoutineDatabase
@@ -146,6 +147,25 @@ class RoutinesActivity : ComponentActivity() {
                 )
             },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        val importBtn = UiKit.pillButton(
+            this,
+            getString(R.string.routines_import_btn),
+            primary = false,
+            fill = 0x1a22d3ee,
+            ink = UiKit.CYAN,
+            strokeColor = 0x4422d3ee,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@RoutinesActivity, 40)
+            setPadding(UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 6), UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 6))
+            setOnClickListener { showImportRecipeDialog() }
+        }
+        header.addView(
+            importBtn,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = UiKit.dp(this@RoutinesActivity, 6)
+            },
         )
         val addBtn = UiKit.pillButton(this, getString(R.string.sched_new_btn), primary = true).apply {
             textSize = 13.5f
@@ -420,6 +440,11 @@ class RoutinesActivity : ComponentActivity() {
             pendingTestDraft = null
             showAiRoutineBuilderDialog(initialDraft = draft)
         }
+        val importPayload = intent?.getStringExtra(EXTRA_IMPORT_RECIPE)?.trim().orEmpty()
+        if (importPayload.isNotEmpty()) {
+            intent.removeExtra(EXTRA_IMPORT_RECIPE)
+            showImportRecipeDialog(prefill = importPayload)
+        }
     }
 
     override fun onDestroy() {
@@ -520,6 +545,25 @@ class RoutinesActivity : ComponentActivity() {
                 marginEnd = UiKit.dp(this@RoutinesActivity, 6)
             },
         )
+        val shareBtn = UiKit.pillButton(
+            this,
+            getString(R.string.routines_share_btn),
+            primary = false,
+            fill = 0x1aa78bfa,
+            ink = 0xffc4b5fd.toInt(),
+            strokeColor = 0x44a78bfa,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@RoutinesActivity, 36)
+            setPadding(UiKit.dp(this@RoutinesActivity, 12), 0, UiKit.dp(this@RoutinesActivity, 12), 0)
+            setOnClickListener { shareRoutine(routine) }
+        }
+        actions.addView(
+            shareBtn,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = UiKit.dp(this@RoutinesActivity, 6)
+            },
+        )
         val delBtn = UiKit.pillButton(
             this,
             getString(R.string.sched_delete_btn),
@@ -545,6 +589,161 @@ class RoutinesActivity : ComponentActivity() {
             val report = withContext(Dispatchers.IO) { RoutineExecutor.executeSync(applicationContext, routine) }
             Toast.makeText(this@RoutinesActivity, report.summary, Toast.LENGTH_SHORT).show()
             refreshList()
+        }
+    }
+
+    private fun shareRoutine(routine: SavedRoutine) {
+        val message = RoutineShareCodec.buildShareMessage(routine, isArabicLocale())
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, routine.name)
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.routines_share_btn))) }
+    }
+
+    private fun showImportRecipeDialog(prefill: String = "") {
+        val isAr = isArabicLocale()
+        var parsedDraft: SavedRoutine? = null
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+            window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                setGravity(Gravity.BOTTOM)
+                setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                setDimAmount(0.68f)
+            }
+        }
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(UiKit.SURFACE)
+                val r = UiKit.dp(this@RoutinesActivity, 24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(maxOf(1, UiKit.dp(this@RoutinesActivity, 1)), UiKit.BORDER)
+            }
+            val hPad = UiKit.dp(this@RoutinesActivity, 20)
+            setPadding(hPad, UiKit.dp(this@RoutinesActivity, 12), hPad, UiKit.dp(this@RoutinesActivity, 22))
+        }
+        shell.addView(
+            View(this).apply { background = UiKit.roundedBg(this@RoutinesActivity, 0xff3b4252.toInt(), 999, 0) },
+            LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiKit.dp(this@RoutinesActivity, 12)
+            },
+        )
+        shell.addView(
+            TextView(this).apply {
+                text = getString(R.string.routines_import_title)
+                setTextColor(UiKit.TEXT)
+                textSize = 18f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 8))
+            },
+        )
+
+        val inputField = UiKit.field(this, getString(R.string.routines_import_hint)).apply {
+            isSingleLine = false
+            minLines = 2
+            maxLines = 4
+            setText(prefill)
+        }
+        val errorView = UiKit.caption(this, "").apply {
+            setTextColor(UiKit.AMBER)
+            background = UiKit.roundedBg(this@RoutinesActivity, 0x26f59e0b, 12, 0x55f59e0b)
+            setPadding(UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 8), UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 8))
+            visibility = View.GONE
+        }
+        val previewBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.roundedBg(this@RoutinesActivity, UiKit.SURFACE_ALT, 14, UiKit.BORDER)
+            val p = UiKit.dp(this@RoutinesActivity, 12)
+            setPadding(p, p, p, p)
+            visibility = View.GONE
+        }
+        val previewTitle = TextView(this).apply {
+            setTextColor(UiKit.TEXT)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        val previewSteps = UiKit.caption(this, "").apply {
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 6), 0, UiKit.dp(this@RoutinesActivity, 6))
+        }
+        val safetyNote = UiKit.caption(this, getString(R.string.routines_import_preview_note)).apply {
+            setTextColor(UiKit.AMBER)
+            textSize = 12f
+        }
+        previewBox.addView(previewTitle)
+        previewBox.addView(previewSteps)
+        previewBox.addView(safetyNote)
+
+        val saveBtn = UiKit.pillButton(this, getString(R.string.save), primary = true).apply {
+            isEnabled = false
+            alpha = 0.5f
+            setOnClickListener {
+                val draft = parsedDraft ?: return@setOnClickListener
+                db.upsert(draft)
+                Toast.makeText(this@RoutinesActivity, getString(R.string.routines_imported_toast, draft.name), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                refreshList()
+            }
+        }
+
+        fun parseNow(showError: Boolean) {
+            val raw = inputField.text?.toString().orEmpty().trim()
+            if (raw.isEmpty()) {
+                parsedDraft = null
+                previewBox.visibility = View.GONE
+                errorView.visibility = View.GONE
+                saveBtn.isEnabled = false
+                saveBtn.alpha = 0.5f
+                return
+            }
+            RoutineShareCodec.decode(raw).onSuccess { decoded ->
+                parsedDraft = decoded
+                errorView.visibility = View.GONE
+                previewTitle.text = "${decoded.emoji} ${decoded.name} (${decoded.steps.size} steps)"
+                previewSteps.text = decoded.steps.mapIndexed { i, s -> "${i + 1}. ${s.describe(isAr)}" }.joinToString("\n")
+                previewBox.visibility = View.VISIBLE
+                saveBtn.isEnabled = true
+                saveBtn.alpha = 1f
+            }.onFailure {
+                parsedDraft = null
+                previewBox.visibility = View.GONE
+                saveBtn.isEnabled = false
+                saveBtn.alpha = 0.5f
+                if (showError) {
+                    errorView.text = getString(R.string.routines_import_invalid)
+                    errorView.visibility = View.VISIBLE
+                }
+            }
+        }
+
+        val parseBtn = UiKit.pillButton(this, "Preview", primary = false).apply {
+            setOnClickListener { parseNow(showError = true) }
+        }
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 10), 0, 0)
+        }
+        btnRow.addView(parseBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginEnd = UiKit.dp(this@RoutinesActivity, 8)
+        })
+        btnRow.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        shell.addView(inputField)
+        shell.addView(errorView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = UiKit.dp(this@RoutinesActivity, 8) })
+        shell.addView(previewBox)
+        shell.addView(btnRow)
+
+        if (prefill.isNotBlank()) parseNow(showError = true)
+
+        dialog.setContentView(shell, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
         }
     }
 
