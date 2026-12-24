@@ -91,6 +91,11 @@
             android:label="@string/routines_title" />
 
         <activity
+            android:name=".ui.McpBridgeActivity"
+            android:exported="false"
+            android:label="@string/mcp_title" />
+
+        <activity
             android:name=".ui.SpotlightCopilotActivity"
             android:exported="false"
             android:excludeFromRecents="true"
@@ -175,6 +180,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps AirPilot Accessibility Controls alive across OEM task cleaners when Always-Ready Standby is enabled." />
+        </service>
+
+        <service
+            android:name=".mcp.McpServerService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hosts user-enabled local Wi-Fi/Tailscale MCP server for remote developer tooling." />
         </service>
 
         <service
