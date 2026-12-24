@@ -92,6 +92,7 @@ class NotificationBuffer(private val maxSize: Int = 30) {
     fun list(appFilter: String = "", limit: Int = 15): List<CapturedNotification> {
         val needle = appFilter.trim().lowercase()
         return entries.values
+            .toList()
             .asReversed()
             .filter { notif ->
                 needle.isEmpty() ||

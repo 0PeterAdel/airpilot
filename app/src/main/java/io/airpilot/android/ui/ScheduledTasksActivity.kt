@@ -1434,10 +1434,10 @@ class ScheduledTasksActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 10), 0, 0)
         }
-        val cancelBtn = UiKit.pillButton(this, getString(R.string.sched_cancel_btn), primary = false).apply {
+        val cancelBtn = UiKit.pillButton(this, getString(R.string.cancel), primary = false).apply {
             setOnClickListener { dialog.dismiss() }
         }
-        val saveBtn = UiKit.pillButton(this, getString(R.string.sched_save_btn), primary = true).apply {
+        val saveBtn = UiKit.pillButton(this, getString(R.string.save), primary = true).apply {
             setOnClickListener {
                 val name = nameField.text?.toString().orEmpty().trim()
                 val prompt = promptField.text?.toString().orEmpty().trim()
