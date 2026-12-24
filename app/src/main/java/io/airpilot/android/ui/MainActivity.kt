@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
     private var homeProviderDot: View? = null
     private var homeProviderText: TextView? = null
     private var homeWidgetOffer: TextView? = null
+    private var homeZeroKeyRow: LinearLayout? = null
     private var homeMoreBtn: ImageButton? = null
 
     private val providerSetupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -233,6 +234,10 @@ class MainActivity : ComponentActivity() {
         val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
         showStage(initial)
 
+        if (handleRoutineImportIntent(intent)) {
+            triggerUpdateCheck(force = true)
+            return
+        }
         val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
         if (cachedUpdate != null) {
             showMandatoryUpdate(cachedUpdate)
@@ -245,6 +250,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handleRoutineImportIntent(intent)) return
         val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
         if (cachedUpdate != null) {
             showMandatoryUpdate(cachedUpdate)
@@ -254,6 +260,17 @@ class MainActivity : ComponentActivity() {
             pendingStayInApp = intent.getBooleanExtra(EXTRA_STAY_IN_APP, false)
             beginLiveSession()
         }
+    }
+
+    private fun handleRoutineImportIntent(intent: Intent?): Boolean {
+        val data = intent?.data ?: return false
+        if (data.scheme != "airpilot" || data.host != "routine") return false
+        startActivity(
+            Intent(this, RoutinesActivity::class.java)
+                .putExtra(RoutinesActivity.EXTRA_IMPORT_RECIPE, data.toString()),
+        )
+        intent.data = null
+        return true
     }
 
     override fun onResume() {
@@ -654,6 +671,53 @@ class MainActivity : ComponentActivity() {
             },
         )
 
+        // Zero-key first 60 seconds row (shown only before user links an AI key)
+        val zeroKeyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        val offlineBtn = UiKit.pillButton(
+            this,
+            getString(R.string.home_zero_key_routines),
+            primary = false,
+            fill = 0x1a22c55e,
+            ink = UiKit.GREEN,
+            strokeColor = 0x4422c55e,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@MainActivity, 38)
+            setPadding(UiKit.dp(this@MainActivity, 14), 0, UiKit.dp(this@MainActivity, 14), 0)
+            setOnClickListener { startActivity(Intent(this@MainActivity, RoutinesActivity::class.java)) }
+        }
+        val connectBtn = UiKit.pillButton(
+            this,
+            getString(R.string.home_zero_key_connect),
+            primary = false,
+            fill = 0x1a22d3ee,
+            ink = UiKit.CYAN,
+            strokeColor = 0x4422d3ee,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@MainActivity, 38)
+            setPadding(UiKit.dp(this@MainActivity, 14), 0, UiKit.dp(this@MainActivity, 14), 0)
+            setOnClickListener { openProviderSettings() }
+        }
+        zeroKeyRow.addView(
+            offlineBtn,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = UiKit.dp(this@MainActivity, 8)
+            },
+        )
+        zeroKeyRow.addView(connectBtn)
+        homeZeroKeyRow = zeroKeyRow
+        centerCol.addView(
+            zeroKeyRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@MainActivity, 16)
+            },
+        )
+
         val widgetOffer = TextView(this).apply {
             text = getString(R.string.add_widget)
             setTextColor(UiKit.CYAN)
@@ -737,6 +801,7 @@ class MainActivity : ComponentActivity() {
             homeProviderPill?.visibility = View.GONE
         }
 
+        homeZeroKeyRow?.visibility = if (!running && !hasLiveKey && connected.isEmpty()) View.VISIBLE else View.GONE
         homeWidgetOffer?.visibility = if (!running && AirPilotWidget.shouldOfferWidget(this)) View.VISIBLE else View.GONE
     }
 
@@ -807,6 +872,7 @@ class MainActivity : ComponentActivity() {
             DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
             DarkSheets.GridOption("routines", R.drawable.ic_menu_routines, getString(R.string.menu_routines), "AI & Record", UiKit.GREEN),
             DarkSheets.GridOption("memory", R.drawable.ic_menu_memory, getString(R.string.menu_memory), "Playbooks", 0xffa78bfa.toInt()),
+            DarkSheets.GridOption("mcp", R.drawable.ic_menu_mcp, getString(R.string.menu_mcp), "SOON", 0xff64748b.toInt()),
             DarkSheets.GridOption("keep_alive", R.drawable.ic_menu_shield, getString(R.string.menu_keep_alive), "Stay active", 0xff34d399.toInt()),
             DarkSheets.GridOption("widget", R.drawable.ic_menu_widget, getString(R.string.menu_widget), "1×1 launcher", 0xff94a3b8.toInt()),
             DarkSheets.GridOption("replay", R.drawable.ic_menu_replay, getString(R.string.menu_replay_setup), "Setup guide", 0xff94a3b8.toInt()),
@@ -826,6 +892,7 @@ class MainActivity : ComponentActivity() {
                 "tasks" -> startActivity(Intent(this, ScheduledTasksActivity::class.java))
                 "routines" -> startActivity(Intent(this, RoutinesActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
+                "mcp" -> Toast.makeText(this, getString(R.string.menu_mcp_soon_toast), Toast.LENGTH_SHORT).show()
                 "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
                 "check_update" -> {
                     Toast.makeText(this, getString(R.string.update_checking), Toast.LENGTH_SHORT).show()
