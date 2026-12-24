@@ -187,6 +187,10 @@ sealed class AgentAction {
         override val typeName = "dismiss_notification"
     }
 
+    data class McpToolCall(val toolName: String, val arguments: JSONObject) : AgentAction() {
+        override val typeName = "mcp_call"
+    }
+
     data class Wait(val ms: Long) : AgentAction() {
         override val typeName = "wait"
     }
@@ -232,6 +236,9 @@ object ActionParser {
     }
 
     fun parseToolCall(name: String, args: JSONObject): AgentAction? {
+        if (name.startsWith("mcp__")) {
+            return AgentAction.McpToolCall(name, JSONObject(args.toString()))
+        }
         val obj = JSONObject(args.toString())
         obj.put("action", name)
         return parseSingleObject(obj)
@@ -450,6 +457,11 @@ object ActionParser {
             "dismiss_notification", "clear_notification" -> {
                 val target = obj.optString("notification_id", obj.optString("target", obj.optString("sender", ""))).trim()
                 if (target.isNotEmpty()) AgentAction.DismissNotification(target) else null
+            }
+            "mcp_call" -> {
+                val toolName = obj.optString("tool", obj.optString("name", "")).trim()
+                val argsObj = obj.optJSONObject("arguments") ?: obj.optJSONObject("args") ?: JSONObject()
+                if (toolName.isNotEmpty()) AgentAction.McpToolCall(toolName, argsObj) else null
             }
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {

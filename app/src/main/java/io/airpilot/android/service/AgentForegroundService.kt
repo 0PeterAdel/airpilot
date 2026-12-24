@@ -452,6 +452,9 @@ class AgentForegroundService : Service() {
                 Log.i("AirPilot", "Fallback from $from to $to ($reason)")
             }
             val thinking = VisionProviderFactory.createThinking(config)
+            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                io.airpilot.android.mcp.McpClientManager.refreshAllTools(applicationContext)
+            }
             val result = try {
                 brain.runSmartVisionTask(task, provider, thinking)
             } finally {
@@ -491,12 +494,19 @@ class AgentForegroundService : Service() {
             "MEDIA_RESOLUTION_LOW"
         }
         val fastPath = LiveTranscriptFastPath().also { liveFastPath = it }
+        val extraMcpTools = io.airpilot.android.mcp.McpClientManager.liveToolDeclarations()
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                io.airpilot.android.mcp.McpClientManager.refreshAllTools(applicationContext)
+            }
+        }
         val transport = GeminiLiveTransport(
             model = config.geminiLiveModel,
             apiKey = config.effectiveGeminiLiveKey(),
             memoryBlock = memBlock,
             mediaResolution = liveMediaRes,
             networkMonitor = networkMonitor,
+            extraTools = extraMcpTools,
             callbacks = object : GeminiLiveTransport.Callbacks {
                 override fun onReady() {
                     main.post {

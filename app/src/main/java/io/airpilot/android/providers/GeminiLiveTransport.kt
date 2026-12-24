@@ -42,6 +42,7 @@ class GeminiLiveTransport(
     private val memoryBlock: String = "",
     private val mediaResolution: String? = DEFAULT_MEDIA_RESOLUTION,
     private val networkMonitor: NetworkQualityMonitor? = null,
+    private val extraTools: List<JSONObject> = emptyList(),
 ) : AutoCloseable {
 
     interface Callbacks {
@@ -195,9 +196,13 @@ class GeminiLiveTransport(
                     } else {
                         PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT
                     }
+                    val mergedTools = ActionParser.liveToolDeclarations().apply {
+                        extraTools.forEach { put(it) }
+                    }
                     val setup = buildSetupPayload(
                         model = model,
                         systemInstruction = sysPrompt,
+                        tools = mergedTools,
                         resumptionHandle = resumptionHandle,
                         mediaResolution = mediaResolution,
                         includeLatencyTuning = !useMinimalSetup.get(),

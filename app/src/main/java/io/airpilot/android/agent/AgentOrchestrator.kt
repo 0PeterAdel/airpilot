@@ -16,6 +16,7 @@ import io.airpilot.android.capture.FrameCapturer
 import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.input.SafeTextEditor
+import io.airpilot.android.mcp.McpClientManager
 import io.airpilot.android.memory.FactSource
 import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.memory.MemoryText
@@ -305,8 +306,14 @@ class AgentOrchestrator(
             )
 
             val activeProvider = if (useThinking) thinkingProvider!! else provider
+            val mcpBlock = McpClientManager.smartVisionToolsPromptBlock()
+            val systemPrompt = if (mcpBlock.isNotBlank()) {
+                PromptBuilder.SMART_VISION_SYSTEM_PROMPT + mcpBlock
+            } else {
+                PromptBuilder.SMART_VISION_SYSTEM_PROMPT
+            }
             val plan = try {
-                activeProvider.planStep(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, prompt, screenshotBytes)
+                activeProvider.planStep(systemPrompt, prompt, screenshotBytes)
             } catch (e: Exception) {
                 val msg = "Provider error: ${e.message ?: e.javaClass.simpleName}"
                 recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
@@ -759,6 +766,11 @@ class AgentOrchestrator(
                 val (ok, detail) = AirPilotNotificationListener.dismiss(action.target)
                 ActionOutcome(ok, detail, mutatesScreen = false)
             }
+            is AgentAction.McpToolCall -> {
+                val (ok, detail) = McpClientManager.executeNamespacedTool(service, action.toolName, action.arguments)
+                if (ok) announce("MCP: ${action.toolName.substringAfterLast("__")}")
+                ActionOutcome(ok, detail, mutatesScreen = false)
+            }
             is AgentAction.ListApps -> {
                 val list = AppLauncher.listInstalledAppsSummary(service, action.filter)
                 ActionOutcome(true, list, mutatesScreen = false)
@@ -1101,6 +1113,7 @@ class AgentOrchestrator(
         is AgentAction.ListNotifications -> "Read active notifications"
         is AgentAction.ReplyNotification -> "Reply to '${action.target}': \"${action.message.take(60)}\""
         is AgentAction.DismissNotification -> "Dismiss notification '${action.target}'"
+        is AgentAction.McpToolCall -> "Call MCP tool '${action.toolName}'"
         else -> action.typeName
     }
 
