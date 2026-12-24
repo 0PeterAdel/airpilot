@@ -39,6 +39,37 @@ class ScreenCopilotTest {
 
         // Sparse screen falls back to Vision
         assertTrue(CopilotScreenReader.shouldAttachScreenshot("Gallery"))
+
+        // WebView / email apps (Gmail) always attach Vision even when chrome text > 180 chars
+        assertTrue(CopilotScreenReader.shouldAttachScreenshot(richChat, "", "com.google.android.gm"))
+    }
+
+    @Test
+    fun `cleanDisplayText strips markdown symbols while keeping clean bullets`() {
+        val raw = "### Summary\n- **Meeting**: tomorrow at `14:30`\n* Bring slides"
+        val cleaned = CopilotPromptBuilder.cleanDisplayText(raw)
+        assertFalse(cleaned.contains("###"))
+        assertFalse(cleaned.contains("**"))
+        assertFalse(cleaned.contains("`"))
+        assertTrue(cleaned.contains("• Meeting: tomorrow at 14:30"))
+        assertTrue(cleaned.contains("• Bring slides"))
+    }
+
+    @Test
+    fun `parseExtractedFields parses Gmail label-value lines and flags URLs`() {
+        val raw = """
+            Sender :: Google <no-reply@google.com>
+            Subject :: Security alert
+            Date :: 2026-12-25 14:30
+            Link :: https://myaccount.google.com/notifications
+            Phone :: +20 100 123 4567
+        """.trimIndent()
+        val fields = CopilotPromptBuilder.parseExtractedFields(raw)
+        assertEquals(5, fields.size)
+        assertEquals("Sender", fields[0].label)
+        assertEquals("Google <no-reply@google.com>", fields[0].value)
+        assertFalse(fields[0].isUrl)
+        assertTrue(fields.first { it.label == "Link" }.isUrl)
     }
 
     @Test
@@ -57,7 +88,7 @@ class ScreenCopilotTest {
         )
 
         val sumSys = CopilotPromptBuilder.buildSystemPrompt(CopilotAction.SUMMARIZE, ReplyTone.FRIENDLY)
-        assertTrue(sumSys.contains("5 crisp bullet"))
+        assertTrue(sumSys.contains("spoken-friendly summary"))
         assertTrue(CopilotPromptBuilder.buildUserPrompt(CopilotAction.SUMMARIZE, enSnap).contains("WhatsApp"))
 
         // Auto-detect translation direction

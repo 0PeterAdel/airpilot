@@ -14,7 +14,10 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -62,6 +65,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
  * Pure OLED Spotlight Command Bar & 1-Tap Screen Copilot.
@@ -81,6 +85,11 @@ class SpotlightCopilotActivity : ComponentActivity() {
     private var selectedTone: ReplyTone = ReplyTone.FRIENDLY
     private val history = mutableListOf<CopilotTurn>()
     private var isClosing = false
+    private var lastDragRawY = 0f
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var isSpeaking = false
+    private var pendingSpeakText: String? = null
 
     private lateinit var scrim: FrameLayout
     private lateinit var panel: LinearLayout
@@ -163,10 +172,46 @@ class SpotlightCopilotActivity : ComponentActivity() {
             )
         }
 
+        // Draggable pill handle at top of Screen AirPilot
+        val dragTouch = View.OnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastDragRawY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = event.rawY - lastDragRawY
+                    lastDragRawY = event.rawY
+                    val maxDrag = (scrim.height - panel.height - UiKit.dp(this@SpotlightCopilotActivity, 24))
+                        .coerceAtLeast(UiKit.dp(this@SpotlightCopilotActivity, 220))
+                        .toFloat()
+                    panel.translationY = (panel.translationY + dy).coerceIn(0f, maxDrag)
+                    true
+                }
+                else -> false
+            }
+        }
+        val dragHandleWrap = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, UiKit.dp(this@SpotlightCopilotActivity, 6))
+            setOnTouchListener(dragTouch)
+        }
+        dragHandleWrap.addView(
+            View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(0x55ffffff)
+                    cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 99).toFloat()
+                }
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 34), UiKit.dp(this, 4)),
+        )
+        panel.addView(dragHandleWrap, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         // Compact single-line header: glider + title + inline badge + Mic + Close
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setOnTouchListener(dragTouch)
         }
         header.addView(
             ImageView(this).apply {
@@ -438,8 +483,12 @@ class SpotlightCopilotActivity : ComponentActivity() {
         // Embedded AnswerCardView for crisp consistent result presentation
         answerCard = AnswerCardView(
             context = this,
-            onDismissRequested = { answerCard.visibility = View.GONE },
+            onDismissRequested = {
+                stopSpeaking()
+                answerCard.visibility = View.GONE
+            },
             onInsertRequested = { text ->
+                stopSpeaking()
                 CopilotContextHolder.insertReplyAfterDismiss(this, text)
                 dismissAnimated()
             },
@@ -448,6 +497,7 @@ class SpotlightCopilotActivity : ComponentActivity() {
                 val imm = getSystemService(InputMethodManager::class.java)
                 imm?.showSoftInput(commandInput, InputMethodManager.SHOW_IMPLICIT)
             },
+            onSpeakToggleRequested = { text -> toggleSpeak(text) },
         ).apply {
             visibility = View.GONE
         }
@@ -481,7 +531,9 @@ class SpotlightCopilotActivity : ComponentActivity() {
         contextBadge.text = when {
             snapshot.blockedBySafety -> getString(R.string.copilot_badge_protected)
             snapshot.appLabel.isNotBlank() -> {
-                val mode = if (CopilotScreenReader.shouldAttachScreenshot(snapshot.readableText)) {
+                val mode = if (snapshot.preCapturedJpeg != null ||
+                    CopilotScreenReader.shouldAttachScreenshot(snapshot.readableText, "", snapshot.packageName)
+                ) {
                     getString(R.string.copilot_mode_vision)
                 } else {
                     getString(R.string.copilot_mode_text_first)
@@ -627,15 +679,18 @@ class SpotlightCopilotActivity : ComponentActivity() {
         answerCard.visibility = View.GONE
 
         activeJob?.cancel()
+        stopSpeaking()
         activeJob = uiScope.launch {
             val startedMs = System.currentTimeMillis()
             try {
-                val (reply, usedVision) = withContext(Dispatchers.IO) {
+                val outcome = withContext(Dispatchers.IO) {
                     val ax = ControlAccessibilityService.instance
-                    val attachImage = ax != null &&
-                        snapshot.hasScreenContext() &&
-                        CopilotScreenReader.shouldAttachScreenshot(snapshot.readableText, customQuery)
-                    val jpeg = if (attachImage) CopilotScreenReader.captureOneShotJpeg(ax!!) else null
+                    val wantsVision = snapshot.preCapturedJpeg != null ||
+                        CopilotScreenReader.shouldAttachScreenshot(snapshot.readableText, customQuery, snapshot.packageName)
+                    val jpeg = if (wantsVision) CopilotScreenReader.captureBestJpeg(snapshot, ax) else null
+                    if (action != CopilotAction.CUSTOM && !snapshot.hasScreenContext() && jpeg == null) {
+                        return@withContext null
+                    }
                     val sysPrompt = CopilotPromptBuilder.buildSystemPrompt(action, selectedTone)
                     val userPrompt = CopilotPromptBuilder.buildUserPrompt(
                         action = action,
@@ -655,12 +710,26 @@ class SpotlightCopilotActivity : ComponentActivity() {
                 }
 
                 loadingRow.visibility = View.GONE
+                if (outcome == null) {
+                    answerCard.setContent(
+                        title = getString(R.string.copilot_title),
+                        body = getString(R.string.copilot_no_screen_data),
+                    )
+                    answerCard.visibility = View.VISIBLE
+                    return@launch
+                }
+                val (reply, usedVision) = outcome
                 val elapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
-                val cleanReply = reply.trim()
+                val cleanReply = CopilotPromptBuilder.cleanDisplayText(reply)
                 if (action == CopilotAction.CUSTOM && customQuery.isNotEmpty()) {
                     history += CopilotTurn(customQuery, cleanReply)
                 }
-                val entities = if (action == CopilotAction.EXTRACT_DATA || action == CopilotAction.SUMMARIZE || action == CopilotAction.CUSTOM) {
+                val extractedFields = if (action == CopilotAction.EXTRACT_DATA) {
+                    CopilotPromptBuilder.parseExtractedFields(cleanReply)
+                } else {
+                    emptyList()
+                }
+                val entities = if (extractedFields.isEmpty() && (action == CopilotAction.SUMMARIZE || action == CopilotAction.CUSTOM)) {
                     CopilotEntityExtractor.extract(cleanReply)
                 } else {
                     emptyList()
@@ -674,8 +743,12 @@ class SpotlightCopilotActivity : ComponentActivity() {
                     body = cleanReply,
                     insertableText = insertable,
                     entities = entities,
+                    extractedFields = extractedFields,
                 )
                 answerCard.visibility = View.VISIBLE
+                if (action == CopilotAction.SUMMARIZE) {
+                    speakText(cleanReply)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -765,15 +838,92 @@ class SpotlightCopilotActivity : ComponentActivity() {
         imm?.hideSoftInputFromWindow(commandInput.windowToken, 0)
     }
 
+    private fun toggleSpeak(text: String) {
+        if (isSpeaking) {
+            stopSpeaking()
+        } else {
+            speakText(text)
+        }
+    }
+
+    private fun speakText(rawText: String) {
+        val text = CopilotPromptBuilder.cleanDisplayText(rawText)
+        if (text.isEmpty()) return
+        val existing = tts
+        if (existing == null) {
+            pendingSpeakText = text
+            tts = TextToSpeech(this) { status ->
+                runOnUiThread {
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                runOnUiThread {
+                                    isSpeaking = true
+                                    answerCard.setSpeaking(true)
+                                }
+                            }
+                            override fun onDone(utteranceId: String?) {
+                                runOnUiThread {
+                                    isSpeaking = false
+                                    answerCard.setSpeaking(false)
+                                }
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                runOnUiThread {
+                                    isSpeaking = false
+                                    answerCard.setSpeaking(false)
+                                }
+                            }
+                        })
+                        val queued = pendingSpeakText
+                        pendingSpeakText = null
+                        if (!queued.isNullOrEmpty() && !isClosing) {
+                            dispatchTts(queued)
+                        }
+                    } else {
+                        pendingSpeakText = null
+                    }
+                }
+            }
+            return
+        }
+        if (ttsReady) {
+            dispatchTts(text)
+        } else {
+            pendingSpeakText = text
+        }
+    }
+
+    private fun dispatchTts(text: String) {
+        val engine = tts ?: return
+        val locale = if (CopilotPromptBuilder.isPredominantlyArabic(text)) Locale("ar") else Locale.US
+        runCatching { engine.language = locale }
+        isSpeaking = true
+        answerCard.setSpeaking(true)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "airpilot_copilot_tts")
+    }
+
+    private fun stopSpeaking() {
+        pendingSpeakText = null
+        isSpeaking = false
+        runCatching { tts?.stop() }
+        if (::answerCard.isInitialized) {
+            answerCard.setSpeaking(false)
+        }
+    }
+
     private fun dismissAnimated() {
         if (isClosing) return
         isClosing = true
         activeJob?.cancel()
+        stopSpeaking()
         hideKeyboard()
         scrim.animate().alpha(0f).setDuration(140L).start()
         panel.animate()
             .alpha(0f)
-            .translationY(-UiKit.dp(this, 16).toFloat())
+            .translationY(panel.translationY - UiKit.dp(this, 16).toFloat())
             .setDuration(150L)
             .withEndAction {
                 finish()
@@ -789,6 +939,9 @@ class SpotlightCopilotActivity : ComponentActivity() {
 
     override fun onDestroy() {
         activeJob?.cancel()
+        stopSpeaking()
+        runCatching { tts?.shutdown() }
+        tts = null
         uiScope.cancel()
         super.onDestroy()
     }

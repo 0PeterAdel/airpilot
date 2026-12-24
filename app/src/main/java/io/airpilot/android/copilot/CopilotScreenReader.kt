@@ -10,11 +10,12 @@ import android.view.accessibility.AccessibilityWindowInfo
 import io.airpilot.android.accessibility.UiTreeExtractor
 import io.airpilot.android.capture.AccessibilityScreenCapturer
 import io.airpilot.android.input.SystemGuards
+import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
 
 /**
- * Captures password-redacted text & optional one-shot zero-prompt screenshots
- * from the underlying app window beneath AirPilot's Spotlight Command Bar.
+ * Captures password-redacted text & shares the active live session's screen frame
+ * channel so Screen AirPilot never fights AirPilot Live for screen capture.
  */
 object CopilotScreenReader {
     private const val MAX_VISITED_NODES = 450
@@ -27,15 +28,39 @@ object CopilotScreenReader {
         "صورة", "صور", "صوره", "رسم", "لون", "شعار", "مخطط", "انفوجرافيك", "شاشة",
     )
 
+    private val LAUNCHER_MARKERS = listOf(
+        "miui.home", "launcher", "trebuchet", "nexuslauncher", "quickstep", "oneui.home",
+    )
+
+    private val WEBVIEW_OR_VISUAL_APPS = listOf(
+        "com.google.android.gm", "outlook", "yahoo.mobile.client.android.mail",
+        "chrome", "firefox", "browser", "emmx", "webview",
+        "youtube", "instagram", "twitter", "maps", "photos", "gallery",
+    )
+
     /**
-     * Pure Text-First vs Vision router: avoids uploading screenshots for text-rich
-     * chats, emails, and articles (3–5x faster and far fewer tokens).
+     * Pure Text-First vs Vision router: avoids uploading screenshots for simple
+     * text chats while always attaching a screenshot for WebView/email/visual apps
+     * (like Gmail) whose rich body text often lives inside HTML WebViews.
      */
-    fun shouldAttachScreenshot(readableText: String, customPrompt: String = ""): Boolean {
+    fun shouldAttachScreenshot(
+        readableText: String,
+        customPrompt: String = "",
+        packageName: String = "",
+    ): Boolean {
+        val pkgLower = packageName.trim().lowercase()
+        if (pkgLower.isNotEmpty() && WEBVIEW_OR_VISUAL_APPS.any { pkgLower.contains(it) }) {
+            return true
+        }
         if (readableText.trim().length < TEXT_FIRST_MIN_CHARS) return true
         val lower = customPrompt.trim().lowercase()
         if (lower.isEmpty()) return false
         return VISUAL_KEYWORDS.any { lower.contains(it) }
+    }
+
+    internal fun isLauncherPackage(packageName: String): Boolean {
+        val lower = packageName.lowercase()
+        return LAUNCHER_MARKERS.any { lower.contains(it) }
     }
 
     fun findUnderlyingTarget(
@@ -56,11 +81,20 @@ object CopilotScreenReader {
         service: ControlAccessibilityService?,
     ): ScreenSnapshot {
         val now = System.currentTimeMillis()
+        // Grab the live session's latest frame immediately (0ms, single shared channel)
+        // BEFORE Screen AirPilot renders over the underlying app.
+        val sharedLiveFrame = AgentForegroundService.latestLiveFrameJpeg()
         if (service == null) {
-            return ScreenSnapshot(capturedAtMs = now)
+            return ScreenSnapshot(
+                capturedAtMs = now,
+                preCapturedJpeg = sharedLiveFrame,
+            )
         }
         val winPair = findUnderlyingWindowRoot(context, service)
-            ?: return ScreenSnapshot(capturedAtMs = now)
+            ?: return ScreenSnapshot(
+                capturedAtMs = now,
+                preCapturedJpeg = sharedLiveFrame,
+            )
         val pkg = winPair.first
         val root = winPair.second
         val appLabel = resolveAppLabel(context, pkg)
@@ -71,6 +105,7 @@ object CopilotScreenReader {
                 appLabel = appLabel,
                 blockedBySafety = true,
                 capturedAtMs = now,
+                preCapturedJpeg = null,
             )
         }
 
@@ -124,7 +159,28 @@ object CopilotScreenReader {
             hasEditableField = hasEditable,
             blockedBySafety = false,
             capturedAtMs = now,
+            preCapturedJpeg = sharedLiveFrame,
         )
+    }
+
+    /**
+     * Unified single-channel screenshot resolver:
+     * 1. Reuses [ScreenSnapshot.preCapturedJpeg] grabbed before Screen AirPilot opened (0ms).
+     * 2. Reuses [AgentForegroundService]'s active live capturer when AirPilot is running.
+     * 3. Only opens a one-shot [AccessibilityScreenCapturer] when no live session is active.
+     */
+    suspend fun captureBestJpeg(
+        snapshot: ScreenSnapshot,
+        service: ControlAccessibilityService?,
+    ): ByteArray? {
+        if (snapshot.preCapturedJpeg != null && snapshot.preCapturedJpeg.isNotEmpty()) {
+            return snapshot.preCapturedJpeg
+        }
+        if (AgentForegroundService.active != null) {
+            AgentForegroundService.captureSharedFrameJpeg()?.let { return it }
+        }
+        if (service == null) return null
+        return captureOneShotJpeg(service)
     }
 
     suspend fun captureOneShotJpeg(service: ControlAccessibilityService): ByteArray? {
@@ -150,7 +206,9 @@ object CopilotScreenReader {
         val ownPkg = context.packageName
         val windows = runCatching { service.windows }.getOrNull().orEmpty()
         var bestApp: Pair<String, AccessibilityNodeInfo>? = null
-        var bestScore = Int.MIN_VALUE
+        var bestAppScore = Int.MIN_VALUE
+        var bestLauncher: Pair<String, AccessibilityNodeInfo>? = null
+        var bestLauncherScore = Int.MIN_VALUE
 
         for (w in windows) {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
@@ -160,12 +218,18 @@ object CopilotScreenReader {
             val score = (if (w.isActive) 100 else 0) +
                 (if (w.isFocused) 50 else 0) +
                 w.layer
-            if (score > bestScore) {
-                bestScore = score
+            if (isLauncherPackage(pkg)) {
+                if (score > bestLauncherScore) {
+                    bestLauncherScore = score
+                    bestLauncher = pkg to root
+                }
+            } else if (score > bestAppScore) {
+                bestAppScore = score
                 bestApp = pkg to root
             }
         }
         if (bestApp != null) return bestApp
+        if (bestLauncher != null) return bestLauncher
 
         val fallbackRoot = runCatching { service.currentRootNode() }.getOrNull() ?: return null
         val fallbackPkg = fallbackRoot.packageName?.toString().orEmpty()

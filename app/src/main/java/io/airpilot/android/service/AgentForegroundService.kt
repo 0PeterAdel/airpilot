@@ -100,6 +100,26 @@ class AgentForegroundService : Service() {
         var active: AgentForegroundService? = null
             private set
 
+        /**
+         * Returns the latest JPEG frame captured by the active live session without
+         * opening a second screen capture pipeline or contending with `takeScreenshot()`.
+         */
+        fun latestLiveFrameJpeg(maxAgeMs: Long = 3_500L): ByteArray? {
+            val frame = active?.capturer?.latestFrame() ?: return null
+            val age = System.currentTimeMillis() - frame.timestampMs
+            return if (age in 0L..maxAgeMs && frame.jpeg.isNotEmpty()) frame.jpeg else null
+        }
+
+        /**
+         * Shares the active session's [FrameCapturer] to grab a frame on the single
+         * capture channel when Screen AirPilot runs alongside a live session.
+         */
+        suspend fun captureSharedFrameJpeg(timeoutMs: Long = 1_600L): ByteArray? {
+            val cap = active?.capturer ?: return null
+            latestLiveFrameJpeg(2_500L)?.let { return it }
+            return runCatching { cap.captureFreshFrame(afterMs = 0L, timeoutMs = timeoutMs)?.jpeg }.getOrNull()
+        }
+
         internal fun resolveForegroundServiceTypes(
             hasProjection: Boolean,
             isLiveVoice: Boolean,
@@ -122,6 +142,7 @@ class AgentForegroundService : Service() {
 
     private var overlay: OverlayManager? = null
     private var activeGestures: GestureDispatcher? = null
+    @Volatile
     private var capturer: FrameCapturer? = null
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null

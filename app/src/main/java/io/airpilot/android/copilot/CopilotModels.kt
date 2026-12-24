@@ -33,6 +33,12 @@ data class ExtractedEntity(
     val value: String,
 )
 
+data class ExtractedField(
+    val label: String,
+    val value: String,
+    val isUrl: Boolean = false,
+)
+
 data class ScreenSnapshot(
     val packageName: String = "",
     val appLabel: String = "",
@@ -41,9 +47,35 @@ data class ScreenSnapshot(
     val hasEditableField: Boolean = false,
     val blockedBySafety: Boolean = false,
     val capturedAtMs: Long = 0L,
+    val preCapturedJpeg: ByteArray? = null,
 ) {
     fun hasScreenContext(): Boolean =
-        !blockedBySafety && (readableText.isNotBlank() || uiSummary.isNotBlank())
+        !blockedBySafety && (readableText.isNotBlank() || uiSummary.isNotBlank() || (preCapturedJpeg != null && preCapturedJpeg.isNotEmpty()))
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ScreenSnapshot) return false
+        return packageName == other.packageName &&
+            appLabel == other.appLabel &&
+            readableText == other.readableText &&
+            uiSummary == other.uiSummary &&
+            hasEditableField == other.hasEditableField &&
+            blockedBySafety == other.blockedBySafety &&
+            capturedAtMs == other.capturedAtMs &&
+            preCapturedJpeg.contentEquals(other.preCapturedJpeg)
+    }
+
+    override fun hashCode(): Int {
+        var result = packageName.hashCode()
+        result = 31 * result + appLabel.hashCode()
+        result = 31 * result + readableText.hashCode()
+        result = 31 * result + uiSummary.hashCode()
+        result = 31 * result + hasEditableField.hashCode()
+        result = 31 * result + blockedBySafety.hashCode()
+        result = 31 * result + capturedAtMs.hashCode()
+        result = 31 * result + (preCapturedJpeg?.contentHashCode() ?: 0)
+        return result
+    }
 }
 
 data class CopilotTurn(

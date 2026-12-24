@@ -286,12 +286,16 @@
     <string name="routines_pick_step">اختر نوع الخطوة</string>
     <string name="routines_required">أدخل اسم الروتين والخطوة الأولى على الأقل.</string>
 
-    <string name="menu_copilot">مساعد الشاشة</string>
-    <string name="menu_copilot_sub">شريط Spotlight صامت · لخّص، ترجم، اكتب رد</string>
-    <string name="setting_assist_spotlight">زر المساعد يفتح مساعد الشاشة الصامت (Spotlight)</string>
-    <string name="copilot_tile_label">مساعد AirPilot</string>
+    <string name="menu_copilot">Screen AirPilot</string>
+    <string name="menu_copilot_sub">شريط صامت · لخّص، ترجم، استخرج، اكتب رد</string>
+    <string name="setting_assist_spotlight">زر المساعد يفتح Screen AirPilot الصامت</string>
+    <string name="copilot_tile_label">Screen AirPilot</string>
     <string name="copilot_tile_subtitle">شريط الشاشة</string>
-    <string name="copilot_title">مساعد الشاشة</string>
+    <string name="copilot_title">Screen AirPilot</string>
+    <string name="copilot_speak_cd">قراءة صوتية</string>
+    <string name="copilot_stop_speak_cd">إيقاف القراءة</string>
+    <string name="copilot_copy_all">نسخ الكل</string>
+    <string name="copilot_no_screen_data">تعذّر قراءة هذه الشاشة حالياً. حاول مجدداً فوق التطبيق المطلوب.</string>
     <string name="copilot_mic_cd">التبديل إلى الجلسة الصوتية المباشرة</string>
     <string name="copilot_badge_ready">جاهز</string>
     <string name="copilot_badge_protected">تطبيق محمي</string>
