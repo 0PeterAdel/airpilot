@@ -28,6 +28,7 @@ import io.airpilot.android.routines.RoutineDatabase
 import io.airpilot.android.routines.RoutineExecutor
 import io.airpilot.android.routines.RoutinePlanGenerator
 import io.airpilot.android.routines.RoutineRecorder
+import io.airpilot.android.routines.RoutineShareCodec
 import io.airpilot.android.routines.RoutineStep
 import io.airpilot.android.routines.RoutineStepType
 import io.airpilot.android.routines.SavedRoutine
