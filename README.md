@@ -23,7 +23,7 @@
   <a href="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml"><img src="https://github.com/0PeterAdel/airpilot/actions/workflows/ci.yml/badge.svg" alt="Android CI"></a>
   <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.5.0"><img src="https://img.shields.io/badge/release-v1.5.0-22d3ee?style=flat" alt="Latest release v1.5.0"></a>
   <img src="https://img.shields.io/badge/APK-12.5%20MB%20(R8%2BONNX)-3b82f6?style=flat" alt="APK size 12.5 MB">
-  <a href="https://www.virustotal.com/gui/file/4edf5756949c1ad6c622ba1a402a597b4ca87fe12b7164acbe88bf4c2a9198ea"><img src="https://img.shields.io/badge/VirusTotal-0%2F68%20(v1.4.0)-22c55e?style=flat" alt="VirusTotal 0/68 clean on v1.4.0"></a>
+  <a href="https://www.virustotal.com/gui/file/d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc"><img src="https://img.shields.io/badge/VirusTotal-0%2F59%20(v1.5.0)-22c55e?style=flat" alt="VirusTotal 0/59 clean on v1.5.0"></a>
   <img src="https://img.shields.io/badge/Android-11%E2%80%9316-a1a8b3?style=flat" alt="Android 11 to 16">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
@@ -53,7 +53,7 @@
 | **Android compatibility** | **Android 11–16 (`API 30+`)** | Varies by service | Android 12+ (shots 14+) |
 | **On-device memory** | **Local SQLite + App Playbooks** | Stored on vendor cloud | Stateless per request |
 | **Arabic RTL &amp; shortcuts** | **Native RTL + bilingual `open_app`** | Limited | English &amp; Chinese only |
-| **License &amp; transparency** | **Apache 2.0 · CI-signed · 0/68 VT** | Closed source | MIT open source |
+| **License &amp; transparency** | **Apache 2.0 · CI-signed · 0/59 VT** | Closed source | MIT open source |
 
 ---
 
