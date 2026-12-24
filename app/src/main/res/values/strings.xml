@@ -252,4 +252,32 @@
     <string name="sched_action_skip">Skip</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
+
+    <string name="menu_routines">Saved Routines</string>
+    <string name="menu_routines_sub">0-token offline multi-step macros</string>
+    <string name="routines_title">Saved Routines</string>
+    <string name="routines_subtitle">Run multi-step automations locally in &lt;0.5s with zero AI tokens and zero internet required.</string>
+    <string name="routines_starters_title">1-Tap Starter Routines</string>
+    <string name="routines_list_title">Your Routines</string>
+    <string name="routines_empty">No saved routines yet.\nTap a starter above or ask AirPilot to save one!</string>
+    <string name="routines_steps_badge">%1$d steps · 0 tokens</string>
+    <string name="routines_zero_token_badge">0 tokens</string>
+    <string name="routines_run_btn">Run</string>
+    <string name="routines_schedule_btn">Schedule</string>
+    <string name="routines_saved_toast">Saved routine “%1$s”</string>
+    <string name="routines_scheduled_toast">Scheduled “%1$s” daily at 08:00</string>
+    <string name="routines_starter_work">Work Mode</string>
+    <string name="routines_starter_sleep">Sleep Mode</string>
+    <string name="routines_starter_drive">Drive Mode</string>
+    <string name="routines_starter_morning">Morning Brief</string>
+    <string name="routines_field_name">Routine name (e.g. Work Mode)</string>
+    <string name="routines_field_trigger">Voice trigger phrase (optional)</string>
+    <string name="routines_field_step1">Step 1 target (e.g. WhatsApp / wifi)</string>
+    <string name="routines_field_step2">Step 2 target (optional)</string>
+    <string name="routines_step_open_app">Open App</string>
+    <string name="routines_step_settings">Open Settings</string>
+    <string name="routines_step_search">Web Search</string>
+    <string name="routines_step_shortcut">Device Shortcut</string>
+    <string name="routines_pick_step">Choose step action</string>
+    <string name="routines_required">Enter a routine name and at least step 1.</string>
 </resources>

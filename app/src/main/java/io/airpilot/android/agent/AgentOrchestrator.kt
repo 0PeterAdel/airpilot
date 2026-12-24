@@ -24,6 +24,10 @@ import io.airpilot.android.providers.NetworkQualityMonitor
 import io.airpilot.android.providers.ProviderConfig
 import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProvider
+import io.airpilot.android.routines.RoutineDatabase
+import io.airpilot.android.routines.RoutineExecutor
+import io.airpilot.android.routines.RoutineMatcher
+import io.airpilot.android.routines.SavedRoutine
 import io.airpilot.android.safety.OnDeviceSafetyGate
 import io.airpilot.android.scheduler.LockPolicy
 import io.airpilot.android.scheduler.ScheduleCalculator
@@ -671,6 +675,46 @@ class AgentOrchestrator(
                     "No matching scheduled task found for '${action.query}'"
                 }
                 ActionOutcome(true, msg, mutatesScreen = false)
+            }
+            is AgentAction.RunRoutine -> {
+                val db = RoutineDatabase(service)
+                val match = RoutineMatcher.findMatch(action.query, db.listAll())
+                if (match == null) {
+                    ActionOutcome(false, "No saved routine matching '${action.query}'", mutatesScreen = false)
+                } else {
+                    val report = RoutineExecutor.executeSync(service, match)
+                    announce("Routine: ${match.name}")
+                    ActionOutcome(report.ok, report.summary, mutatesScreen = report.ok)
+                }
+            }
+            is AgentAction.SaveRoutine -> {
+                val db = RoutineDatabase(service)
+                val saved = SavedRoutine(
+                    name = action.name,
+                    triggerPhrases = action.triggerPhrases,
+                    steps = action.steps,
+                )
+                db.upsert(saved)
+                announce("Saved routine: ${saved.name}")
+                ActionOutcome(true, "Saved routine '${saved.name}' (${saved.steps.size} steps)", mutatesScreen = false)
+            }
+            is AgentAction.ListRoutines -> {
+                val list = RoutineDatabase(service).listAll()
+                if (list.isEmpty()) {
+                    ActionOutcome(true, "No saved routines yet.", mutatesScreen = false)
+                } else {
+                    val text = list.joinToString("\n") { r -> "- ${r.emoji} ${r.name} (${r.steps.size} steps, run ${r.runCount}x)" }
+                    ActionOutcome(true, text, mutatesScreen = false)
+                }
+            }
+            is AgentAction.DeleteRoutine -> {
+                val db = RoutineDatabase(service)
+                val match = RoutineMatcher.findMatch(action.query, db.listAll())
+                if (match != null && db.delete(match.id)) {
+                    ActionOutcome(true, "Deleted routine '${match.name}'", mutatesScreen = false)
+                } else {
+                    ActionOutcome(false, "No saved routine matching '${action.query}'", mutatesScreen = false)
+                }
             }
             is AgentAction.ListApps -> {
                 val list = AppLauncher.listInstalledAppsSummary(service, action.filter)

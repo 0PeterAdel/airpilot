@@ -15,6 +15,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.airpilot.android.R
+import io.airpilot.android.routines.RoutineDatabase
+import io.airpilot.android.routines.RoutineExecutor
+import io.airpilot.android.routines.RoutineMatcher
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
 import io.airpilot.android.service.KeepAliveService
@@ -156,6 +159,24 @@ class TaskAlarmReceiver : BroadcastReceiver() {
 
     private fun launchTaskSynchronously(appCtx: Context, db: ScheduledTaskDatabase, task: ScheduledTask) {
         val now = System.currentTimeMillis()
+        // Zero-token offline path: scheduled `routine:<name>` executes locally without starting AI or network.
+        val routineQuery = RoutineMatcher.extractScheduledRoutineQuery(task.prompt)
+        if (routineQuery != null) {
+            val routine = RoutineMatcher.findMatch(routineQuery, RoutineDatabase(appCtx).listAll())
+            if (routine != null) {
+                val report = RoutineExecutor.executeSync(appCtx, routine)
+                db.markRunResult(
+                    task.id,
+                    if (report.ok) TaskRunStatus.SUCCESS else TaskRunStatus.FAILED,
+                    report.summary,
+                    now,
+                    System.currentTimeMillis(),
+                )
+                return
+            }
+            db.markRunResult(task.id, TaskRunStatus.FAILED, "Routine not found: $routineQuery", now, now)
+            return
+        }
         if (AgentForegroundService.active != null) {
             db.markRunResult(task.id, TaskRunStatus.SKIPPED_CONDITION, "Another AirPilot session was active", now, now)
             return
