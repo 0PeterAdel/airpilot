@@ -49,7 +49,7 @@ class RoutinesActivity : ComponentActivity() {
     private val starters by lazy {
         listOf(
             SavedRoutine(
-                name = getString(R.string.routine_starter_work),
+                name = getString(R.string.routines_starter_work),
                 emoji = "💼",
                 triggerPhrases = listOf("work mode", "وضع الشغل"),
                 steps = listOf(
@@ -58,7 +58,7 @@ class RoutinesActivity : ComponentActivity() {
                 ),
             ),
             SavedRoutine(
-                name = getString(R.string.routine_starter_sleep),
+                name = getString(R.string.routines_starter_sleep),
                 emoji = "🌙",
                 triggerPhrases = listOf("sleep mode", "وضع النوم"),
                 steps = listOf(
@@ -67,7 +67,7 @@ class RoutinesActivity : ComponentActivity() {
                 ),
             ),
             SavedRoutine(
-                name = getString(R.string.routine_starter_drive),
+                name = getString(R.string.routines_starter_drive),
                 emoji = "🚗",
                 triggerPhrases = listOf("drive mode", "وضع القيادة"),
                 steps = listOf(
@@ -76,7 +76,7 @@ class RoutinesActivity : ComponentActivity() {
                 ),
             ),
             SavedRoutine(
-                name = getString(R.string.routine_starter_morning),
+                name = getString(R.string.routines_starter_morning),
                 emoji = "☀️",
                 triggerPhrases = listOf("morning brief", "ملخص الصباح"),
                 steps = listOf(
