@@ -189,6 +189,8 @@
     <string name="wake_mic_required">Microphone permission is required for Wake Word.</string>
     <string name="wake_mic_busy">Microphone is currently busy. Try again in a moment.</string>
     <string name="wake_resumed_toast">Wake Word listening resumed</string>
+    <string name="wake_hearing_you">Hearing you… keep speaking</string>
+    <string name="wake_processing_sample">Processing voiceprint…</string>
     <string name="wake_channel_name">Offline Wake Word</string>
     <string name="wake_notif_title">Listening for “%1$s”</string>
     <string name="wake_notif_body">100% offline · Voice Match active</string>

@@ -189,6 +189,8 @@
     <string name="wake_mic_required">يلزم إذن الميكروفون لتشغيل كلمة الاستيقاظ.</string>
     <string name="wake_mic_busy">الميكروفون مشغول حالياً. حاول بعد لحظة.</string>
     <string name="wake_resumed_toast">تم استئناف الاستماع لكلمة الاستيقاظ</string>
+    <string name="wake_hearing_you">أسمعك… أكمل النطق</string>
+    <string name="wake_processing_sample">جاري تحليل بصمة الصوت…</string>
     <string name="wake_channel_name">الاستيقاظ الصوتي أوفلاين</string>
     <string name="wake_notif_title">أستمع لـ «%1$s»</string>
     <string name="wake_notif_body">يعمل أوفلاين 100% · قفل بصمة الصوت نشط</string>
