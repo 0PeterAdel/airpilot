@@ -20,6 +20,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.input.SystemGuards
+import io.airpilot.android.routines.RoutineRecorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -153,6 +154,9 @@ class ControlAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        if (RoutineRecorder.isRecording) {
+            RoutineRecorder.onAccessibilityEvent(this, event)
+        }
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOWS_CHANGED,

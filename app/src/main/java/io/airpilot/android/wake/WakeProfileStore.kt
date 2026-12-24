@@ -180,7 +180,7 @@ class WakeProfileStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_PHRASE = "Hey AirPilot"
+        const val DEFAULT_PHRASE = "Hey Pilot"
         const val MAX_NEGATIVES = 12
         private const val PREFS_NAME = "airpilot_wake_prefs"
         private const val KEY_ENABLED = "wake_enabled"

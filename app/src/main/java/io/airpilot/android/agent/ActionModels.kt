@@ -175,6 +175,18 @@ sealed class AgentAction {
         override val typeName = "delete_routine"
     }
 
+    data class ListNotifications(val appFilter: String = "") : AgentAction() {
+        override val typeName = "list_notifications"
+    }
+
+    data class ReplyNotification(val target: String, val message: String) : AgentAction() {
+        override val typeName = "reply_notification"
+    }
+
+    data class DismissNotification(val target: String) : AgentAction() {
+        override val typeName = "dismiss_notification"
+    }
+
     data class Wait(val ms: Long) : AgentAction() {
         override val typeName = "wait"
     }
@@ -426,6 +438,19 @@ object ActionParser {
                 val q = obj.optString("query", obj.optString("name", obj.optString("id", ""))).trim()
                 if (q.isNotEmpty()) AgentAction.DeleteRoutine(q) else null
             }
+            "list_notifications", "read_notifications" -> {
+                val filter = obj.optString("app_filter", obj.optString("filter", obj.optString("app", ""))).trim()
+                AgentAction.ListNotifications(filter)
+            }
+            "reply_notification", "reply_to_notification" -> {
+                val target = obj.optString("notification_id", obj.optString("target", obj.optString("sender", ""))).trim()
+                val msg = obj.optString("message", obj.optString("text", "")).trim()
+                if (target.isNotEmpty() && msg.isNotEmpty()) AgentAction.ReplyNotification(target, msg) else null
+            }
+            "dismiss_notification", "clear_notification" -> {
+                val target = obj.optString("notification_id", obj.optString("target", obj.optString("sender", ""))).trim()
+                if (target.isNotEmpty()) AgentAction.DismissNotification(target) else null
+            }
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -484,6 +509,9 @@ object ActionParser {
         put(tool("save_routine", "Save a reusable offline multi-step routine (open_app, open_settings, web_search, open_url, device_shortcut, press_key, wait).", mapOf("name" to prop("string", "Routine name"), "triggers" to JSONObject().put("type", "ARRAY").put("description", "Optional trigger phrases").put("items", prop("string", "Phrase")), "steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered steps (1..8)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("type", prop("string", "open_app|open_settings|web_search|open_url|device_shortcut|press_key|wait")).put("arg1", prop("string", "Primary arg")).put("arg2", prop("string", "Optional arg")).put("delay_ms", prop("integer", "Delay ms"))).put("required", JSONArray().put("type")))), listOf("name", "steps")))
         put(tool("list_routines", "List all saved offline routines.", emptyMap(), emptyList()))
         put(tool("delete_routine", "Delete a saved routine matching a name or ID.", mapOf("query" to prop("string", "Routine name or ID")), listOf("query")))
+        put(tool("list_notifications", "Read active incoming notifications (WhatsApp, Telegram, SMS, Gmail, etc.) from RAM without opening the app. Banking and OTP codes are filtered automatically.", mapOf("app_filter" to prop("string", "Optional app or sender filter")), emptyList()))
+        put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Always triggers a user confirmation if enabled.", mapOf("notification_id" to prop("string", "Notification ID or sender name from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
+        put(tool("dismiss_notification", "Dismiss an active notification by ID or sender name.", mapOf("notification_id" to prop("string", "Notification ID or sender name")), listOf("notification_id")))
         put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
     }
 

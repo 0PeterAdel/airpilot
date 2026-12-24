@@ -136,12 +136,15 @@ class OpenRouterOAuthAndModelsTest {
             override val name = "gemini:busy"
             override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?) =
                 throw IOException("Gemini HTTP 503: UNAVAILABLE")
+            override suspend fun generateText(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?, maxOutputTokens: Int): String =
+                throw IOException("Gemini HTTP 503: UNAVAILABLE")
             override suspend fun testConnection() = Result.failure<String>(IOException("Gemini HTTP 503"))
         }
         val healthy = object : VisionProvider {
             override val name = "gemini:healthy"
             override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?) =
                 AgentPlan(thought = "ok", actions = emptyList())
+            override suspend fun generateText(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?, maxOutputTokens: Int) = "ok"
             override suspend fun testConnection() = Result.success("Connected (healthy)")
         }
         val switched = mutableListOf<String>()
@@ -156,6 +159,8 @@ class OpenRouterOAuthAndModelsTest {
         val badKey = object : VisionProvider {
             override val name = "gemini:bad"
             override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?) =
+                throw IOException("Gemini HTTP 401: INVALID_API_KEY")
+            override suspend fun generateText(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?, maxOutputTokens: Int): String =
                 throw IOException("Gemini HTTP 401: INVALID_API_KEY")
             override suspend fun testConnection() = Result.failure<String>(IOException("Gemini HTTP 401"))
         }

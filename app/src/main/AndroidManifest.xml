@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Optional user-granted ADB permission (same pattern as Tasker / Key Mapper) for 0.1s Accessibility self-heal -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -86,7 +87,18 @@
         <activity
             android:name=".ui.RoutinesActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:label="@string/routines_title" />
+
+        <activity
+            android:name=".ui.SpotlightCopilotActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:label="@string/copilot_title"
+            android:theme="@style/Theme.AirPilot.Transparent"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
             android:name=".widget.WidgetStartActivity"
@@ -129,6 +141,17 @@
             <meta-data
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.CopilotTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/copilot_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -199,6 +222,16 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility" />
+        </service>
+
+        <service
+            android:name=".notifications.AirPilotNotificationListener"
+            android:exported="true"
+            android:label="@string/notif_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <provider

@@ -7,23 +7,33 @@ package io.airpilot.android.ui
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
 import io.airpilot.android.routines.RoutineDatabase
 import io.airpilot.android.routines.RoutineExecutor
+import io.airpilot.android.routines.RoutinePlanGenerator
+import io.airpilot.android.routines.RoutineRecorder
 import io.airpilot.android.routines.RoutineStep
 import io.airpilot.android.routines.RoutineStepType
 import io.airpilot.android.routines.SavedRoutine
+import io.airpilot.android.service.ControlAccessibilityService
+import android.widget.ProgressBar
+import android.content.res.ColorStateList
 import io.airpilot.android.scheduler.LockPolicy
 import io.airpilot.android.scheduler.ScheduleCalculator
 import io.airpilot.android.scheduler.ScheduleType
@@ -41,10 +51,28 @@ import kotlinx.coroutines.withContext
  * Pure OLED screen for creating, running, and scheduling 0-token offline Saved Routines.
  */
 class RoutinesActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_RECORDED_STEPS_JSON = "recorded_steps_json"
+    }
+
     private lateinit var db: RoutineDatabase
     private lateinit var listContainer: LinearLayout
     private lateinit var emptyView: TextView
+    private var pendingTestDraft: SavedRoutine? = null
+    private var activeSpeechField: EditText? = null
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        val target = activeSpeechField
+        activeSpeechField = null
+        if (!spoken.isNullOrEmpty() && target != null) {
+            val cur = target.text?.toString().orEmpty().trim()
+            val merged = if (cur.isEmpty()) spoken else "$cur $spoken"
+            target.setText(merged)
+            target.setSelection(merged.length)
+        }
+    }
 
     private val starters by lazy {
         listOf(
@@ -128,14 +156,55 @@ class RoutinesActivity : ComponentActivity() {
                 UiKit.dp(this@RoutinesActivity, 16),
                 UiKit.dp(this@RoutinesActivity, 6),
             )
-            setOnClickListener { showCreateDialog() }
+            setOnClickListener { showAiRoutineBuilderDialog() }
         }
         header.addView(addBtn)
         content.addView(header)
 
         content.addView(
             UiKit.caption(this, getString(R.string.routines_subtitle)).apply {
-                setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 14))
+                setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 12))
+            },
+        )
+
+        // Show-Me-Once Record by Demonstration Card
+        val recCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0x1f22d3ee)
+                cornerRadius = UiKit.dp(this@RoutinesActivity, 16).toFloat()
+                setStroke(maxOf(1, UiKit.dp(this@RoutinesActivity, 1)), 0x6622d3ee)
+            }
+            setPadding(
+                UiKit.dp(this@RoutinesActivity, 16),
+                UiKit.dp(this@RoutinesActivity, 14),
+                UiKit.dp(this@RoutinesActivity, 14),
+                UiKit.dp(this@RoutinesActivity, 14),
+            )
+            setOnClickListener { startHandRecording() }
+        }
+        val recTextCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        recTextCol.addView(
+            TextView(this).apply {
+                text = getString(R.string.recorder_card_title)
+                setTextColor(UiKit.TEXT)
+                textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            },
+        )
+        recTextCol.addView(
+            UiKit.caption(this, getString(R.string.recorder_card_sub)).apply {
+                textSize = 12.5f
+                setPadding(0, UiKit.dp(this@RoutinesActivity, 2), UiKit.dp(this@RoutinesActivity, 8), 0)
+            },
+        )
+        recCard.addView(recTextCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        recCard.addView(UiKit.badge(this, getString(R.string.recorder_card_badge), 0x33ef4444, 0xfff87171.toInt()))
+        content.addView(
+            recCard,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@RoutinesActivity, 16)
             },
         )
 
@@ -213,11 +282,144 @@ class RoutinesActivity : ComponentActivity() {
         content.addView(emptyView, MATCH_PARENT, WRAP_CONTENT)
 
         setContentView(scroll)
+        handleRecordedIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRecordedIntent(intent)
+    }
+
+    private fun handleRecordedIntent(inIntent: Intent?) {
+        val raw = inIntent?.getStringExtra(EXTRA_RECORDED_STEPS_JSON) ?: return
+        inIntent.removeExtra(EXTRA_RECORDED_STEPS_JSON)
+        val steps = RoutineStep.listFromJson(raw)
+        if (steps.isEmpty()) {
+            Toast.makeText(this, getString(R.string.recorder_empty_toast), Toast.LENGTH_SHORT).show()
+            return
+        }
+        showReviewRecordedDialog(steps)
+    }
+
+    private fun startHandRecording() {
+        val service = ControlAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, getString(R.string.recorder_needs_controls), Toast.LENGTH_LONG).show()
+            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            return
+        }
+        RoutineRecorder.start(service)
+        Toast.makeText(this, getString(R.string.recorder_started_toast), Toast.LENGTH_SHORT).show()
+        moveTaskToBack(true)
+    }
+
+    private fun showReviewRecordedDialog(initialSteps: List<RoutineStep>) {
+        val working = initialSteps.toMutableList()
+        val isAr = isArabicLocale()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(UiKit.SURFACE)
+            setPadding(
+                UiKit.dp(this@RoutinesActivity, 20),
+                UiKit.dp(this@RoutinesActivity, 16),
+                UiKit.dp(this@RoutinesActivity, 20),
+                UiKit.dp(this@RoutinesActivity, 8),
+            )
+        }
+        val nameField = UiKit.field(this, getString(R.string.routines_field_name))
+        val triggerField = UiKit.field(this, getString(R.string.routines_field_trigger))
+        val stepsWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderSteps() {
+            stepsWrap.removeAllViews()
+            working.forEachIndexed { idx, step ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = UiKit.roundedBg(this@RoutinesActivity, UiKit.SURFACE_ALT, 12, UiKit.BORDER)
+                    setPadding(
+                        UiKit.dp(this@RoutinesActivity, 12),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                        UiKit.dp(this@RoutinesActivity, 8),
+                    )
+                }
+                row.addView(
+                    TextView(this).apply {
+                        text = "${idx + 1}. ${step.describe(isAr)}"
+                        setTextColor(UiKit.TEXT)
+                        textSize = 13f
+                    },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                row.addView(
+                    TextView(this).apply {
+                        text = "×"
+                        setTextColor(UiKit.DANGER)
+                        textSize = 17f
+                        gravity = Gravity.CENTER
+                        setPadding(UiKit.dp(this@RoutinesActivity, 8), 0, UiKit.dp(this@RoutinesActivity, 8), 0)
+                        setOnClickListener {
+                            working.removeAt(idx)
+                            renderSteps()
+                        }
+                    },
+                )
+                stepsWrap.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = UiKit.dp(this@RoutinesActivity, 6)
+                    },
+                )
+            }
+        }
+        renderSteps()
+
+        container.addView(nameField)
+        container.addView(triggerField)
+        container.addView(
+            UiKit.caption(this, getString(R.string.recorder_review_sub)).apply {
+                setPadding(0, UiKit.dp(this@RoutinesActivity, 8), 0, UiKit.dp(this@RoutinesActivity, 6))
+            },
+        )
+        container.addView(stepsWrap)
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(getString(R.string.recorder_review_title, working.size))
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                if (working.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.recorder_empty_toast), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val defaultName = if (isAr) "روتين مسجّل" else "Recorded Routine"
+                val name = nameField.text?.toString().orEmpty().trim().ifEmpty { defaultName }
+                val trigger = triggerField.text?.toString().orEmpty().trim()
+                db.upsert(
+                    SavedRoutine(
+                        name = name,
+                        emoji = "🎯",
+                        triggerPhrases = if (trigger.isNotEmpty()) listOf(trigger) else emptyList(),
+                        steps = working.toList(),
+                    ),
+                )
+                Toast.makeText(this, getString(R.string.routines_saved_toast, name), Toast.LENGTH_SHORT).show()
+                refreshList()
+            }
+            .show()
     }
 
     override fun onResume() {
         super.onResume()
         refreshList()
+        val draft = pendingTestDraft
+        if (draft != null) {
+            pendingTestDraft = null
+            showAiRoutineBuilderDialog(initialDraft = draft)
+        }
     }
 
     override fun onDestroy() {
@@ -363,91 +565,311 @@ class RoutinesActivity : ComponentActivity() {
         startActivity(Intent(this, ScheduledTasksActivity::class.java))
     }
 
-    private fun showCreateDialog() {
-        var step1Type = RoutineStepType.OPEN_APP
-        var step2Type = RoutineStepType.OPEN_SETTINGS
+    private fun showAiRoutineBuilderDialog(initialDraft: SavedRoutine? = null) {
+        val isAr = isArabicLocale()
+        var currentDraft: SavedRoutine? = initialDraft
+        val workingSteps = mutableListOf<RoutineStep>().apply {
+            initialDraft?.steps?.let { addAll(it) }
+        }
 
-        val container = LinearLayout(this).apply {
+        val dialog = android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+            window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                setGravity(Gravity.BOTTOM)
+                setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                setDimAmount(0.68f)
+            }
+        }
+
+        val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiKit.SURFACE)
-            setPadding(
-                UiKit.dp(this@RoutinesActivity, 20),
-                UiKit.dp(this@RoutinesActivity, 16),
-                UiKit.dp(this@RoutinesActivity, 20),
-                UiKit.dp(this@RoutinesActivity, 8),
-            )
+            background = GradientDrawable().apply {
+                setColor(UiKit.SURFACE)
+                val r = UiKit.dp(this@RoutinesActivity, 24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(maxOf(1, UiKit.dp(this@RoutinesActivity, 1)), UiKit.BORDER)
+            }
+            val hPad = UiKit.dp(this@RoutinesActivity, 20)
+            setPadding(hPad, UiKit.dp(this@RoutinesActivity, 12), hPad, UiKit.dp(this@RoutinesActivity, 22))
         }
-        val nameField = UiKit.field(this, getString(R.string.routines_field_name))
-        val triggerField = UiKit.field(this, getString(R.string.routines_field_trigger))
-        val step1Arg = UiKit.field(this, getString(R.string.routines_field_step1))
-        val step2Arg = UiKit.field(this, getString(R.string.routines_field_step2))
-
-        fun stepLabel(t: RoutineStepType): String = when (t) {
-            RoutineStepType.OPEN_APP -> getString(R.string.routines_step_open_app)
-            RoutineStepType.OPEN_SETTINGS -> getString(R.string.routines_step_settings)
-            RoutineStepType.WEB_SEARCH -> getString(R.string.routines_step_search)
-            RoutineStepType.DEVICE_SHORTCUT -> getString(R.string.routines_step_shortcut)
-            else -> t.id
-        }
-
-        val stepOptions = listOf(
-            DarkSheets.SheetOption("open_app", getString(R.string.routines_step_open_app), ""),
-            DarkSheets.SheetOption("open_settings", getString(R.string.routines_step_settings), ""),
-            DarkSheets.SheetOption("web_search", getString(R.string.routines_step_search), ""),
-            DarkSheets.SheetOption("device_shortcut", getString(R.string.routines_step_shortcut), "e.g. media_control / set_timer"),
+        shell.addView(
+            View(this).apply {
+                background = UiKit.roundedBg(this@RoutinesActivity, 0xff3b4252.toInt(), 999, 0)
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiKit.dp(this@RoutinesActivity, 12)
+            },
+        )
+        shell.addView(
+            TextView(this).apply {
+                text = getString(R.string.routines_ai_title)
+                setTextColor(UiKit.TEXT)
+                textSize = 18f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            },
+        )
+        shell.addView(
+            UiKit.caption(this, getString(R.string.routines_ai_sub)).apply {
+                setPadding(0, UiKit.dp(this@RoutinesActivity, 4), 0, UiKit.dp(this@RoutinesActivity, 10))
+            },
         )
 
-        lateinit var step1Row: LinearLayout
-        step1Row = UiKit.selectorRow(this, "1 · ${stepLabel(step1Type)}") {
-            DarkSheets.showPickerSheet(this, getString(R.string.routines_pick_step), "", stepOptions, step1Type.id, false) {
-                step1Type = RoutineStepType.fromId(it.id)
-                step1Row.findViewWithTag<TextView>("value")?.text = "1 · ${stepLabel(step1Type)}"
+        var promptFieldRef: EditText? = null
+        val (promptComposer, promptField) = UiKit.voiceComposer(
+            this,
+            getString(R.string.routines_ai_hint),
+            "",
+            getString(R.string.voice_dictate_cd),
+        ) {
+            val target = promptFieldRef ?: return@voiceComposer
+            activeSpeechField = target
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isAr) "ar-EG" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.routines_ai_hint))
             }
+            runCatching { speechLauncher.launch(speechIntent) }
+                .onFailure {
+                    activeSpeechField = null
+                    Toast.makeText(this@RoutinesActivity, getString(R.string.voice_dictate_unavailable), Toast.LENGTH_SHORT).show()
+                }
         }
-        lateinit var step2Row: LinearLayout
-        step2Row = UiKit.selectorRow(this, "2 · ${stepLabel(step2Type)}") {
-            DarkSheets.showPickerSheet(this, getString(R.string.routines_pick_step), "", stepOptions, step2Type.id, false) {
-                step2Type = RoutineStepType.fromId(it.id)
-                step2Row.findViewWithTag<TextView>("value")?.text = "2 · ${stepLabel(step2Type)}"
+        promptFieldRef = promptField
+
+        // One-tap example chips
+        val exScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiKit.dp(this@RoutinesActivity, 8))
+        }
+        val exRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            getString(R.string.routines_ai_ex1),
+            getString(R.string.routines_ai_ex2),
+            getString(R.string.routines_ai_ex3),
+        ).forEach { example ->
+            val chip = TextView(this).apply {
+                text = example
+                setTextColor(UiKit.CYAN)
+                textSize = 12f
+                background = UiKit.roundedBg(this@RoutinesActivity, 0x1a22d3ee, 999, 0x4422d3ee)
+                setPadding(UiKit.dp(this@RoutinesActivity, 11), UiKit.dp(this@RoutinesActivity, 5), UiKit.dp(this@RoutinesActivity, 11), UiKit.dp(this@RoutinesActivity, 5))
+                setOnClickListener {
+                    promptField.setText(example)
+                    promptField.setSelection(example.length)
+                }
             }
+            exRow.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = UiKit.dp(this@RoutinesActivity, 6)
+            })
+        }
+        exScroll.addView(exRow)
+
+        val genLoading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 6), 0, UiKit.dp(this@RoutinesActivity, 4))
+        }
+        genLoading.addView(
+            ProgressBar(this).apply {
+                isIndeterminate = true
+                indeterminateTintList = ColorStateList.valueOf(UiKit.CYAN)
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18)).apply {
+                marginEnd = UiKit.dp(this@RoutinesActivity, 8)
+            },
+        )
+        genLoading.addView(UiKit.caption(this, getString(R.string.routines_ai_generating)))
+
+        val errorView = UiKit.caption(this, "").apply {
+            setTextColor(UiKit.AMBER)
+            visibility = View.GONE
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 4), 0, UiKit.dp(this@RoutinesActivity, 4))
         }
 
-        container.addView(nameField)
-        container.addView(triggerField)
-        container.addView(step1Row)
-        container.addView(step1Arg)
-        container.addView(step2Row)
-        container.addView(step2Arg)
+        // Plan preview area (editable name, trigger, removable steps, Test Plan + Save)
+        val previewBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (initialDraft != null) View.VISIBLE else View.GONE
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 10), 0, 0)
+        }
+        val nameField = UiKit.field(this, getString(R.string.routines_field_name)).apply {
+            setText(initialDraft?.name.orEmpty())
+        }
+        val triggerField = UiKit.field(this, getString(R.string.routines_field_trigger)).apply {
+            setText(initialDraft?.triggerPhrases?.firstOrNull().orEmpty())
+        }
+        val stepsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.routines_title))
-            .setView(ScrollView(this).apply { addView(container) })
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(getString(R.string.save)) { _, _ ->
-                val name = nameField.text?.toString().orEmpty().trim()
-                val arg1 = step1Arg.text?.toString().orEmpty().trim()
-                val arg2 = step2Arg.text?.toString().orEmpty().trim()
-                if (name.isEmpty() || arg1.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.routines_required), Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+        fun renderSteps() {
+            stepsList.removeAllViews()
+            workingSteps.forEachIndexed { idx, step ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = UiKit.roundedBg(this@RoutinesActivity, UiKit.SURFACE_ALT, 12, UiKit.BORDER)
+                    setPadding(
+                        UiKit.dp(this@RoutinesActivity, 12),
+                        UiKit.dp(this@RoutinesActivity, 7),
+                        UiKit.dp(this@RoutinesActivity, 6),
+                        UiKit.dp(this@RoutinesActivity, 7),
+                    )
                 }
-                val steps = buildList {
-                    add(RoutineStep(step1Type, arg1, if (step1Type == RoutineStepType.DEVICE_SHORTCUT) "mute" else "", 300L))
-                    if (arg2.isNotEmpty()) {
-                        add(RoutineStep(step2Type, arg2, if (step2Type == RoutineStepType.DEVICE_SHORTCUT) "play_pause" else "", 200L))
-                    }
-                }
-                val trigger = triggerField.text?.toString().orEmpty().trim()
-                db.upsert(
-                    SavedRoutine(
-                        name = name,
-                        triggerPhrases = if (trigger.isNotEmpty()) listOf(trigger) else emptyList(),
-                        steps = steps,
-                    ),
+                row.addView(
+                    TextView(this).apply {
+                        text = "${idx + 1}. ${step.describe(isAr)}"
+                        setTextColor(UiKit.TEXT)
+                        textSize = 13f
+                    },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
                 )
-                Toast.makeText(this, getString(R.string.routines_saved_toast, name), Toast.LENGTH_SHORT).show()
+                row.addView(
+                    TextView(this).apply {
+                        text = "×"
+                        setTextColor(UiKit.DANGER)
+                        textSize = 17f
+                        setPadding(UiKit.dp(this@RoutinesActivity, 8), 0, UiKit.dp(this@RoutinesActivity, 8), 0)
+                        setOnClickListener {
+                            workingSteps.removeAt(idx)
+                            renderSteps()
+                        }
+                    },
+                )
+                stepsList.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = UiKit.dp(this@RoutinesActivity, 6)
+                    },
+                )
+            }
+        }
+        if (initialDraft != null) renderSteps()
+
+        fun buildCurrentDraft(): SavedRoutine? {
+            if (workingSteps.isEmpty()) return null
+            val defaultName = if (isAr) "روتين ذكي" else "AI Routine"
+            val name = nameField.text?.toString().orEmpty().trim().ifEmpty { currentDraft?.name ?: defaultName }
+            val trigger = triggerField.text?.toString().orEmpty().trim()
+            return SavedRoutine(
+                id = currentDraft?.id ?: java.util.UUID.randomUUID().toString(),
+                name = name,
+                emoji = currentDraft?.emoji ?: "✨",
+                triggerPhrases = if (trigger.isNotEmpty()) listOf(trigger) else currentDraft?.triggerPhrases.orEmpty(),
+                steps = workingSteps.toList(),
+            )
+        }
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, UiKit.dp(this@RoutinesActivity, 6), 0, 0)
+        }
+        val testBtn = UiKit.pillButton(
+            this,
+            getString(R.string.routines_ai_test_btn),
+            primary = false,
+            fill = 0x2622c55e,
+            ink = UiKit.GREEN,
+            strokeColor = 0x5522c55e,
+        ).apply {
+            setOnClickListener {
+                val draft = buildCurrentDraft() ?: return@setOnClickListener
+                pendingTestDraft = draft
+                dialog.dismiss()
+                Toast.makeText(this@RoutinesActivity, getString(R.string.routines_ai_testing, draft.name), Toast.LENGTH_SHORT).show()
+                moveTaskToBack(true)
+                uiScope.launch {
+                    val report = withContext(Dispatchers.IO) {
+                        RoutineExecutor.executeSync(applicationContext, draft)
+                    }
+                    Toast.makeText(this@RoutinesActivity, report.summary, Toast.LENGTH_LONG).show()
+                    startActivity(
+                        Intent(this@RoutinesActivity, RoutinesActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    )
+                }
+            }
+        }
+        val saveBtn = UiKit.pillButton(this, getString(R.string.routines_ai_save_btn), primary = true).apply {
+            setOnClickListener {
+                val draft = buildCurrentDraft() ?: return@setOnClickListener
+                pendingTestDraft = null
+                db.upsert(draft)
+                Toast.makeText(this@RoutinesActivity, getString(R.string.routines_saved_toast, draft.name), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
                 refreshList()
             }
-            .show()
+        }
+        actionRow.addView(testBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginEnd = UiKit.dp(this@RoutinesActivity, 8)
+        })
+        actionRow.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+
+        previewBox.addView(nameField)
+        previewBox.addView(triggerField)
+        previewBox.addView(stepsList)
+        previewBox.addView(actionRow)
+
+        val genBtn = UiKit.pillButton(this, getString(R.string.routines_ai_generate), primary = true)
+        genBtn.setOnClickListener {
+            val req = promptField.text?.toString().orEmpty().trim()
+            if (req.isEmpty()) return@setOnClickListener
+            if (!RoutinePlanGenerator.hasUsableProvider(this)) {
+                errorView.text = getString(R.string.routines_ai_no_key)
+                errorView.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            errorView.visibility = View.GONE
+            genBtn.isEnabled = false
+            genLoading.visibility = View.VISIBLE
+            uiScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    RoutinePlanGenerator.generate(applicationContext, req, isAr)
+                }
+                genBtn.isEnabled = true
+                genLoading.visibility = View.GONE
+                res.onSuccess { plan ->
+                    currentDraft = plan
+                    workingSteps.clear()
+                    workingSteps.addAll(plan.steps)
+                    nameField.setText(plan.name)
+                    triggerField.setText(plan.triggerPhrases.firstOrNull().orEmpty())
+                    renderSteps()
+                    previewBox.visibility = View.VISIBLE
+                }.onFailure { err ->
+                    errorView.text = err.message ?: "Could not generate plan"
+                    errorView.visibility = View.VISIBLE
+                }
+            }
+        }
+
+        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val innerScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
+            }
+        }.apply { isVerticalScrollBarEnabled = false }
+        val innerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(exScroll)
+            addView(promptComposer)
+            addView(genBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@RoutinesActivity, 6)
+            })
+            addView(genLoading)
+            addView(errorView)
+            addView(previewBox)
+        }
+        innerScroll.addView(innerCol, MATCH_PARENT, WRAP_CONTENT)
+        shell.addView(innerScroll, MATCH_PARENT, WRAP_CONTENT)
+
+        dialog.setContentView(shell, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+        }
     }
 }

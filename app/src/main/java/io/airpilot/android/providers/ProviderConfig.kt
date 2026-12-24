@@ -98,6 +98,7 @@ data class ProviderConfig(
     val alwaysReadyKeepAlive: Boolean = false,
     val shizukuSelfHeal: Boolean = false,
     val useZeroPromptCapture: Boolean = true,
+    val assistLaunchesSpotlight: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"

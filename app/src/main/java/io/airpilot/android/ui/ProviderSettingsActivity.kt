@@ -6,6 +6,7 @@ package io.airpilot.android.ui
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -77,6 +78,7 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var providerListContainer: LinearLayout
     private lateinit var activeProviderRow: LinearLayout
     private lateinit var connectionCard: LinearLayout
+    private lateinit var connectHeaderIcon: ImageView
     private lateinit var connectHeaderTitle: TextView
     private lateinit var connectHeaderHint: TextView
     private lateinit var connectedBanner: LinearLayout
@@ -106,6 +108,7 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
     private lateinit var stayInAppSwitch: Switch
+    private lateinit var assistSpotlightSwitch: Switch
     private lateinit var zeroPromptCaptureSwitch: Switch
     private lateinit var keepAliveSwitch: Switch
     private lateinit var shizukuSwitch: Switch
@@ -179,13 +182,15 @@ class ProviderSettingsActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        connectHeaderIcon = ImageView(this).apply {
+            setImageResource(providerIconRes(selectedType))
+            imageTintList = ColorStateList.valueOf(accentFor(selectedType))
+            contentDescription = null
+        }
         cardHead.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_key)
-                contentDescription = null
-            },
-            LinearLayout.LayoutParams(UiKit.dp(this, 20), UiKit.dp(this, 20)).apply {
-                marginEnd = UiKit.dp(this@ProviderSettingsActivity, 8)
+            connectHeaderIcon,
+            LinearLayout.LayoutParams(UiKit.dp(this, 22), UiKit.dp(this, 22)).apply {
+                marginEnd = UiKit.dp(this@ProviderSettingsActivity, 9)
             },
         )
         connectHeaderTitle = UiKit.sectionTitle(this, "").apply { setPadding(0, 0, 0, 0) }
@@ -394,6 +399,12 @@ class ProviderSettingsActivity : ComponentActivity() {
                 isChecked = currentConfig.stayInCurrentApp
                 setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
             }
+            assistSpotlightSwitch = Switch(this).apply {
+                text = getString(R.string.setting_assist_spotlight)
+                setTextColor(UiKit.TEXT)
+                isChecked = currentConfig.assistLaunchesSpotlight
+                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+            }
             zeroPromptCaptureSwitch = Switch(this).apply {
                 text = getString(R.string.setting_zero_prompt_capture)
                 setTextColor(UiKit.TEXT)
@@ -430,6 +441,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
             safetyCard.addView(stayInAppSwitch)
+            safetyCard.addView(assistSpotlightSwitch)
             safetyCard.addView(zeroPromptCaptureSwitch)
             safetyCard.addView(keepAliveSwitch)
             safetyCard.addView(shizukuSwitch)
@@ -470,6 +482,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
             stayInAppSwitch = Switch(this).apply { isChecked = currentConfig.stayInCurrentApp }
+            assistSpotlightSwitch = Switch(this).apply { isChecked = currentConfig.assistLaunchesSpotlight }
             zeroPromptCaptureSwitch = Switch(this).apply { isChecked = currentConfig.useZeroPromptCapture }
             keepAliveSwitch = Switch(this).apply { isChecked = currentConfig.alwaysReadyKeepAlive }
             shizukuSwitch = Switch(this).apply { isChecked = currentConfig.shizukuSelfHeal }
@@ -545,15 +558,25 @@ class ProviderSettingsActivity : ComponentActivity() {
                 setPadding(UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 10), UiKit.dp(this@ProviderSettingsActivity, 12), UiKit.dp(this@ProviderSettingsActivity, 10))
                 setOnClickListener { selectProvider(type) }
             }
-            val monogram = TextView(this).apply {
-                text = monogramFor(type)
-                setTextColor(Color.BLACK)
-                textSize = 12.5f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            val logoWrap = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
-                background = UiKit.roundedBg(this@ProviderSettingsActivity, accentFor(type), 999, 0)
+                val accent = accentFor(type)
+                background = UiKit.roundedBg(
+                    this@ProviderSettingsActivity,
+                    (accent and 0x00ffffff) or 0x22000000,
+                    10,
+                    (accent and 0x00ffffff) or 0x44000000,
+                )
+                addView(
+                    ImageView(this@ProviderSettingsActivity).apply {
+                        setImageResource(providerIconRes(type))
+                        imageTintList = ColorStateList.valueOf(accent)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(UiKit.dp(this@ProviderSettingsActivity, 18), UiKit.dp(this@ProviderSettingsActivity, 18)),
+                )
             }
-            row.addView(monogram, LinearLayout.LayoutParams(UiKit.dp(this, 32), UiKit.dp(this, 32)).apply {
+            row.addView(logoWrap, LinearLayout.LayoutParams(UiKit.dp(this, 34), UiKit.dp(this, 34)).apply {
                 marginEnd = UiKit.dp(this@ProviderSettingsActivity, 12)
             })
 
@@ -597,6 +620,8 @@ class ProviderSettingsActivity : ComponentActivity() {
         val isOllama = selectedType == ProviderType.OLLAMA
         val isConn = store.isConnected(selectedType) && !editingKey
 
+        connectHeaderIcon.setImageResource(providerIconRes(selectedType))
+        connectHeaderIcon.imageTintList = ColorStateList.valueOf(accentFor(selectedType))
         connectHeaderTitle.text = selectedType.displayName.substringBefore(" (")
         connectedRoleBadge.visibility = if (isGemini) View.VISIBLE else View.GONE
         connectHeaderHint.text = when {
@@ -675,8 +700,20 @@ class ProviderSettingsActivity : ComponentActivity() {
                 },
                 badgeColor = if (connected) UiKit.GREEN else UiKit.CYAN,
                 badgeBg = if (connected) 0x2622c55e else 0x2622d3ee,
+                iconRes = providerIconRes(type),
+                iconTint = accentFor(type),
             )
-        }
+        } + DarkSheets.SheetOption(
+            id = "local_soon",
+            title = getString(R.string.provider_local_title),
+            subtitle = getString(R.string.provider_local_sub),
+            badge = "SOON",
+            badgeColor = UiKit.AMBER,
+            badgeBg = 0x26f59e0b,
+            iconRes = R.drawable.ic_provider_local,
+            iconTint = UiKit.AMBER,
+            disabled = true,
+        )
         DarkSheets.showPickerSheet(
             context = this,
             title = "Choose AI provider",
@@ -685,7 +722,11 @@ class ProviderSettingsActivity : ComponentActivity() {
             selectedId = selectedType.id,
             searchable = false,
         ) { chosen ->
-            selectProvider(ProviderType.fromId(chosen.id))
+            if (chosen.id == "local_soon") {
+                Toast.makeText(this, getString(R.string.provider_local_soon_toast), Toast.LENGTH_LONG).show()
+            } else {
+                selectProvider(ProviderType.fromId(chosen.id))
+            }
         }
     }
 
@@ -985,6 +1026,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             memoryEnabled = memorySwitch.isChecked,
             useAnswerCard = answerCardSwitch.isChecked,
             stayInCurrentApp = stayInAppSwitch.isChecked,
+            assistLaunchesSpotlight = assistSpotlightSwitch.isChecked,
             useZeroPromptCapture = zeroPromptCaptureSwitch.isChecked,
             speedProfile = currentSpeedProfile,
             alwaysReadyKeepAlive = keepAliveSwitch.isChecked,
@@ -1089,6 +1131,14 @@ class ProviderSettingsActivity : ComponentActivity() {
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         setPadding(UiKit.dp(this@ProviderSettingsActivity, 10), UiKit.dp(this@ProviderSettingsActivity, 6), UiKit.dp(this@ProviderSettingsActivity, 4), UiKit.dp(this@ProviderSettingsActivity, 6))
         setOnClickListener { onClick() }
+    }
+
+    private fun providerIconRes(type: ProviderType): Int = when (type) {
+        ProviderType.GEMINI -> R.drawable.ic_provider_gemini
+        ProviderType.OPENROUTER -> R.drawable.ic_provider_openrouter
+        ProviderType.GROQ -> R.drawable.ic_provider_groq
+        ProviderType.OLLAMA -> R.drawable.ic_provider_ollama
+        ProviderType.OPENAI_COMPATIBLE -> R.drawable.ic_provider_custom
     }
 
     private fun monogramFor(type: ProviderType): String = when (type) {

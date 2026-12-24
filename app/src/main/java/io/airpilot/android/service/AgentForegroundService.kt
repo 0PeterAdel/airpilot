@@ -93,12 +93,63 @@ class AgentForegroundService : Service() {
                 .putExtra(EXTRA_STAY_IN_APP, true)
         }
 
+        fun triggerPromptIntent(context: Context, title: String, prompt: String): Intent {
+            val cfg = runCatching { ProviderStore(context).load() }.getOrNull()
+            val mode = if (cfg != null && cfg.validateForMode(SessionMode.SMART_VISION) == null) {
+                SessionMode.SMART_VISION
+            } else {
+                cfg?.mode ?: SessionMode.SMART_VISION
+            }
+            return Intent(context, AgentForegroundService::class.java)
+                .putExtra(EXTRA_MODE, mode.id)
+                .putExtra(EXTRA_TASK, prompt)
+                .putExtra(EXTRA_STAY_IN_APP, true)
+        }
+
         private val _status = MutableStateFlow("Idle")
         val status = _status.asStateFlow()
 
         @Volatile
         var active: AgentForegroundService? = null
             private set
+
+        /**
+         * Returns the latest JPEG frame captured by the active live session without
+         * opening a second screen capture pipeline or contending with `takeScreenshot()`.
+         */
+        fun latestLiveFrameJpeg(maxAgeMs: Long = 3_500L): ByteArray? {
+            val frame = active?.capturer?.latestFrame() ?: return null
+            val age = System.currentTimeMillis() - frame.timestampMs
+            return if (age in 0L..maxAgeMs && frame.jpeg.isNotEmpty()) frame.jpeg else null
+        }
+
+        /**
+         * Shares the active session's [FrameCapturer] to grab a frame on the single
+         * capture channel when Screen AirPilot runs alongside a live session.
+         */
+        suspend fun captureSharedFrameJpeg(timeoutMs: Long = 1_600L): ByteArray? {
+            val cap = active?.capturer ?: return null
+            latestLiveFrameJpeg(2_500L)?.let { return it }
+            return runCatching { cap.captureFreshFrame(afterMs = 0L, timeoutMs = timeoutMs)?.jpeg }.getOrNull()
+        }
+
+        fun hasActiveLiveVoice(): Boolean = active?.liveTransport != null
+
+        /**
+         * Routes a Screen AirPilot command directly into the running Gemini Live voice session
+         * so AirPilot Live stays the single speaker and executor with zero voice overlap.
+         */
+        fun dispatchLiveCommand(prompt: String): Boolean {
+            val svc = active ?: return false
+            val live = svc.liveTransport ?: return false
+            val trimmed = prompt.trim()
+            if (trimmed.isEmpty()) return false
+            latestLiveFrameJpeg(3_500L)?.let { frame ->
+                runCatching { live.sendScreenFrame(frame, force = true) }
+            }
+            live.sendTextContext(trimmed)
+            return true
+        }
 
         internal fun resolveForegroundServiceTypes(
             hasProjection: Boolean,
@@ -122,9 +173,11 @@ class AgentForegroundService : Service() {
 
     private var overlay: OverlayManager? = null
     private var activeGestures: GestureDispatcher? = null
+    @Volatile
     private var capturer: FrameCapturer? = null
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null
+    @Volatile
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private var framePumpJob: Job? = null

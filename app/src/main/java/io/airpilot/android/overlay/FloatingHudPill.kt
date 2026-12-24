@@ -27,6 +27,7 @@ import kotlin.math.roundToInt
 internal class FloatingHudPill(
     context: Context,
     private val onStop: () -> Unit,
+    private val onGliderTap: (() -> Unit)? = null,
 ) : LinearLayout(context) {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
@@ -37,8 +38,19 @@ internal class FloatingHudPill(
     private var lastReportedCy = -1f
 
     private val bars = VoiceBarsView(context)
-    // Frameless transparent spacer where the glider rests; stays cleanly empty while acting.
-    private val gliderSlot = View(context)
+    // Frameless transparent slot where the glider rests; tapping it opens Screen Copilot (Spotlight).
+    private val gliderSlot = object : View(context) {
+        override fun setPressed(pressed: Boolean) {
+            super.setPressed(pressed)
+            val s = if (pressed) 0.88f else 1f
+            animate().scaleX(s).scaleY(s).setDuration(if (pressed) 70L else 130L).start()
+        }
+    }.apply {
+        isClickable = true
+        isFocusable = true
+        contentDescription = context.getString(R.string.copilot_title)
+        setOnClickListener { onGliderTap?.invoke() }
+    }
     private val statusLabel = TextView(context).apply {
         text = context.getString(R.string.connecting)
         setTextColor(Color.WHITE)
@@ -71,13 +83,13 @@ internal class FloatingHudPill(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply {
-            setColor(0xe6090b10.toInt())
+            setColor(0x9e090d14.toInt())
             cornerRadius = dp(999).toFloat()
-            setStroke(maxOf(1, dp(1)), 0x33ffffff)
+            setStroke(maxOf(1, dp(1)), 0x42ffffff)
         }
-        setPadding(dp(10), dp(6), dp(8), dp(6))
+        setPadding(dp(8), dp(5), dp(8), dp(5))
 
-        addView(gliderSlot, LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        addView(gliderSlot, LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(6) })
         addView(bars, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
         addView(statusLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) })
         addView(divider, LayoutParams(dp(1), dp(18)).apply { marginEnd = dp(8) })

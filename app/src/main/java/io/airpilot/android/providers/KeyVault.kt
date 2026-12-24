@@ -100,6 +100,7 @@ class ProviderStore(context: Context) {
             alwaysReadyKeepAlive = prefs.getBoolean("always_ready_keep_alive", AccessibilityHealth.isXiaomiFamily()),
             shizukuSelfHeal = prefs.getBoolean("shizuku_self_heal", false),
             useZeroPromptCapture = prefs.getBoolean("use_zero_prompt_capture", true),
+            assistLaunchesSpotlight = prefs.getBoolean("assist_launches_spotlight", false),
         )
     }
 
@@ -124,6 +125,7 @@ class ProviderStore(context: Context) {
             .putBoolean("always_ready_keep_alive", config.alwaysReadyKeepAlive)
             .putBoolean("shizuku_self_heal", config.shizukuSelfHeal)
             .putBoolean("use_zero_prompt_capture", config.useZeroPromptCapture)
+            .putBoolean("assist_launches_spotlight", config.assistLaunchesSpotlight)
         if (!type.requiresApiKey && config.baseUrl.trim().isNotEmpty()) {
             editor.putBoolean("configured_${type.id}", true)
         }

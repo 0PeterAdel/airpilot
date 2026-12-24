@@ -62,12 +62,17 @@ class ModelLatencyAndSpeedProfileTest {
                 primaryCalls++
                 throw IOException("Gemini HTTP 503: UNAVAILABLE")
             }
+            override suspend fun generateText(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?, maxOutputTokens: Int): String {
+                primaryCalls++
+                throw IOException("Gemini HTTP 503: UNAVAILABLE")
+            }
             override suspend fun testConnection() = Result.failure<String>(IOException("Gemini HTTP 503"))
         }
         val healthy = object : VisionProvider {
             override val name = "gemini:fast"
             override suspend fun planStep(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?) =
                 AgentPlan(thought = "ok", actions = emptyList())
+            override suspend fun generateText(systemPrompt: String, userPrompt: String, screenshotJpeg: ByteArray?, maxOutputTokens: Int) = "ok"
             override suspend fun testConnection() = Result.success("Connected (fast)")
         }
 

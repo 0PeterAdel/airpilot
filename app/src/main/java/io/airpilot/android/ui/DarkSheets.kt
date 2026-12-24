@@ -41,6 +41,9 @@ internal object DarkSheets {
         val badgeColor: Int = UiKit.CYAN,
         val badgeBg: Int = 0x2622d3ee,
         val destructive: Boolean = false,
+        val iconRes: Int = 0,
+        val iconTint: Int = UiKit.CYAN,
+        val disabled: Boolean = false,
     )
 
     private fun newSheetDialog(context: Context): Dialog = Dialog(context).apply {
@@ -200,10 +203,34 @@ internal object DarkSheets {
                     val px = UiKit.dp(context, 14)
                     val py = UiKit.dp(context, 12)
                     setPadding(px, py, px, py)
+                    alpha = if (opt.disabled) 0.72f else 1f
                     setOnClickListener {
                         dialog.dismiss()
                         onSelect(opt)
                     }
+                }
+
+                if (opt.iconRes != 0) {
+                    val iconWrap = LinearLayout(context).apply {
+                        gravity = Gravity.CENTER
+                        val tintBg = (opt.iconTint and 0x00ffffff) or 0x1f000000
+                        val tintBorder = (opt.iconTint and 0x00ffffff) or 0x38000000
+                        background = UiKit.roundedBg(context, tintBg, 10, tintBorder)
+                        addView(
+                            ImageView(context).apply {
+                                setImageResource(opt.iconRes)
+                                imageTintList = android.content.res.ColorStateList.valueOf(opt.iconTint)
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            },
+                            LinearLayout.LayoutParams(UiKit.dp(context, 18), UiKit.dp(context, 18)),
+                        )
+                    }
+                    row.addView(
+                        iconWrap,
+                        LinearLayout.LayoutParams(UiKit.dp(context, 34), UiKit.dp(context, 34)).apply {
+                            marginEnd = UiKit.dp(context, 12)
+                        },
+                    )
                 }
 
                 val textCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -366,6 +393,221 @@ internal object DarkSheets {
         })
         row.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        showFullWidthSheet(dialog, shell)
+    }
+
+    data class GridOption(
+        val id: String,
+        val iconRes: Int,
+        val title: String,
+        val subtitle: String = "",
+        val accentColor: Int = UiKit.CYAN,
+    )
+
+    private fun tintedIconBox(
+        context: Context,
+        iconRes: Int,
+        accentColor: Int,
+        boxDp: Int,
+        iconDp: Int,
+    ): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        val tintBg = (accentColor and 0x00ffffff) or 0x1f000000
+        val tintBorder = (accentColor and 0x00ffffff) or 0x3a000000
+        background = UiKit.roundedBg(context, tintBg, 10, tintBorder)
+        addView(
+            ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = android.content.res.ColorStateList.valueOf(accentColor)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(UiKit.dp(context, iconDp), UiKit.dp(context, iconDp)),
+        )
+    }
+
+    /** Displays a compact Dark OLED 2-column Bento grid menu with crisp vector icons. */
+    fun showGridMenuSheet(
+        context: Context,
+        title: String,
+        hero: GridOption,
+        gridItems: List<GridOption>,
+        footerItems: List<GridOption>,
+        onSelect: (String) -> Unit,
+    ) {
+        val dialog = newSheetDialog(context)
+        val (shell, body) = sheetShell(context, title)
+
+        // Hero card (full width)
+        val heroCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0x1f22d3ee)
+                cornerRadius = UiKit.dp(context, 16).toFloat()
+                setStroke(maxOf(1, UiKit.dp(context, 1)), 0x5522d3ee)
+            }
+            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 12))
+            setOnClickListener {
+                dialog.dismiss()
+                onSelect(hero.id)
+            }
+        }
+        heroCard.addView(
+            tintedIconBox(context, hero.iconRes, hero.accentColor, 38, 20),
+            LinearLayout.LayoutParams(UiKit.dp(context, 38), UiKit.dp(context, 38)).apply {
+                marginEnd = UiKit.dp(context, 12)
+            },
+        )
+        val heroCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        heroCol.addView(
+            TextView(context).apply {
+                text = hero.title
+                setTextColor(UiKit.TEXT)
+                textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                maxLines = 1
+            },
+        )
+        if (hero.subtitle.isNotBlank()) {
+            heroCol.addView(
+                UiKit.caption(context, hero.subtitle).apply {
+                    textSize = 12f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+        }
+        heroCard.addView(heroCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        heroCard.addView(
+            TextView(context).apply {
+                text = "›"
+                setTextColor(UiKit.CYAN)
+                textSize = 22f
+            },
+        )
+        body.addView(
+            heroCard,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(context, 10)
+            },
+        )
+
+        // 2-column compact Bento grid
+        gridItems.chunked(2).forEach { pair ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEachIndexed { idx, opt ->
+                val tile = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = UiKit.roundedBg(context, UiKit.SURFACE_ALT, 14, UiKit.BORDER)
+                    setPadding(
+                        UiKit.dp(context, 12),
+                        UiKit.dp(context, 11),
+                        UiKit.dp(context, 12),
+                        UiKit.dp(context, 11),
+                    )
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onSelect(opt.id)
+                    }
+                }
+                val topRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                topRow.addView(
+                    tintedIconBox(context, opt.iconRes, opt.accentColor, 28, 15),
+                    LinearLayout.LayoutParams(UiKit.dp(context, 28), UiKit.dp(context, 28)).apply {
+                        marginEnd = UiKit.dp(context, 8)
+                    },
+                )
+                topRow.addView(
+                    TextView(context).apply {
+                        text = opt.title
+                        setTextColor(UiKit.TEXT)
+                        textSize = 13f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                tile.addView(topRow)
+                if (opt.subtitle.isNotBlank()) {
+                    tile.addView(
+                        TextView(context).apply {
+                            text = opt.subtitle
+                            setTextColor(UiKit.MUTED)
+                            textSize = 11f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            setPadding(0, UiKit.dp(context, 4), 0, 0)
+                        },
+                    )
+                }
+                row.addView(
+                    tile,
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                        if (idx == 0) marginEnd = UiKit.dp(context, 8)
+                    },
+                )
+            }
+            if (pair.size == 1) {
+                row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            body.addView(
+                row,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = UiKit.dp(context, 8)
+                },
+            )
+        }
+
+        // Compact footer vector pills
+        if (footerItems.isNotEmpty()) {
+            val footer = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, UiKit.dp(context, 4), 0, 0)
+            }
+            footerItems.forEachIndexed { idx, opt ->
+                val pill = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    background = UiKit.roundedBg(context, UiKit.SURFACE_ALT, 999, UiKit.BORDER)
+                    setPadding(UiKit.dp(context, 12), UiKit.dp(context, 9), UiKit.dp(context, 12), UiKit.dp(context, 9))
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onSelect(opt.id)
+                    }
+                }
+                pill.addView(
+                    ImageView(context).apply {
+                        setImageResource(opt.iconRes)
+                        imageTintList = android.content.res.ColorStateList.valueOf(UiKit.MUTED)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(UiKit.dp(context, 15), UiKit.dp(context, 15)).apply {
+                        marginEnd = UiKit.dp(context, 6)
+                    },
+                )
+                pill.addView(
+                    TextView(context).apply {
+                        text = opt.title
+                        setTextColor(UiKit.MUTED)
+                        textSize = 12f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        maxLines = 1
+                    },
+                )
+                footer.addView(
+                    pill,
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                        if (idx < footerItems.lastIndex) marginEnd = UiKit.dp(context, 8)
+                    },
+                )
+            }
+            body.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+
         showFullWidthSheet(dialog, shell)
     }
 }

@@ -9,9 +9,12 @@ import android.content.Context
 import android.util.Log
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.service.ControlAccessibilityService
+import kotlinx.coroutines.runBlocking
 
 /**
- * Executes Saved Routines 100% locally with zero AI tokens and zero internet required.
+ * Executes Saved Routines locally with zero AI tokens and zero internet required.
+ * Interactive demonstration steps (`TAP_UI`, `TYPE_UI`, `SCROLL_UI`) run through
+ * [DemonstrationReplayer]'s 4-tier matcher with automatic AI Self-Healing fallback.
  */
 object RoutineExecutor {
     data class RunReport(
@@ -19,6 +22,7 @@ object RoutineExecutor {
         val succeededSteps: Int,
         val totalSteps: Int,
         val summary: String,
+        val healedCount: Int = 0,
     )
 
     fun executeSync(context: Context, routine: SavedRoutine): RunReport {
@@ -27,9 +31,14 @@ object RoutineExecutor {
             return RunReport(false, 0, 0, "Routine has no steps")
         }
         var okCount = 0
+        var healedCount = 0
+        val updatedSteps = routine.steps.toMutableList()
         val errors = mutableListOf<String>()
 
         routine.steps.forEachIndexed { idx, step ->
+            val axBefore = ControlAccessibilityService.instance
+            val revBefore = axBefore?.currentUiRevision() ?: 0L
+            val nextHint = routine.steps.getOrNull(idx + 1)?.describe(false).orEmpty()
             val (ok, detail) = try {
                 when (step.type) {
                     RoutineStepType.OPEN_APP -> AppLauncher.openApp(appCtx, step.arg1)
@@ -55,6 +64,28 @@ object RoutineExecutor {
                         Thread.sleep(step.delayMs.coerceIn(50L, 5_000L))
                         true to "Waited ${step.delayMs}ms"
                     }
+                    RoutineStepType.TAP_UI,
+                    RoutineStepType.TYPE_UI,
+                    RoutineStepType.SCROLL_UI,
+                    -> {
+                        val outcome = runBlocking {
+                            DemonstrationReplayer.executeStep(
+                                appCtx,
+                                step,
+                                DemonstrationReplayer.RoutineContext(
+                                    routineName = routine.name,
+                                    stepIndex = idx,
+                                    totalSteps = routine.steps.size,
+                                    nextStepHint = nextHint,
+                                ),
+                            )
+                        }
+                        if (outcome.healedStep != null) {
+                            updatedSteps[idx] = outcome.healedStep
+                            healedCount++
+                        }
+                        outcome.ok to outcome.detail
+                    }
                 }
             } catch (e: Exception) {
                 Log.w("AirPilot", "Routine step ${idx + 1} failed (${step.type.id})", e)
@@ -63,17 +94,39 @@ object RoutineExecutor {
 
             if (ok) okCount++ else errors += detail
             if (step.type != RoutineStepType.WAIT && idx < routine.steps.lastIndex && step.delayMs > 0L) {
-                runCatching { Thread.sleep(step.delayMs.coerceIn(50L, 2_000L)) }
+                val axAfter = ControlAccessibilityService.instance
+                if (axAfter != null) {
+                    runBlocking {
+                        axAfter.awaitUiSettle(
+                            sinceRevision = revBefore,
+                            minSettleMs = 70L,
+                            maxWaitMs = step.delayMs.coerceIn(120L, 450L),
+                        )
+                    }
+                } else {
+                    runCatching { Thread.sleep(step.delayMs.coerceIn(50L, 450L)) }
+                }
             }
         }
 
-        runCatching { RoutineDatabase(appCtx).recordRun(routine.id, System.currentTimeMillis()) }
-        val allOk = okCount == routine.steps.size
-        val summary = if (allOk) {
-            "Ran '${routine.name}' ($okCount/${routine.steps.size} steps, 0 tokens)"
+        val db = RoutineDatabase(appCtx)
+        if (healedCount > 0) {
+            runCatching { db.upsert(routine.copy(steps = updatedSteps, runCount = routine.runCount + 1, lastRunAt = System.currentTimeMillis())) }
         } else {
-            "Ran '${routine.name}' ($okCount/${routine.steps.size} ok; ${errors.firstOrNull().orEmpty()})"
+            runCatching { db.recordRun(routine.id, System.currentTimeMillis()) }
         }
-        return RunReport(ok = okCount > 0, succeededSteps = okCount, totalSteps = routine.steps.size, summary = summary)
+        val allOk = okCount == routine.steps.size
+        val summary = when {
+            allOk && healedCount > 0 -> "Ran '${routine.name}' ($okCount/${routine.steps.size}, healed $healedCount)"
+            allOk -> "Ran '${routine.name}' ($okCount/${routine.steps.size} steps, 0 tokens)"
+            else -> "Ran '${routine.name}' ($okCount/${routine.steps.size} ok; ${errors.firstOrNull().orEmpty()})"
+        }
+        return RunReport(
+            ok = okCount > 0,
+            succeededSteps = okCount,
+            totalSteps = routine.steps.size,
+            summary = summary,
+            healedCount = healedCount,
+        )
     }
 }

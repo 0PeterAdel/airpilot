@@ -65,6 +65,45 @@ class ResilientVisionProvider(
         throw last ?: IOException("No provider available")
     }
 
+    override suspend fun generateText(
+        systemPrompt: String,
+        userPrompt: String,
+        screenshotJpeg: ByteArray?,
+        maxOutputTokens: Int,
+    ): String {
+        val byName = chain.associateBy { it.name }
+        val orderedNames = latencyTracker.rankCandidates(chain.map { it.name })
+        val ordered = orderedNames.mapNotNull { byName[it] }.ifEmpty { chain }
+
+        val primaryName = chain.first().name
+        val headName = ordered.first().name
+        if (headName != primaryName && !latencyTracker.isInCooldown(primaryName) && lastPromotedNotice != headName) {
+            lastPromotedNotice = headName
+            onFallback(primaryName, headName, "slow primary")
+        }
+
+        var last: Exception? = null
+        for ((index, provider) in ordered.withIndex()) {
+            val start = System.currentTimeMillis()
+            try {
+                val reply = provider.generateText(systemPrompt, userPrompt, screenshotJpeg, maxOutputTokens)
+                val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                latencyTracker.recordSuccess(provider.name, elapsed)
+                onLatencySample(elapsed)
+                return reply
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (!isTransient(e)) throw e
+                latencyTracker.recordTransientFailure(provider.name)
+                if (index == ordered.lastIndex) throw e
+                onFallback(provider.name, ordered[index + 1].name, e.message.orEmpty().take(80))
+            }
+        }
+        throw last ?: IOException("No provider available")
+    }
+
     override suspend fun testConnection(): Result<String> {
         var firstError: Throwable? = null
         for ((index, provider) in chain.withIndex()) {
