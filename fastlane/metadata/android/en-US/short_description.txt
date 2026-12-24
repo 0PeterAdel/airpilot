@@ -1,1 +1,1 @@
-Open-source voice & vision AI agent for Android with free providers
+Open-source voice & screen AI agent for Android with offline routines

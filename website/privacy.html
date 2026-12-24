@@ -1,0 +1,188 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright 2026 Peter Adel / AirPilot Contributors
+     https://github.com/0PeterAdel/airpilot -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — AirPilot</title>
+  <meta name="description" content="AirPilot Privacy Policy: zero backend servers, zero trackers, BYOK direct connections, and strict on-device protection for banking and OTP screens.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #0b0f17;
+      --border: rgba(244, 246, 250, 0.14);
+      --ink: #f4f6fa;
+      --muted: #a1a9b8;
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "IBM Plex Sans Arabic", sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 40px 20px 72px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 36px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .brand img { width: 28px; height: 28px; border-radius: 8px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+    h1 {
+      margin: 12px 0 8px;
+      font-size: clamp(1.9rem, 4vw, 2.5rem);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    .updated { color: var(--muted); font-size: 0.92rem; margin: 0 0 28px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin: 18px 0;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.15rem;
+      color: var(--ink);
+    }
+    .card p, .card li { color: #d6dce6; font-size: 0.96rem; }
+    .card ul { margin: 8px 0 0; padding-left: 20px; }
+    .card li + li { margin-top: 6px; }
+    .summary {
+      border-color: rgba(34, 211, 238, 0.35);
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.08), var(--surface));
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      color: var(--accent);
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <a class="brand" href="./">
+        <img src="assets/favicon.svg" alt="AirPilot logo" width="28" height="28">
+        <span>AirPilot</span>
+      </a>
+      <a href="./">← Back to home</a>
+    </header>
+
+    <span class="badge">Apache 2.0 · 0 Trackers</span>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Package: <code>io.airpilot.android</code> · Last updated: December 24, 2026 · Version 1.5.0</p>
+
+    <section class="card summary">
+      <h2>Short version</h2>
+      <p>
+        AirPilot is an open-source, Bring-Your-Own-Key (BYOK) Android AI agent.
+        There is <strong>no AirPilot backend server</strong>, <strong>no user account</strong>,
+        <strong>no analytics</strong>, <strong>no advertising SDKs</strong>, and <strong>zero trackers</strong>.
+        Everything stays on your device except requests you explicitly send directly to the AI provider you choose.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>1. Data Collection &amp; Third-Party Sharing</h2>
+      <ul>
+        <li>AirPilot does not collect, sell, rent, or transmit telemetry, crash reports, usage analytics, or personal profiles to the developer or any third party.</li>
+        <li>API keys and OAuth tokens you configure are stored locally on your device using Android Encrypted/Private app storage and are sent only to the corresponding AI provider endpoint you select.</li>
+        <li>If you connect a cloud AI provider (such as Google Gemini, OpenRouter, Groq, or a custom OpenAI-compatible server), audio, text prompts, or screen captures needed to fulfill your active request travel directly from your device to that provider under that provider's own privacy policy.</li>
+        <li>If you use a local server (such as Ollama on your LAN) or offline routines, no data leaves your network or device.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>2. AccessibilityService Usage</h2>
+      <ul>
+        <li>AirPilot uses Android's <code>AccessibilityService</code> solely to perform user-initiated screen reading, screen capture via <code>takeScreenshot()</code>, UI-tree inspection, text input, and gestures while you actively run AirPilot, Screen AirPilot, or a routine/schedule you explicitly created.</li>
+        <li>Built-in <strong>OnDeviceSafetyGate</strong> automatically excludes password fields, OTP codes, and banking/sensitive screens from capture, memory storage, and automated entry.</li>
+        <li>AirPilot never runs hidden surveillance or sends screen contents when inactive.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Microphone &amp; Optional Notification Access</h2>
+      <ul>
+        <li><strong>Microphone:</strong> Used only during active voice sessions or when you explicitly enable the on-device offline Wake Word feature (processed locally using Silero VAD v5 and 96-D speech embeddings). Voiceprint samples remain strictly on your device.</li>
+        <li><strong>NotificationListenerService (optional):</strong> Disabled by default. When enabled by you, recent notifications are held only in a RAM-only ring buffer so you can ask AirPilot to read or reply via <code>RemoteInput</code>. Banking and OTP notifications are automatically excluded, and notification contents are never persisted to disk or uploaded unless you explicitly ask AirPilot to process them.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>4. Local Storage &amp; Deletion</h2>
+      <p>
+        Saved routines, scheduled tasks, local SQLite memory/playbooks, and voiceprint embeddings are stored exclusively in AirPilot's private app storage on your device.
+        You can clear memories, routines, schedules, or keys at any time inside the app. Uninstalling AirPilot deletes all local app data permanently.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>5. Open Source &amp; Contact</h2>
+      <p>
+        You can audit the complete source code at
+        <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer">github.com/0PeterAdel/airpilot</a>.
+        For privacy or security questions, contact <strong>Peter Adel</strong> at
+        <a href="mailto:1peteradel@gmail.com">1peteradel@gmail.com</a> or open a private advisory via
+        <a href="https://github.com/0PeterAdel/airpilot/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Security Advisories</a>.
+      </p>
+    </section>
+
+    <footer>
+      <span>© 2026 Peter Adel / AirPilot Contributors</span>
+      <span><a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache 2.0 License</a></span>
+    </footer>
+  </main>
+</body>
+</html>

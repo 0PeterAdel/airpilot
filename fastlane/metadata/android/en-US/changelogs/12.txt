@@ -1,0 +1,5 @@
+• Screen AirPilot: isolated floating bar for Summarize, Translate, Draft Reply & Extract unified with AirPilot Live
+• Record by Demonstration: record once, replay offline at 0 tokens with 4-tier AI self-healing + AI chat routine builder
+• Notification Copilot & Event Triggers (charging, Wi-Fi, Bluetooth, notifications)
+• Zero-Key first 60s + shareable .airpilot recipes
+• Wake Word false-positive fix, balanced Bento menu & rounded floating cursor widget
