@@ -336,4 +336,18 @@
     <string name="recorder_empty_toast">No steps were recorded.</string>
     <string name="recorder_review_title">Save recorded routine (%1$d steps)</string>
     <string name="recorder_review_sub">Review steps below (tap × to remove any extra step). AI Self-Healing stays ON automatically.</string>
+
+    <string name="copilot_sent_to_live">Sent to AirPilot Live</string>
+    <string name="routines_ai_title">✨ Build Routine with AI</string>
+    <string name="routines_ai_sub">Describe what you want in plain words — AirPilot writes the step-by-step plan so you can test it live before saving.</string>
+    <string name="routines_ai_hint">e.g. Open WhatsApp, tap Search, and type Ahmed…</string>
+    <string name="routines_ai_generate">✨ Generate Plan</string>
+    <string name="routines_ai_generating">Building executable plan…</string>
+    <string name="routines_ai_test_btn">▶ Test Plan</string>
+    <string name="routines_ai_testing">Testing “%1$s” live…</string>
+    <string name="routines_ai_save_btn">✓ Save</string>
+    <string name="routines_ai_no_key">Connect an AI provider key in Settings first.</string>
+    <string name="routines_ai_ex1">Open Wi-Fi settings then open WhatsApp</string>
+    <string name="routines_ai_ex2">Mute media and open Clock alarms</string>
+    <string name="routines_ai_ex3">Search YouTube for chill lofi music</string>
 </resources>

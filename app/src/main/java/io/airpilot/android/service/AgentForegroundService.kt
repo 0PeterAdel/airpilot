@@ -120,6 +120,24 @@ class AgentForegroundService : Service() {
             return runCatching { cap.captureFreshFrame(afterMs = 0L, timeoutMs = timeoutMs)?.jpeg }.getOrNull()
         }
 
+        fun hasActiveLiveVoice(): Boolean = active?.liveTransport != null
+
+        /**
+         * Routes a Screen AirPilot command directly into the running Gemini Live voice session
+         * so AirPilot Live stays the single speaker and executor with zero voice overlap.
+         */
+        fun dispatchLiveCommand(prompt: String): Boolean {
+            val svc = active ?: return false
+            val live = svc.liveTransport ?: return false
+            val trimmed = prompt.trim()
+            if (trimmed.isEmpty()) return false
+            latestLiveFrameJpeg(3_500L)?.let { frame ->
+                runCatching { live.sendScreenFrame(frame, force = true) }
+            }
+            live.sendTextContext(trimmed)
+            return true
+        }
+
         internal fun resolveForegroundServiceTypes(
             hasProjection: Boolean,
             isLiveVoice: Boolean,
@@ -146,6 +164,7 @@ class AgentForegroundService : Service() {
     private var capturer: FrameCapturer? = null
     private var orchestrator: AgentOrchestrator? = null
     private var audioStreamer: AudioStreamer? = null
+    @Volatile
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private var framePumpJob: Job? = null

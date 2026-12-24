@@ -794,21 +794,28 @@ class MainActivity : ComponentActivity() {
 
     private fun showOverflowMenu() {
         val currentVer = AppUpdateManager.installedVersionName(this)
-        val items = listOf(
-            DarkSheets.SheetOption("providers", getString(R.string.menu_providers), "Connect keys, OAuth & models"),
-            DarkSheets.SheetOption("copilot", getString(R.string.menu_copilot), getString(R.string.menu_copilot_sub)),
-            DarkSheets.SheetOption("wake", getString(R.string.menu_wake_word), getString(R.string.menu_wake_word_sub)),
-            DarkSheets.SheetOption("tasks", getString(R.string.menu_scheduled_tasks), getString(R.string.menu_scheduled_tasks_sub)),
-            DarkSheets.SheetOption("routines", getString(R.string.menu_routines), getString(R.string.menu_routines_sub)),
-            DarkSheets.SheetOption("memory", getString(R.string.menu_memory), "Preferences, playbooks & history"),
-            DarkSheets.SheetOption("keep_alive", getString(R.string.menu_keep_alive), getString(R.string.menu_keep_alive_sub)),
-            DarkSheets.SheetOption("check_update", getString(R.string.menu_check_updates), getString(R.string.menu_check_updates_sub, currentVer)),
-            DarkSheets.SheetOption("widget", getString(R.string.menu_widget), "1×1 home screen quick launcher"),
-            DarkSheets.SheetOption("replay", getString(R.string.menu_replay_setup), "Run welcome & permission guide"),
-            DarkSheets.SheetOption("github", getString(R.string.menu_github), "Source code & releases"),
+        val hero = DarkSheets.GridOption(
+            id = "providers",
+            icon = "⚡",
+            title = getString(R.string.menu_providers),
+            subtitle = "Keys, OAuth & models",
         )
-        DarkSheets.showMenuSheet(this, getString(R.string.app_name), items) { opt ->
-            when (opt.id) {
+        val gridItems = listOf(
+            DarkSheets.GridOption("copilot", "✨", getString(R.string.menu_copilot), "Silent bar"),
+            DarkSheets.GridOption("wake", "🎙️", getString(R.string.menu_wake_word), "Offline trigger"),
+            DarkSheets.GridOption("tasks", "⏰", getString(R.string.menu_scheduled_tasks), "Auto schedule"),
+            DarkSheets.GridOption("routines", "🎯", getString(R.string.menu_routines), "AI & Record"),
+            DarkSheets.GridOption("memory", "🧠", getString(R.string.menu_memory), "Playbooks"),
+            DarkSheets.GridOption("keep_alive", "🛡️", getString(R.string.menu_keep_alive), "Stay active"),
+            DarkSheets.GridOption("widget", "🧩", getString(R.string.menu_widget), "1×1 launcher"),
+            DarkSheets.GridOption("replay", "↺", getString(R.string.menu_replay_setup), "Setup guide"),
+        )
+        val footerItems = listOf(
+            DarkSheets.GridOption("check_update", "↻", "v$currentVer"),
+            DarkSheets.GridOption("github", "↗", "GitHub"),
+        )
+        DarkSheets.showGridMenuSheet(this, getString(R.string.app_name), hero, gridItems, footerItems) { id ->
+            when (id) {
                 "providers" -> openProviderSettings()
                 "copilot" -> {
                     io.airpilot.android.copilot.CopilotContextHolder.captureBeforeLaunch(this, ControlAccessibilityService.instance)

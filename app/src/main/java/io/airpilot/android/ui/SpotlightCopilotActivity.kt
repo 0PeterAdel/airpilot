@@ -657,6 +657,22 @@ class SpotlightCopilotActivity : ComponentActivity() {
     }
 
     private fun executeCopilot(action: CopilotAction, customQuery: String = "") {
+        val liveActive = AgentForegroundService.hasActiveLiveVoice()
+        // When AirPilot Live is already running, delegate spoken summarize & commands
+        // directly to AirPilot Live so there is ONE controller and ZERO voice overlap.
+        if (liveActive && (action == CopilotAction.SUMMARIZE || action == CopilotAction.CUSTOM)) {
+            val livePrompt = if (action == CopilotAction.SUMMARIZE) {
+                "Summarize the current screen concisely and clearly in the screen's language."
+            } else {
+                customQuery.trim()
+            }
+            if (livePrompt.isNotEmpty() && AgentForegroundService.dispatchLiveCommand(livePrompt)) {
+                Toast.makeText(this, getString(R.string.copilot_sent_to_live), Toast.LENGTH_SHORT).show()
+                dismissAnimated()
+                return
+            }
+        }
+
         val cfg = store.load()
         if (cfg.providerType.requiresApiKey && cfg.effectiveVisionKey().isBlank()) {
             noKeyBanner.visibility = View.VISIBLE
@@ -746,7 +762,7 @@ class SpotlightCopilotActivity : ComponentActivity() {
                     extractedFields = extractedFields,
                 )
                 answerCard.visibility = View.VISIBLE
-                if (action == CopilotAction.SUMMARIZE) {
+                if (action == CopilotAction.SUMMARIZE && !AgentForegroundService.hasActiveLiveVoice()) {
                     speakText(cleanReply)
                 }
             } catch (e: CancellationException) {
@@ -847,6 +863,7 @@ class SpotlightCopilotActivity : ComponentActivity() {
     }
 
     private fun speakText(rawText: String) {
+        if (AgentForegroundService.hasActiveLiveVoice()) return
         val text = CopilotPromptBuilder.cleanDisplayText(rawText)
         if (text.isEmpty()) return
         val existing = tts

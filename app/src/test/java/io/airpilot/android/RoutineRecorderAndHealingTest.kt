@@ -4,6 +4,7 @@
 
 package io.airpilot.android
 
+import io.airpilot.android.routines.RoutinePlanGenerator
 import io.airpilot.android.routines.RoutineStep
 import io.airpilot.android.routines.RoutineStepType
 import io.airpilot.android.routines.StepRecorderBuffer
@@ -143,5 +144,32 @@ class RoutineRecorderAndHealingTest {
         val undone = buf.undoLast()
         assertEquals(RoutineStepType.SCROLL_UI, undone?.type)
         assertTrue(buf.steps().size == 3)
+    }
+
+    @Test
+    fun `RoutinePlanGenerator parses fenced JSON and synthesizes selectors for tap_ui`() {
+        val raw = """
+            ```json
+            {
+              "name": "Chat Ahmed",
+              "emoji": "💬",
+              "trigger_phrases": ["chat ahmed"],
+              "steps": [
+                {"type": "open_app", "arg1": "WhatsApp", "delay_ms": 500},
+                {"type": "tap_ui", "arg1": "Search", "delay_ms": 300}
+              ]
+            }
+            ```
+        """.trimIndent()
+        val parsed = RoutinePlanGenerator.parseGeneratedRoutine(raw)
+        assertTrue("Expected valid plan, got ${parsed.exceptionOrNull()}", parsed.isSuccess)
+        val routine = parsed.getOrThrow()
+        assertEquals("Chat Ahmed", routine.name)
+        assertEquals("💬", routine.emoji)
+        assertEquals(2, routine.steps.size)
+        assertEquals("Search", routine.steps[1].selector?.text)
+
+        val empty = RoutinePlanGenerator.parseGeneratedRoutine("""{"name":"Empty","steps":[]}""")
+        assertTrue(empty.isFailure)
     }
 }

@@ -336,4 +336,18 @@
     <string name="recorder_empty_toast">لم يتم تسجيل أي خطوات.</string>
     <string name="recorder_review_title">حفظ الروتين المسجّل (%1$d خطوات)</string>
     <string name="recorder_review_sub">راجع الخطوات (اضغط × لحذف أي خطوة زائدة). المنقذ الذكي يعمل تلقائياً عند تغيّر الشاشة.</string>
+
+    <string name="copilot_sent_to_live">تم الإرسال لـ AirPilot Live</string>
+    <string name="routines_ai_title">✨ أنشئ روتين بالذكاء الاصطناعي</string>
+    <string name="routines_ai_sub">اشرح طلبك بكلمات عادية — AirPilot يحوّله لخطة خطوة بخطوة لتختبرها على جهازك قبل الحفظ.</string>
+    <string name="routines_ai_hint">مثال: افتح واتساب واضغط بحث واكتب أحمد…</string>
+    <string name="routines_ai_generate">✨ إنشاء الخطة</string>
+    <string name="routines_ai_generating">جارٍ بناء خطة التنفيذ…</string>
+    <string name="routines_ai_test_btn">▶ اختبار الخطة</string>
+    <string name="routines_ai_testing">جارٍ اختبار «%1$s» على الجهاز…</string>
+    <string name="routines_ai_save_btn">✓ حفظ</string>
+    <string name="routines_ai_no_key">اربط مفتاح ذكاء اصطناعي من الإعدادات أولاً.</string>
+    <string name="routines_ai_ex1">افتح إعدادات الواي فاي ثم افتح واتساب</string>
+    <string name="routines_ai_ex2">اكتم الصوت وافتح المنبه</string>
+    <string name="routines_ai_ex3">ابحث في يوتيوب عن موسيقى هادئة</string>
 </resources>
