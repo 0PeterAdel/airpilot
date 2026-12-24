@@ -110,11 +110,11 @@ internal class AnswerCardView(
     init {
         orientation = VERTICAL
         background = GradientDrawable().apply {
-            setColor(0xee0c1017.toInt())
-            cornerRadius = px(20).toFloat()
-            setStroke(maxOf(1, px(1)), 0x5522d3ee)
+            setColor(0xc2090e17.toInt())
+            cornerRadius = px(18).toFloat()
+            setStroke(maxOf(1, px(1)), 0x4d22d3ee)
         }
-        setPadding(px(16), px(10), px(16), px(14))
+        setPadding(px(14), px(8), px(14), px(12))
 
         // Drag handle bar (touch & drag vertically)
         val handleWrap = LinearLayout(context).apply {

@@ -136,34 +136,34 @@ class SpotlightCopilotActivity : ComponentActivity() {
 
     private fun buildUi() {
         scrim = FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
+            setBackgroundColor(0x38000000.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { dismissAnimated() }
         }
 
-        val maxPanelWidth = (resources.displayMetrics.widthPixels - UiKit.dp(this, 24))
-            .coerceIn(UiKit.dp(this, 280), UiKit.dp(this, 440))
+        val maxPanelWidth = (resources.displayMetrics.widthPixels - UiKit.dp(this, 28))
+            .coerceIn(UiKit.dp(this, 260), UiKit.dp(this, 380))
 
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             isFocusable = true
-            elevation = UiKit.dp(this@SpotlightCopilotActivity, 18).toFloat()
+            elevation = UiKit.dp(this@SpotlightCopilotActivity, 14).toFloat()
             background = GradientDrawable().apply {
-                setColor(0xf20b0f17.toInt())
-                cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 24).toFloat()
+                setColor(0xb3090e17.toInt())
+                cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 20).toFloat()
                 setStroke(maxOf(1, UiKit.dp(this@SpotlightCopilotActivity, 1)), 0x5522d3ee)
             }
             setPadding(
-                UiKit.dp(this@SpotlightCopilotActivity, 16),
-                UiKit.dp(this@SpotlightCopilotActivity, 14),
-                UiKit.dp(this@SpotlightCopilotActivity, 16),
-                UiKit.dp(this@SpotlightCopilotActivity, 16),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
+                UiKit.dp(this@SpotlightCopilotActivity, 10),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
             )
         }
 
-        // Header: glider + title + app badge + Mic handoff + Close
+        // Compact single-line header: glider + title + inline badge + Mic + Close
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -173,28 +173,31 @@ class SpotlightCopilotActivity : ComponentActivity() {
                 setImageResource(R.drawable.ic_cursor)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             },
-            LinearLayout.LayoutParams(UiKit.dp(this, 18), UiKit.dp(this, 18)).apply {
-                marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 8)
+            LinearLayout.LayoutParams(UiKit.dp(this, 16), UiKit.dp(this, 16)).apply {
+                marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 6)
             },
         )
         val titleWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         titleWrap.addView(
             TextView(this).apply {
                 text = getString(R.string.copilot_title)
                 setTextColor(UiKit.TEXT)
-                textSize = 15.5f
+                textSize = 14f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 maxLines = 1
             },
         )
         contextBadge = TextView(this).apply {
             setTextColor(UiKit.CYAN)
-            textSize = 11.5f
+            textSize = 11f
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(UiKit.dp(this@SpotlightCopilotActivity, 8), 0, UiKit.dp(this@SpotlightCopilotActivity, 6), 0)
         }
-        titleWrap.addView(contextBadge)
+        titleWrap.addView(contextBadge, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         header.addView(titleWrap, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
         val micBtn = ImageButton(this).apply {
@@ -204,32 +207,32 @@ class SpotlightCopilotActivity : ComponentActivity() {
             contentDescription = getString(R.string.copilot_mic_cd)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0x2222d3ee)
+                setColor(0x2822d3ee)
                 setStroke(maxOf(1, UiKit.dp(this@SpotlightCopilotActivity, 1)), 0x4422d3ee)
             }
-            setPadding(UiKit.dp(this@SpotlightCopilotActivity, 8), UiKit.dp(this@SpotlightCopilotActivity, 8), UiKit.dp(this@SpotlightCopilotActivity, 8), UiKit.dp(this@SpotlightCopilotActivity, 8))
+            setPadding(UiKit.dp(this@SpotlightCopilotActivity, 6), UiKit.dp(this@SpotlightCopilotActivity, 6), UiKit.dp(this@SpotlightCopilotActivity, 6), UiKit.dp(this@SpotlightCopilotActivity, 6))
             setOnClickListener { switchToVoiceSession() }
         }
         header.addView(
             micBtn,
-            LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36)).apply {
-                marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 8)
+            LinearLayout.LayoutParams(UiKit.dp(this, 30), UiKit.dp(this, 30)).apply {
+                marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 6)
             },
         )
 
         val closeBtn = TextView(this).apply {
             text = "×"
             setTextColor(UiKit.MUTED)
-            textSize = 20f
+            textSize = 18f
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.answer_card_close)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0x1affffff)
+                setColor(0x24ffffff)
             }
             setOnClickListener { dismissAnimated() }
         }
-        header.addView(closeBtn, LinearLayout.LayoutParams(UiKit.dp(this, 34), UiKit.dp(this, 34)))
+        header.addView(closeBtn, LinearLayout.LayoutParams(UiKit.dp(this, 28), UiKit.dp(this, 28)))
         panel.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // Safety banner (protected banking/sensitive apps)
@@ -288,13 +291,13 @@ class SpotlightCopilotActivity : ComponentActivity() {
         quickSpecs.forEach { (action, label) ->
             val chip = TextView(this).apply {
                 text = label
-                textSize = 13f
+                textSize = 12f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 setPadding(
-                    UiKit.dp(this@SpotlightCopilotActivity, 14),
-                    UiKit.dp(this@SpotlightCopilotActivity, 8),
-                    UiKit.dp(this@SpotlightCopilotActivity, 14),
-                    UiKit.dp(this@SpotlightCopilotActivity, 8),
+                    UiKit.dp(this@SpotlightCopilotActivity, 11),
+                    UiKit.dp(this@SpotlightCopilotActivity, 6),
+                    UiKit.dp(this@SpotlightCopilotActivity, 11),
+                    UiKit.dp(this@SpotlightCopilotActivity, 6),
                 )
                 setOnClickListener { onQuickActionClicked(action) }
             }
@@ -302,12 +305,12 @@ class SpotlightCopilotActivity : ComponentActivity() {
             chipRow.addView(
                 chip,
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 8)
+                    marginEnd = UiKit.dp(this@SpotlightCopilotActivity, 6)
                 },
             )
         }
         chipScroll.addView(chipRow, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        panel.addView(chipScroll, topMarginParams(12))
+        panel.addView(chipScroll, topMarginParams(9))
 
         // Reply tone row (only visible when Draft Reply is selected)
         toneRow = LinearLayout(this).apply {
@@ -347,23 +350,27 @@ class SpotlightCopilotActivity : ComponentActivity() {
         }
         panel.addView(toneRow, topMarginParams(8))
 
-        // Silent Command Bar input + Send button
+        // Compact translucent silent input bar + Send button
         val inputWrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = UiKit.roundedBg(this@SpotlightCopilotActivity, UiKit.SURFACE_ALT, 16, UiKit.BORDER)
+            background = GradientDrawable().apply {
+                setColor(0x99161b24.toInt())
+                cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 14).toFloat()
+                setStroke(maxOf(1, UiKit.dp(this@SpotlightCopilotActivity, 1)), 0x33ffffff)
+            }
             setPadding(
-                UiKit.dp(this@SpotlightCopilotActivity, 14),
-                UiKit.dp(this@SpotlightCopilotActivity, 4),
-                UiKit.dp(this@SpotlightCopilotActivity, 6),
-                UiKit.dp(this@SpotlightCopilotActivity, 4),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
+                UiKit.dp(this@SpotlightCopilotActivity, 3),
+                UiKit.dp(this@SpotlightCopilotActivity, 5),
+                UiKit.dp(this@SpotlightCopilotActivity, 3),
             )
         }
         commandInput = EditText(this).apply {
             hint = getString(R.string.copilot_input_hint)
             setTextColor(UiKit.TEXT)
-            setHintTextColor(0xff6b7280.toInt())
-            textSize = 14.5f
+            setHintTextColor(0xff9ca3af.toInt())
+            textSize = 13.5f
             background = null
             maxLines = 2
             imeOptions = EditorInfo.IME_ACTION_SEND
@@ -383,17 +390,17 @@ class SpotlightCopilotActivity : ComponentActivity() {
         sendBtn = TextView(this).apply {
             text = getString(R.string.copilot_send_btn)
             setTextColor(0xff041016.toInt())
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             background = GradientDrawable().apply {
                 setColor(UiKit.CYAN)
                 cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 999).toFloat()
             }
             setPadding(
-                UiKit.dp(this@SpotlightCopilotActivity, 14),
-                UiKit.dp(this@SpotlightCopilotActivity, 8),
-                UiKit.dp(this@SpotlightCopilotActivity, 14),
-                UiKit.dp(this@SpotlightCopilotActivity, 8),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
+                UiKit.dp(this@SpotlightCopilotActivity, 6),
+                UiKit.dp(this@SpotlightCopilotActivity, 12),
+                UiKit.dp(this@SpotlightCopilotActivity, 6),
             )
             setOnClickListener { submitCustomQuery() }
         }
@@ -403,7 +410,7 @@ class SpotlightCopilotActivity : ComponentActivity() {
                 marginStart = UiKit.dp(this@SpotlightCopilotActivity, 6)
             },
         )
-        panel.addView(inputWrap, topMarginParams(12))
+        panel.addView(inputWrap, topMarginParams(8))
 
         // Loading indicator row
         loadingRow = LinearLayout(this).apply {
@@ -455,8 +462,9 @@ class SpotlightCopilotActivity : ComponentActivity() {
                     WindowInsets.Type.displayCutout() or
                     WindowInsets.Type.ime(),
             )
-            lp.topMargin = bars.top + UiKit.dp(this@SpotlightCopilotActivity, 28)
-            lp.bottomMargin = bars.bottom + UiKit.dp(this@SpotlightCopilotActivity, 16)
+            val navOffsetDp = if (AgentForegroundService.active != null) 56 else 20
+            lp.topMargin = bars.top + UiKit.dp(this@SpotlightCopilotActivity, navOffsetDp)
+            lp.bottomMargin = bars.bottom + UiKit.dp(this@SpotlightCopilotActivity, 14)
             panel.layoutParams = lp
             insets
         }
@@ -498,11 +506,11 @@ class SpotlightCopilotActivity : ComponentActivity() {
             chip.alpha = if (blocked) 0.45f else 1f
             chip.setTextColor(if (active) UiKit.CYAN else UiKit.TEXT)
             chip.background = GradientDrawable().apply {
-                setColor(if (active) 0x2622d3ee else UiKit.SURFACE_ALT)
+                setColor(if (active) 0x3022d3ee else 0x8c181c24.toInt())
                 cornerRadius = UiKit.dp(this@SpotlightCopilotActivity, 999).toFloat()
                 setStroke(
                     maxOf(1, UiKit.dp(this@SpotlightCopilotActivity, 1)),
-                    if (active) UiKit.CYAN else UiKit.BORDER,
+                    if (active) UiKit.CYAN else 0x33ffffff,
                 )
             }
         }

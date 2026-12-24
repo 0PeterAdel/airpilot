@@ -148,6 +148,7 @@
     <string name="wake_pack_title">حزمة الذكاء الصوتي أوفلاين</string>
     <string name="wake_pack_sub">محرك Silero VAD v5 + بصمات Google الصوتية 96-D (%1$s، موثّقة بـ SHA-256 ومحفوظة محلياً فقط).</string>
     <string name="wake_pack_needed">يتطلب التحميل</string>
+    <string name="wake_pack_guide_hint">☝️ حمّل الحزمة الأوفلاين من هنا أولاً لتفعيل التسجيل والاستيقاظ الصوتي.</string>
     <string name="wake_pack_download_btn">تحميل الحزمة (%1$s)</string>
     <string name="wake_downloading_file">جارٍ تحميل %2$s… %1$d%%</string>
     <string name="wake_pack_ready_toast">تم التحقق من حزمة الاستيقاظ الصوتي وهي جاهزة</string>

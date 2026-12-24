@@ -4,6 +4,7 @@
 
 package io.airpilot.android.overlay
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -23,7 +24,9 @@ import android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 import android.widget.FrameLayout
 import android.widget.TextView
 import io.airpilot.android.R
+import io.airpilot.android.copilot.CopilotContextHolder
 import io.airpilot.android.service.ControlAccessibilityService
+import io.airpilot.android.ui.SpotlightCopilotActivity
 import kotlin.math.roundToInt
 
 /**
@@ -49,7 +52,11 @@ class OverlayManager(
     private val inkCanvas = InkView(service)
     private val cursorOverlay = PointerView(service)
     private val statusBanner = BannerView(service, displayDurationMs = announcementMs)
-    private val floatingPill = FloatingHudPill(service, onStopRequested)
+    private val floatingPill = FloatingHudPill(
+        context = service,
+        onStop = onStopRequested,
+        onGliderTap = { openScreenCopilot() },
+    )
     val confirm = ConfirmOverlay(service)
 
     private var answerCard: AnswerCardView? = null
@@ -96,6 +103,15 @@ class OverlayManager(
 
     fun returnCursorToDock() {
         cursorOverlay.returnToDockNow()
+    }
+
+    private fun openScreenCopilot() {
+        runCatching {
+            CopilotContextHolder.captureBeforeLaunch(service, service)
+            val intent = Intent(service, SpotlightCopilotActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            service.startActivity(intent)
+        }
     }
 
     fun connected(voice: Boolean) {

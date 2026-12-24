@@ -81,6 +81,9 @@ class WakeWordSetupActivity : ComponentActivity() {
     private val enrolledPcm = mutableListOf<ShortArray>()
 
     // View references
+    private lateinit var scrollView: ScrollView
+    private lateinit var packCard: LinearLayout
+    private lateinit var enrollCard: LinearLayout
     private lateinit var packBadge: TextView
     private lateinit var packSub: TextView
     private lateinit var packProgress: ProgressBar
@@ -116,15 +119,15 @@ class WakeWordSetupActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = WakeProfileStore(this)
 
-        val scroll = ScrollView(this).apply {
+        scrollView = ScrollView(this).apply {
             setBackgroundColor(UiKit.BG)
             isFillViewport = true
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        scroll.addView(content, MATCH_PARENT, WRAP_CONTENT)
-        UiKit.applySystemBarPadding(scroll, content, horizDp = 20, topExtraDp = 12, bottomExtraDp = 28)
+        scrollView.addView(content, MATCH_PARENT, WRAP_CONTENT)
+        UiKit.applySystemBarPadding(scrollView, content, horizDp = 20, topExtraDp = 12, bottomExtraDp = 28)
 
         // Header
         val header = LinearLayout(this).apply {
@@ -143,7 +146,7 @@ class WakeWordSetupActivity : ComponentActivity() {
         content.addView(header)
 
         // Card 1: Neural Pack Status / 1-Tap Download
-        val packCard = UiKit.card(this)
+        packCard = UiKit.card(this)
         val packTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -239,7 +242,7 @@ class WakeWordSetupActivity : ComponentActivity() {
         content.addView(phraseCard)
 
         // Card 3: Siri-Style Voiceprint Enrollment & Live Tester
-        val enrollCard = UiKit.card(this).apply {
+        enrollCard = UiKit.card(this).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(UiKit.dp(this@WakeWordSetupActivity, 16), UiKit.dp(this@WakeWordSetupActivity, 20), UiKit.dp(this@WakeWordSetupActivity, 16), UiKit.dp(this@WakeWordSetupActivity, 18))
         }
@@ -364,12 +367,21 @@ class WakeWordSetupActivity : ComponentActivity() {
         ) { checked ->
             if (updatingUi) return@addSwitchRow
             if (checked) {
+                if (!WakeModelManager.isPackReady(this)) {
+                    updatingUi = true
+                    masterSwitch.isChecked = false
+                    updatingUi = false
+                    guideUserToDownloadPack()
+                    return@addSwitchRow
+                }
+                if (!store.hasEnrolledProfile()) {
+                    updatingUi = true
+                    masterSwitch.isChecked = false
+                    updatingUi = false
+                    guideUserToEnroll()
+                    return@addSwitchRow
+                }
                 ensureMicAndRun {
-                    if (!WakeModelManager.isPackReady(this) || !store.hasEnrolledProfile()) {
-                        masterSwitch.isChecked = false
-                        Toast.makeText(this, getString(R.string.wake_enroll_first), Toast.LENGTH_SHORT).show()
-                        return@ensureMicAndRun
-                    }
                     stopCaptureAndTest()
                     store.setWakeEnabled(true)
                     WakeWordService.start(this)
@@ -407,7 +419,13 @@ class WakeWordSetupActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, UiKit.dp(this@WakeWordSetupActivity, 12), 0, UiKit.dp(this@WakeWordSetupActivity, 10))
-            setOnClickListener { showSensitivityPicker() }
+            setOnClickListener {
+                if (!WakeModelManager.isPackReady(this@WakeWordSetupActivity)) {
+                    guideUserToDownloadPack()
+                } else {
+                    showSensitivityPicker()
+                }
+            }
         }
         val sensTextCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sensTextCol.addView(
@@ -452,7 +470,7 @@ class WakeWordSetupActivity : ComponentActivity() {
         )
         content.addView(settingsCard)
 
-        setContentView(scroll)
+        setContentView(scrollView)
         syncUi()
 
         if (intent?.getBooleanExtra(EXTRA_RESUME_WAKE, false) == true &&
@@ -469,6 +487,7 @@ class WakeWordSetupActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        packCard.removeCallbacks(resetPackBorderRunnable)
         stopCaptureAndTest()
         downloadJob?.cancel()
         uiScope.cancel()
@@ -567,11 +586,15 @@ class WakeWordSetupActivity : ComponentActivity() {
             }
         }
 
-        recordBtn.isEnabled = packReady && !isCapturing && !isTesting
-        testBtn.isEnabled = packReady && profile != null && !isCapturing
+        // Keep buttons clickable when pack is missing so tapping them smoothly scrolls to & highlights the download card.
+        recordBtn.isEnabled = !isCapturing && !isTesting
+        recordBtn.alpha = if (packReady) 1f else 0.68f
+        testBtn.isEnabled = !isCapturing
+        testBtn.alpha = if (packReady && profile != null) 1f else 0.68f
         testBtn.text = getString(if (isTesting) R.string.wake_test_stop else R.string.wake_test_start)
         negativeBtn.visibility = if (profile != null) View.VISIBLE else View.GONE
-        negativeBtn.isEnabled = packReady && profile != null && !isCapturing && !isTesting
+        negativeBtn.isEnabled = !isCapturing && !isTesting
+        negativeBtn.alpha = if (packReady && profile != null) 1f else 0.68f
         negativeBtn.text = getString(R.string.wake_negative_btn, profile?.negativeTemplates?.size ?: 0)
         resetBtn.visibility = if (profile != null || enrolledTemplates.isNotEmpty()) View.VISIBLE else View.GONE
         sensitivityValue.text = sensitivityLabel(store.sensitivity())
@@ -605,6 +628,7 @@ class WakeWordSetupActivity : ComponentActivity() {
                     R.string.wake_pack_sub,
                     AppUpdateManager.formatBytes(WakeModelManager.TOTAL_PACK_BYTES),
                 )
+                packSub.setTextColor(UiKit.MUTED)
                 Toast.makeText(this@WakeWordSetupActivity, getString(R.string.wake_pack_ready_toast), Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 packSub.text = err.message ?: "Download failed"
@@ -614,9 +638,44 @@ class WakeWordSetupActivity : ComponentActivity() {
         }
     }
 
+    private fun guideUserToDownloadPack() {
+        scrollView.smoothScrollTo(0, 0)
+        packSub.text = getString(R.string.wake_pack_guide_hint)
+        packSub.setTextColor(UiKit.AMBER)
+        packCard.background = GradientDrawable().apply {
+            setColor(UiKit.SURFACE)
+            cornerRadius = UiKit.dp(this@WakeWordSetupActivity, 16).toFloat()
+            setStroke(UiKit.dp(this@WakeWordSetupActivity, 2), UiKit.AMBER)
+        }
+        downloadBtn.animate().cancel()
+        downloadBtn.animate().scaleX(1.045f).scaleY(1.045f).setDuration(140L).withEndAction {
+            downloadBtn.animate().scaleX(1f).scaleY(1f).setDuration(140L).withEndAction {
+                downloadBtn.animate().scaleX(1.045f).scaleY(1.045f).setDuration(140L).withEndAction {
+                    downloadBtn.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+                }.start()
+            }.start()
+        }.start()
+        packCard.removeCallbacks(resetPackBorderRunnable)
+        packCard.postDelayed(resetPackBorderRunnable, 1800L)
+    }
+
+    private val resetPackBorderRunnable = Runnable {
+        packCard.background = UiKit.roundedBg(this, UiKit.SURFACE, 16, UiKit.BORDER)
+    }
+
+    private fun guideUserToEnroll() {
+        scrollView.smoothScrollTo(0, enrollCard.top)
+        enrollStatus.text = getString(R.string.wake_enroll_idle)
+        enrollStatus.setTextColor(UiKit.AMBER)
+        recordBtn.animate().cancel()
+        recordBtn.animate().scaleX(1.04f).scaleY(1.04f).setDuration(140L).withEndAction {
+            recordBtn.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+        }.start()
+    }
+
     private fun onRecordClicked() {
         if (!WakeModelManager.isPackReady(this)) {
-            startModelDownload()
+            guideUserToDownloadPack()
             return
         }
         val phrase = phraseField.text?.toString().orEmpty().trim()
@@ -708,12 +767,26 @@ class WakeWordSetupActivity : ComponentActivity() {
             syncUi()
             return
         }
-        if (!WakeModelManager.isPackReady(this) || !store.hasEnrolledProfile()) return
+        if (!WakeModelManager.isPackReady(this)) {
+            guideUserToDownloadPack()
+            return
+        }
+        if (!store.hasEnrolledProfile()) {
+            guideUserToEnroll()
+            return
+        }
         ensureMicAndRun { startLiveTestLoop() }
     }
 
     private fun onRecordNegativeClicked() {
-        if (!WakeModelManager.isPackReady(this) || !store.hasEnrolledProfile()) return
+        if (!WakeModelManager.isPackReady(this)) {
+            guideUserToDownloadPack()
+            return
+        }
+        if (!store.hasEnrolledProfile()) {
+            guideUserToEnroll()
+            return
+        }
         ensureMicAndRun { captureNegativeSample() }
     }
 

@@ -148,6 +148,7 @@
     <string name="wake_pack_title">Offline Neural Pack</string>
     <string name="wake_pack_sub">Silero VAD v5 + Google 96-D speech embeddings (%1$s, SHA-256 verified, stored privately on device).</string>
     <string name="wake_pack_needed">Download needed</string>
+    <string name="wake_pack_guide_hint">☝️ Download the offline pack here first to record or enable Wake Word.</string>
     <string name="wake_pack_download_btn">Download pack (%1$s)</string>
     <string name="wake_downloading_file">Downloading %2$s… %1$d%%</string>
     <string name="wake_pack_ready_toast">Offline Wake Word pack verified &amp; ready</string>
