@@ -61,6 +61,23 @@ class WakeWordEngineTest {
     }
 
     @Test
+    fun `trimSilence preserves quiet speech and rejects pure silence`() {
+        // amplitude = 400 -> sine RMS ≈ 0.0086 (below fixed 0.015f threshold, typical of quiet HyperOS mics)
+        val quietPcm = ShortArray(16_000) { idx ->
+            if (idx in 4_000 until 12_000) {
+                (kotlin.math.sin(idx * 0.15) * 400).toInt().toShort()
+            } else {
+                0
+            }
+        }
+        val trimmedQuiet = VoiceprintMatcher.trimSilence(quietPcm, sampleRate = 16_000, rmsThreshold = 0.015f, padMs = 100)
+        assertTrue("Expected quiet speech preserved, got ${trimmedQuiet.size}", trimmedQuiet.size in 8_000..14_000)
+
+        val pureSilence = ShortArray(16_000) { 0 }
+        assertEquals(0, VoiceprintMatcher.trimSilence(pureSilence, sampleRate = 16_000).size)
+    }
+
+    @Test
     fun `bandedCosineDtw handles identical, stretched, and unrelated sequences`() {
         val spk = makeVec(11)
         val base = makeTemplate(phraseSeed = 5, speakerVec = spk, frameCount = 8).frames

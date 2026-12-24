@@ -129,6 +129,23 @@ object VoiceprintMatcher {
     ): ShortArray {
         if (pcm.isEmpty()) return pcm
         val frameSize = (sampleRate * 0.02f).toInt().coerceAtLeast(160) // 20ms windows
+        var peakRms = 0f
+        var scanOffset = 0
+        while (scanOffset < pcm.size) {
+            val end = min(pcm.size, scanOffset + frameSize)
+            var sumSq = 0.0
+            for (i in scanOffset until end) {
+                val s = pcm[i] / 32768.0
+                sumSq += s * s
+            }
+            val rms = sqrt(sumSq / (end - scanOffset)).toFloat()
+            if (rms > peakRms) peakRms = rms
+            scanOffset = end
+        }
+        if (peakRms < 0.003f) return ShortArray(0)
+        // Adaptive floor preserves quiet microphones while keeping loud recordings sharp.
+        val effectiveThreshold = minOf(rmsThreshold, maxOf(0.004f, peakRms * 0.18f))
+
         var firstVoice = -1
         var lastVoice = -1
         var offset = 0
@@ -140,7 +157,7 @@ object VoiceprintMatcher {
                 sumSq += s * s
             }
             val rms = sqrt(sumSq / (end - offset)).toFloat()
-            if (rms >= rmsThreshold) {
+            if (rms >= effectiveThreshold) {
                 if (firstVoice == -1) firstVoice = offset
                 lastVoice = end
             }

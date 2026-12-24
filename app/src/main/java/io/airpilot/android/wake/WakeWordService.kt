@@ -258,6 +258,8 @@ class WakeWordService : Service() {
             }
             val vad = vadEngine ?: runCatching {
                 SileroVadEngine(WakeModelManager.modelFile(applicationContext, WakeModelManager.SILERO_VAD_FILE))
+            }.onFailure { err ->
+                Log.w("AirPilot", "WakeWordService failed to load Silero VAD", err)
             }.getOrNull()?.also { vadEngine = it } ?: run {
                 stopSelf()
                 return@launch
@@ -267,6 +269,8 @@ class WakeWordService : Service() {
                     melModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.MEL_SPECTROGRAM_FILE),
                     embeddingModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.EMBEDDING_MODEL_FILE),
                 )
+            }.onFailure { err ->
+                Log.w("AirPilot", "WakeWordService failed to load speech embedding models", err)
             }.getOrNull()?.also { embeddingEngine = it } ?: run {
                 stopSelf()
                 return@launch
@@ -306,22 +310,14 @@ class WakeWordService : Service() {
                     }
 
                     if (recorder == null) {
-                        val candidate = runCatching {
-                            AudioRecord(
-                                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                                SAMPLE_RATE,
-                                AudioFormat.CHANNEL_IN_MONO,
-                                AudioFormat.ENCODING_PCM_16BIT,
-                                bufSize,
-                            )
-                        }.getOrNull()
-                        if (candidate == null || candidate.state != AudioRecord.STATE_INITIALIZED) {
-                            candidate?.let { runCatching { it.release() } }
+                        val candidate = openAudioRecorderWithFallback(bufSize)
+                        if (candidate == null) {
                             isListening = false
                             delay(1_200L)
                             continue
                         }
-                        runCatching { candidate.startRecording() }.onFailure {
+                        runCatching { candidate.startRecording() }.onFailure { err ->
+                            Log.w("AirPilot", "WakeWordService startRecording failed", err)
                             runCatching { candidate.release() }
                             delay(1_200L)
                             continue
@@ -345,7 +341,7 @@ class WakeWordService : Service() {
                             preRollIdx = (preRollIdx + 1) % PRE_ROLL_SAMPLES
                             if (preRollIdx == 0) preRollFilled = true
                         }
-                        if (prob >= 0.55f) {
+                        if (prob >= 0.45f) {
                             inSpeech = true
                             silenceChunks = 0
                             utterance.clear()
@@ -366,7 +362,9 @@ class WakeWordService : Service() {
                                 System.currentTimeMillis() - lastTriggerMs >= TRIGGER_COOLDOWN_MS
                             ) {
                                 val pcm = ShortArray(utterance.size) { utterance[it] }
-                                val candidate = runCatching { emb.extract(pcm) }.getOrNull()
+                                val candidate = runCatching { emb.extract(pcm) }
+                                    .onFailure { err -> Log.w("AirPilot", "WakeWordService embedding extract failed", err) }
+                                    .getOrNull()
                                 if (candidate != null) {
                                     val result = VoiceprintMatcher.evaluate(
                                         candidate = candidate,
@@ -401,6 +399,27 @@ class WakeWordService : Service() {
                 recorder?.let { runCatching { it.stop(); it.release() } }
             }
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openAudioRecorderWithFallback(bufSize: Int): AudioRecord? {
+        val sources = intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+        for (source in sources) {
+            val rec = runCatching {
+                AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize,
+                )
+            }.onFailure { err ->
+                Log.w("AirPilot", "WakeWordService AudioRecord failed for source=$source", err)
+            }.getOrNull()
+            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) return rec
+            rec?.let { runCatching { it.release() } }
+        }
+        return null
     }
 
     private fun launchLiveAssistant() {

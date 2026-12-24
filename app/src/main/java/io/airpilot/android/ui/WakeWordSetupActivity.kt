@@ -17,6 +17,7 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -607,9 +608,14 @@ class WakeWordSetupActivity : ComponentActivity() {
         ensureMicAndRun { captureEnrollmentSample() }
     }
 
+    private sealed class CaptureOutcome {
+        data class Ok(val pcm: ShortArray, val template: VoiceprintMatcher.EnrolledTemplate) : CaptureOutcome()
+        data class Failed(val message: String) : CaptureOutcome()
+    }
+
     @SuppressLint("MissingPermission")
     private fun captureEnrollmentSample() {
-        stopCaptureAndTest()
+        stopCaptureAndTest(resumeWake = false)
         WakeWordService.pauseForSession()
         isCapturing = true
         val takeNum = enrolledTemplates.size + 1
@@ -618,43 +624,52 @@ class WakeWordSetupActivity : ComponentActivity() {
         syncUi()
 
         captureJob = uiScope.launch {
-            val extracted = withContext(Dispatchers.IO) {
-                captureSingleUtteranceAndEmbed()
+            val outcome = withContext(Dispatchers.IO) {
+                captureSingleUtteranceAndEmbed { phaseMsg ->
+                    runOnUiThread {
+                        if (isCapturing) {
+                            enrollStatus.text = phaseMsg
+                            enrollStatus.setTextColor(UiKit.CYAN)
+                        }
+                    }
+                }
             }
             isCapturing = false
             VoiceLevels.reset()
-            if (extracted == null) {
-                enrollStatus.text = getString(R.string.wake_sample_too_quiet)
-                enrollStatus.setTextColor(UiKit.AMBER)
-                syncUi()
-                return@launch
-            }
-            val (pcm, template) = extracted
-            enrolledPcm += pcm
-            enrolledTemplates += template
-
-            if (enrolledTemplates.size < REQUIRED_SAMPLES) {
-                enrollStatus.text = getString(R.string.wake_sample_saved, enrolledTemplates.size, REQUIRED_SAMPLES)
-                enrollStatus.setTextColor(UiKit.GREEN)
-                syncUi()
-            } else {
-                val cal = VoiceprintMatcher.calibrate(store.phraseName(), enrolledTemplates.toList())
-                cal.onSuccess { profile ->
-                    store.saveProfile(profile, enrolledPcm.toList())
-                    enrolledTemplates.clear()
-                    enrolledPcm.clear()
-                    enrollStatus.text = getString(R.string.wake_enroll_done, profile.consistencyScore.toInt())
-                    enrollStatus.setTextColor(UiKit.GREEN)
-                    if (store.isChimeEnabled()) {
-                        launch(Dispatchers.IO) { WakeChimePlayer.play() }
-                    }
-                }.onFailure { err ->
-                    enrolledTemplates.clear()
-                    enrolledPcm.clear()
-                    enrollStatus.text = err.message ?: getString(R.string.wake_sample_too_quiet)
+            when (outcome) {
+                is CaptureOutcome.Failed -> {
+                    enrollStatus.text = outcome.message
                     enrollStatus.setTextColor(UiKit.AMBER)
+                    syncUi()
                 }
-                syncUi()
+                is CaptureOutcome.Ok -> {
+                    enrolledPcm += outcome.pcm
+                    enrolledTemplates += outcome.template
+
+                    if (enrolledTemplates.size < REQUIRED_SAMPLES) {
+                        enrollStatus.text = getString(R.string.wake_sample_saved, enrolledTemplates.size, REQUIRED_SAMPLES)
+                        enrollStatus.setTextColor(UiKit.GREEN)
+                        syncUi()
+                    } else {
+                        val cal = VoiceprintMatcher.calibrate(store.phraseName(), enrolledTemplates.toList())
+                        cal.onSuccess { profile ->
+                            store.saveProfile(profile, enrolledPcm.toList())
+                            enrolledTemplates.clear()
+                            enrolledPcm.clear()
+                            enrollStatus.text = getString(R.string.wake_enroll_done, profile.consistencyScore.toInt())
+                            enrollStatus.setTextColor(UiKit.GREEN)
+                            if (store.isChimeEnabled()) {
+                                launch(Dispatchers.IO) { WakeChimePlayer.play() }
+                            }
+                        }.onFailure { err ->
+                            enrolledTemplates.clear()
+                            enrolledPcm.clear()
+                            enrollStatus.text = err.message ?: getString(R.string.wake_sample_too_quiet)
+                            enrollStatus.setTextColor(UiKit.AMBER)
+                        }
+                        syncUi()
+                    }
+                }
             }
         }
     }
@@ -671,7 +686,7 @@ class WakeWordSetupActivity : ComponentActivity() {
 
     @SuppressLint("MissingPermission")
     private fun startLiveTestLoop() {
-        stopCaptureAndTest()
+        stopCaptureAndTest(resumeWake = false)
         WakeWordService.pauseForSession()
         val profile = store.loadProfile() ?: return
         isTesting = true
@@ -683,28 +698,37 @@ class WakeWordSetupActivity : ComponentActivity() {
         captureJob = uiScope.launch(Dispatchers.IO) {
             val vad = runCatching {
                 SileroVadEngine(WakeModelManager.modelFile(applicationContext, WakeModelManager.SILERO_VAD_FILE))
-            }.getOrNull() ?: return@launch
+            }.onFailure { err ->
+                Log.w("AirPilot", "Live test failed to load Silero VAD", err)
+            }.getOrNull() ?: run {
+                withContext(Dispatchers.Main) {
+                    isTesting = false
+                    testResultView.text = getString(R.string.wake_sample_too_quiet)
+                    testResultView.setTextColor(UiKit.AMBER)
+                    syncUi()
+                }
+                return@launch
+            }
             val emb = runCatching {
                 SpeechEmbeddingEngine(
                     melModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.MEL_SPECTROGRAM_FILE),
                     embeddingModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.EMBEDDING_MODEL_FILE),
                 )
+            }.onFailure { err ->
+                Log.w("AirPilot", "Live test failed to load embedding models", err)
             }.getOrNull() ?: run {
                 vad.close()
+                withContext(Dispatchers.Main) {
+                    isTesting = false
+                    testResultView.text = getString(R.string.wake_sample_too_quiet)
+                    testResultView.setTextColor(UiKit.AMBER)
+                    syncUi()
+                }
                 return@launch
             }
             val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val recorder = runCatching {
-                AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuf * 2, CHUNK_SAMPLES * 8),
-                )
-            }.getOrNull()
-            if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
-                recorder?.release()
+            val recorder = openAudioRecorder(maxOf(minBuf * 2, CHUNK_SAMPLES * 8))
+            if (recorder == null) {
                 vad.close()
                 emb.close()
                 withContext(Dispatchers.Main) {
@@ -793,92 +817,129 @@ class WakeWordSetupActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun captureSingleUtteranceAndEmbed(): Pair<ShortArray, VoiceprintMatcher.EnrolledTemplate>? {
+    private fun captureSingleUtteranceAndEmbed(onPhase: (String) -> Unit): CaptureOutcome {
         val vad = runCatching {
             SileroVadEngine(WakeModelManager.modelFile(applicationContext, WakeModelManager.SILERO_VAD_FILE))
-        }.getOrNull() ?: return null
+        }.onFailure { err ->
+            Log.w("AirPilot", "Enrollment failed to load Silero VAD", err)
+        }.getOrNull() ?: return CaptureOutcome.Failed(getString(R.string.wake_sample_too_quiet) + " (VAD init failed)")
+
         val emb = runCatching {
             SpeechEmbeddingEngine(
                 melModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.MEL_SPECTROGRAM_FILE),
                 embeddingModelFile = WakeModelManager.modelFile(applicationContext, WakeModelManager.EMBEDDING_MODEL_FILE),
             )
+        }.onFailure { err ->
+            Log.w("AirPilot", "Enrollment failed to load embedding models", err)
         }.getOrNull() ?: run {
-            vad.close()
-            return null
-        }
-        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val recorder = runCatching {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf * 2, CHUNK_SAMPLES * 8),
-            )
-        }.getOrNull()
-        if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder?.release()
-            vad.close()
-            emb.close()
-            return null
+            runCatching { vad.close() }
+            return CaptureOutcome.Failed(getString(R.string.wake_sample_too_quiet) + " (model init failed)")
         }
 
-        val collected = ArrayList<Short>(SAMPLE_RATE * 4)
-        val preRoll = ShortArray(4_800)
-        var preIdx = 0
-        var preFilled = false
-        val chunk = ShortArray(CHUNK_SAMPLES)
-        var inSpeech = false
-        var silenceAfterSpeech = 0
-        val startedAt = System.currentTimeMillis()
+        // Outer finally keeps `emb` alive until AFTER `emb.extract(pcm)` finishes!
+        return try {
+            val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val recorder = openAudioRecorder(maxOf(minBuf * 2, CHUNK_SAMPLES * 8))
+            if (recorder == null) {
+                return CaptureOutcome.Failed(getString(R.string.wake_mic_busy))
+            }
 
-        try {
-            recorder.startRecording()
-            while (System.currentTimeMillis() - startedAt < 5_000L && isCapturing) {
-                val read = recorder.read(chunk, 0, CHUNK_SAMPLES)
-                if (read < CHUNK_SAMPLES) continue
-                val rms = SileroVadEngine.computeRmsEnergy(chunk)
-                VoiceLevels.pulse((rms * 5f).coerceIn(0f, 1f), System.currentTimeMillis() / 110f)
-                val prob = runCatching { vad.speechProbability(chunk) }.getOrDefault(0f)
-                if (!inSpeech) {
-                    for (s in chunk) {
-                        preRoll[preIdx] = s
-                        preIdx = (preIdx + 1) % preRoll.size
-                        if (preIdx == 0) preFilled = true
-                    }
-                    if (prob >= 0.50f || rms >= 0.045f) {
-                        inSpeech = true
-                        if (preFilled) for (i in preIdx until preRoll.size) collected.add(preRoll[i])
-                        for (i in 0 until preIdx) collected.add(preRoll[i])
+            val collected = ArrayList<Short>(SAMPLE_RATE * 4)
+            val preRoll = ShortArray(4_800)
+            var preIdx = 0
+            var preFilled = false
+            val chunk = ShortArray(CHUNK_SAMPLES)
+            var inSpeech = false
+            var silenceAfterSpeech = 0
+            var peakRms = 0f
+            val startedAt = System.currentTimeMillis()
+
+            try {
+                recorder.startRecording()
+                while (System.currentTimeMillis() - startedAt < 6_500L && isCapturing) {
+                    val read = recorder.read(chunk, 0, CHUNK_SAMPLES)
+                    if (read < CHUNK_SAMPLES) continue
+                    val rms = SileroVadEngine.computeRmsEnergy(chunk)
+                    if (rms > peakRms) peakRms = rms
+                    VoiceLevels.pulse((rms * 7f).coerceIn(0f, 1f), System.currentTimeMillis() / 110f)
+                    val prob = runCatching { vad.speechProbability(chunk) }
+                        .onFailure { err -> Log.w("AirPilot", "Enrollment VAD inference failed", err) }
+                        .getOrDefault(0f)
+                    if (!inSpeech) {
+                        for (s in chunk) {
+                            preRoll[preIdx] = s
+                            preIdx = (preIdx + 1) % preRoll.size
+                            if (preIdx == 0) preFilled = true
+                        }
+                        if (prob >= 0.38f || rms >= 0.022f) {
+                            inSpeech = true
+                            onPhase(getString(R.string.wake_hearing_you))
+                            if (preFilled) for (i in preIdx until preRoll.size) collected.add(preRoll[i])
+                            for (i in 0 until preIdx) collected.add(preRoll[i])
+                            for (s in chunk) collected.add(s)
+                        }
+                    } else {
                         for (s in chunk) collected.add(s)
-                    }
-                } else {
-                    for (s in chunk) collected.add(s)
-                    if (prob < 0.35f && rms < 0.02f) silenceAfterSpeech++ else silenceAfterSpeech = 0
-                    if (silenceAfterSpeech >= 13 || collected.size >= SAMPLE_RATE * 3.5) {
-                        break
+                        if (prob < 0.25f && rms < 0.012f) silenceAfterSpeech++ else silenceAfterSpeech = 0
+                        if (silenceAfterSpeech >= 13 || collected.size >= SAMPLE_RATE * 3.5) {
+                            break
+                        }
                     }
                 }
+            } finally {
+                runCatching { recorder.stop(); recorder.release() }
+                runCatching { vad.close() }
             }
+
+            if (!inSpeech) {
+                Log.w("AirPilot", "Enrollment detected no speech (peakRms=$peakRms)")
+                return CaptureOutcome.Failed(getString(R.string.wake_sample_too_quiet))
+            }
+            if (collected.size < 4_800) {
+                Log.w("AirPilot", "Enrollment utterance too short (${collected.size} samples, peakRms=$peakRms)")
+                return CaptureOutcome.Failed(getString(R.string.wake_sample_too_quiet))
+            }
+
+            onPhase(getString(R.string.wake_processing_sample))
+            val pcm = ShortArray(collected.size) { collected[it] }
+            val template = runCatching { emb.extract(pcm) }
+                .onFailure { err -> Log.w("AirPilot", "Enrollment embedding extract failed", err) }
+                .getOrNull()
+                ?: return CaptureOutcome.Failed(getString(R.string.wake_sample_too_quiet) + " (feature extract failed)")
+            CaptureOutcome.Ok(pcm, template)
         } finally {
-            runCatching { recorder.stop(); recorder.release() }
-            runCatching { vad.close() }
             runCatching { emb.close() }
         }
-
-        if (collected.size < 4_800) return null
-        val pcm = ShortArray(collected.size) { collected[it] }
-        val template = runCatching { emb.extract(pcm) }.getOrNull() ?: return null
-        return pcm to template
     }
 
-    private fun stopCaptureAndTest() {
+    @SuppressLint("MissingPermission")
+    private fun openAudioRecorder(bufSize: Int): AudioRecord? {
+        val sources = intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+        for (source in sources) {
+            val rec = runCatching {
+                AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize,
+                )
+            }.onFailure { err ->
+                Log.w("AirPilot", "AudioRecord init failed for source=$source", err)
+            }.getOrNull()
+            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) return rec
+            rec?.let { runCatching { it.release() } }
+        }
+        return null
+    }
+
+    private fun stopCaptureAndTest(resumeWake: Boolean = true) {
         isCapturing = false
         isTesting = false
         captureJob?.cancel()
         captureJob = null
         VoiceLevels.reset()
-        if (store.isWakeEnabled() && store.hasEnrolledProfile() && WakeModelManager.isPackReady(this)) {
+        if (resumeWake && store.isWakeEnabled() && store.hasEnrolledProfile() && WakeModelManager.isPackReady(this)) {
             WakeWordService.onAgentSessionEnded(this)
         }
     }
