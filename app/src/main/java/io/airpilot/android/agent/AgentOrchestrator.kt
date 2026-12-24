@@ -19,6 +19,7 @@ import io.airpilot.android.input.SafeTextEditor
 import io.airpilot.android.memory.FactSource
 import io.airpilot.android.memory.MemoryEngine
 import io.airpilot.android.memory.MemoryText
+import io.airpilot.android.notifications.AirPilotNotificationListener
 import io.airpilot.android.overlay.OverlayManager
 import io.airpilot.android.providers.NetworkQualityMonitor
 import io.airpilot.android.providers.ProviderConfig
@@ -716,6 +717,48 @@ class AgentOrchestrator(
                     ActionOutcome(false, "No saved routine matching '${action.query}'", mutatesScreen = false)
                 }
             }
+            is AgentAction.ListNotifications -> {
+                if (!AirPilotNotificationListener.isEnabled(service)) {
+                    return ActionOutcome(
+                        false,
+                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        mutatesScreen = false,
+                    )
+                }
+                val items = AirPilotNotificationListener.listActive(action.appFilter)
+                if (items.isEmpty()) {
+                    ActionOutcome(true, "No matching active notifications.", mutatesScreen = false)
+                } else {
+                    val summary = items.joinToString("\n") { n ->
+                        val sender = n.conversationTitle.ifBlank { n.title }.ifBlank { n.appName }
+                        "[${n.id}] ${n.appName} · $sender: ${n.text} (replyable=${n.canReply})"
+                    }
+                    ActionOutcome(true, summary, mutatesScreen = false)
+                }
+            }
+            is AgentAction.ReplyNotification -> {
+                if (!AirPilotNotificationListener.isEnabled(service)) {
+                    return ActionOutcome(
+                        false,
+                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        mutatesScreen = false,
+                    )
+                }
+                val (ok, detail) = AirPilotNotificationListener.replyTo(service, action.target, action.message)
+                if (ok) announce(detail)
+                ActionOutcome(ok, detail, mutatesScreen = false)
+            }
+            is AgentAction.DismissNotification -> {
+                if (!AirPilotNotificationListener.isEnabled(service)) {
+                    return ActionOutcome(
+                        false,
+                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        mutatesScreen = false,
+                    )
+                }
+                val (ok, detail) = AirPilotNotificationListener.dismiss(action.target)
+                ActionOutcome(ok, detail, mutatesScreen = false)
+            }
             is AgentAction.ListApps -> {
                 val list = AppLauncher.listInstalledAppsSummary(service, action.filter)
                 ActionOutcome(true, list, mutatesScreen = false)
@@ -1055,6 +1098,9 @@ class AgentOrchestrator(
         is AgentAction.TapElement -> "Tap ${label?.ifBlank { "#${action.elementId}" } ?: "#${action.elementId}"}"
         is AgentAction.TapPoint -> "Tap ${label ?: "(${action.normX.toInt()}, ${action.normY.toInt()})"}"
         is AgentAction.TypeText -> "Type \"${action.text.take(40)}\""
+        is AgentAction.ListNotifications -> "Read active notifications"
+        is AgentAction.ReplyNotification -> "Reply to '${action.target}': \"${action.message.take(60)}\""
+        is AgentAction.DismissNotification -> "Dismiss notification '${action.target}'"
         else -> action.typeName
     }
 

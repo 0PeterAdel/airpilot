@@ -35,6 +35,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import io.airpilot.android.R
+import io.airpilot.android.notifications.AirPilotNotificationListener
+import io.airpilot.android.routines.RoutineDatabase
 import io.airpilot.android.scheduler.LockPolicy
 import io.airpilot.android.scheduler.ScheduleCalculator
 import io.airpilot.android.scheduler.ScheduleType
@@ -46,6 +48,11 @@ import io.airpilot.android.scheduler.TaskScheduler
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
 import io.airpilot.android.service.KeepAliveService
+import io.airpilot.android.triggers.EventTrigger
+import io.airpilot.android.triggers.EventTriggerDatabase
+import io.airpilot.android.triggers.EventTriggerEngine
+import io.airpilot.android.triggers.TriggerActionKind
+import io.airpilot.android.triggers.TriggerType
 import java.util.Locale
 
 /**
@@ -68,10 +75,29 @@ class ScheduledTasksActivity : ComponentActivity() {
         val quietEnd: Int = -1,
     )
 
+    private data class TriggerRecipe(
+        val titleRes: Int,
+        val badgeRes: Int,
+        val type: TriggerType,
+        val matchValue: String,
+        val prompt: String,
+    )
+
     private lateinit var db: ScheduledTaskDatabase
+    private lateinit var triggerDb: EventTriggerDatabase
+    private lateinit var routineDb: RoutineDatabase
     private lateinit var exactBanner: LinearLayout
     private lateinit var tasksContainer: LinearLayout
     private lateinit var emptyState: TextView
+    private lateinit var timeSection: LinearLayout
+    private lateinit var eventsSection: LinearLayout
+    private lateinit var tabTimeBtn: TextView
+    private lateinit var tabEventsBtn: TextView
+    private lateinit var notifBanner: LinearLayout
+    private lateinit var notifActiveCard: LinearLayout
+    private lateinit var triggersContainer: LinearLayout
+    private lateinit var triggersEmptyState: TextView
+    private var showingEventsTab = false
     private var activeSpeechField: EditText? = null
 
     private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -137,9 +163,44 @@ class ScheduledTasksActivity : ComponentActivity() {
         )
     }
 
+    private val triggerRecipes by lazy {
+        listOf(
+            TriggerRecipe(
+                titleRes = R.string.trig_recipe_car_title,
+                badgeRes = R.string.trig_recipe_car_badge,
+                type = TriggerType.BLUETOOTH_CONNECTED,
+                matchValue = "",
+                prompt = "Read my latest incoming WhatsApp and SMS notifications briefly.",
+            ),
+            TriggerRecipe(
+                titleRes = R.string.trig_recipe_wifi_title,
+                badgeRes = R.string.trig_recipe_wifi_badge,
+                type = TriggerType.WIFI_CONNECTED,
+                matchValue = "",
+                prompt = "Show a 1-line status card with my battery level and active notifications count.",
+            ),
+            TriggerRecipe(
+                titleRes = R.string.trig_recipe_unplug_title,
+                badgeRes = R.string.trig_recipe_unplug_badge,
+                type = TriggerType.POWER_DISCONNECTED,
+                matchValue = "",
+                prompt = "Search Google for today's weather forecast and show a concise summary card.",
+            ),
+            TriggerRecipe(
+                titleRes = R.string.trig_recipe_vip_title,
+                badgeRes = R.string.trig_recipe_vip_badge,
+                type = TriggerType.NOTIFICATION_MATCH,
+                matchValue = "delivery",
+                prompt = "Summarize this incoming alert concisely in a card: {event}",
+            ),
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = ScheduledTaskDatabase(this)
+        triggerDb = EventTriggerDatabase(this)
+        routineDb = RoutineDatabase(this)
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(UiKit.BG)
@@ -183,16 +244,53 @@ class ScheduledTasksActivity : ComponentActivity() {
                 UiKit.dp(this@ScheduledTasksActivity, 16),
                 UiKit.dp(this@ScheduledTasksActivity, 6),
             )
-            setOnClickListener { showCreateTaskDialog() }
+            setOnClickListener {
+                if (showingEventsTab) showCreateTriggerDialog() else showCreateTaskDialog()
+            }
         }
         header.addView(addBtn)
         content.addView(header)
 
         content.addView(
             UiKit.caption(this, getString(R.string.sched_subtitle)).apply {
-                setPadding(0, 0, 0, UiKit.dp(this@ScheduledTasksActivity, 14))
+                setPadding(0, 0, 0, UiKit.dp(this@ScheduledTasksActivity, 12))
             },
         )
+
+        // Segmented switcher: By Time | By Event
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, UiKit.SURFACE, 999, UiKit.BORDER)
+            val p = UiKit.dp(this@ScheduledTasksActivity, 4)
+            setPadding(p, p, p, p)
+        }
+        tabTimeBtn = TextView(this).apply {
+            text = getString(R.string.sched_tab_time)
+            textSize = 13.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 9), 0, UiKit.dp(this@ScheduledTasksActivity, 9))
+            setOnClickListener { switchTab(showEvents = false) }
+        }
+        tabEventsBtn = TextView(this).apply {
+            text = getString(R.string.sched_tab_events)
+            textSize = 13.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 9), 0, UiKit.dp(this@ScheduledTasksActivity, 9))
+            setOnClickListener { switchTab(showEvents = true) }
+        }
+        tabBar.addView(tabTimeBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        tabBar.addView(tabEventsBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        content.addView(
+            tabBar,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 14)
+            },
+        )
+
+        timeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(timeSection, MATCH_PARENT, WRAP_CONTENT)
 
         // Exact Alarm Banner
         exactBanner = UiKit.card(this).apply {
@@ -236,10 +334,10 @@ class ScheduledTasksActivity : ComponentActivity() {
             },
         )
         exactBanner.addView(bannerTop)
-        content.addView(exactBanner)
+        timeSection.addView(exactBanner)
 
         // 1-Tap Quick Recipes
-        content.addView(
+        timeSection.addView(
             UiKit.sectionTitle(this, getString(R.string.sched_recipes_title)).apply {
                 setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, UiKit.dp(this@ScheduledTasksActivity, 6))
             },
@@ -285,16 +383,16 @@ class ScheduledTasksActivity : ComponentActivity() {
             )
         }
         recipeScroll.addView(recipeRow)
-        content.addView(recipeScroll)
+        timeSection.addView(recipeScroll)
 
         // Task List Header
-        content.addView(
+        timeSection.addView(
             UiKit.sectionTitle(this, getString(R.string.sched_your_tasks_title)).apply {
                 setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 2), 0, UiKit.dp(this@ScheduledTasksActivity, 8))
             },
         )
         tasksContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(tasksContainer, MATCH_PARENT, WRAP_CONTENT)
+        timeSection.addView(tasksContainer, MATCH_PARENT, WRAP_CONTENT)
 
         emptyState = UiKit.caption(this, getString(R.string.sched_empty)).apply {
             gravity = Gravity.CENTER
@@ -307,14 +405,21 @@ class ScheduledTasksActivity : ComponentActivity() {
             )
             background = UiKit.roundedBg(this@ScheduledTasksActivity, UiKit.SURFACE, 16, UiKit.BORDER)
         }
-        content.addView(emptyState, MATCH_PARENT, WRAP_CONTENT)
+        timeSection.addView(emptyState, MATCH_PARENT, WRAP_CONTENT)
 
+        // Event Triggers Section ("By Event" tab)
+        eventsSection = buildEventsSection()
+        eventsSection.visibility = View.GONE
+        content.addView(eventsSection, MATCH_PARENT, WRAP_CONTENT)
+
+        switchTab(showEvents = false)
         setContentView(scroll)
     }
 
     override fun onResume() {
         super.onResume()
         refreshUi()
+        refreshEventsUi()
     }
 
     private fun isArabicLocale(): Boolean =
@@ -847,6 +952,558 @@ class ScheduledTasksActivity : ComponentActivity() {
                         .setData(Uri.parse("package:$packageName")),
                 )
             }
+        }
+    }
+
+    private fun switchTab(showEvents: Boolean) {
+        showingEventsTab = showEvents
+        timeSection.visibility = if (showEvents) View.GONE else View.VISIBLE
+        eventsSection.visibility = if (showEvents) View.VISIBLE else View.GONE
+        if (showEvents) {
+            tabTimeBtn.background = null
+            tabTimeBtn.setTextColor(UiKit.MUTED)
+            tabEventsBtn.background = UiKit.roundedBg(this, UiKit.SURFACE_ALT, 999, UiKit.BORDER)
+            tabEventsBtn.setTextColor(UiKit.TEXT)
+            refreshEventsUi()
+        } else {
+            tabEventsBtn.background = null
+            tabEventsBtn.setTextColor(UiKit.MUTED)
+            tabTimeBtn.background = UiKit.roundedBg(this, UiKit.SURFACE_ALT, 999, UiKit.BORDER)
+            tabTimeBtn.setTextColor(UiKit.TEXT)
+        }
+    }
+
+    private fun buildEventsSection(): LinearLayout {
+        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Notification Access Banner (amber when disabled)
+        notifBanner = UiKit.card(this).apply {
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x1ff59e0b, 14, 0x55f59e0b)
+            visibility = View.GONE
+        }
+        val bannerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val bannerText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bannerText.addView(
+            UiKit.sectionTitle(this, getString(R.string.trig_notif_banner_title)).apply {
+                setTextColor(UiKit.AMBER)
+            },
+        )
+        bannerText.addView(UiKit.caption(this, getString(R.string.trig_notif_banner_sub)))
+        bannerRow.addView(bannerText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val allowNotifBtn = UiKit.pillButton(
+            this,
+            getString(R.string.trig_notif_banner_btn),
+            primary = false,
+            fill = 0x33f59e0b,
+            ink = UiKit.AMBER,
+            strokeColor = 0x66f59e0b,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@ScheduledTasksActivity, 36)
+            setPadding(
+                UiKit.dp(this@ScheduledTasksActivity, 14),
+                UiKit.dp(this@ScheduledTasksActivity, 4),
+                UiKit.dp(this@ScheduledTasksActivity, 14),
+                UiKit.dp(this@ScheduledTasksActivity, 4),
+            )
+            setOnClickListener { AirPilotNotificationListener.openAccessSettings(this@ScheduledTasksActivity) }
+        }
+        bannerRow.addView(
+            allowNotifBtn,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginStart = UiKit.dp(this@ScheduledTasksActivity, 10)
+            },
+        )
+        notifBanner.addView(bannerRow)
+        section.addView(notifBanner)
+
+        // Active status strip (green when enabled)
+        notifActiveCard = UiKit.card(this).apply {
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x1a22c55e, 14, 0x4422c55e)
+            visibility = View.GONE
+        }
+        val activeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val activeText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        activeText.addView(
+            UiKit.sectionTitle(this, getString(R.string.trig_notif_active_title)).apply {
+                setTextColor(UiKit.GREEN)
+            },
+        )
+        activeText.addView(UiKit.caption(this, getString(R.string.trig_notif_active_sub)))
+        activeRow.addView(activeText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        activeRow.addView(
+            UiKit.badge(this, getString(R.string.trig_notif_active_badge), 0x2622c55e, UiKit.GREEN),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginStart = UiKit.dp(this@ScheduledTasksActivity, 10)
+            },
+        )
+        notifActiveCard.addView(activeRow)
+        section.addView(notifActiveCard)
+
+        // 1-Tap Trigger Recipes
+        section.addView(
+            UiKit.sectionTitle(this, getString(R.string.trig_recipes_title)).apply {
+                setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, UiKit.dp(this@ScheduledTasksActivity, 6))
+            },
+        )
+        val recipeScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiKit.dp(this@ScheduledTasksActivity, 14))
+        }
+        val recipeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        triggerRecipes.forEach { recipe ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = UiKit.roundedBg(this@ScheduledTasksActivity, UiKit.SURFACE, 14, UiKit.BORDER)
+                setPadding(
+                    UiKit.dp(this@ScheduledTasksActivity, 14),
+                    UiKit.dp(this@ScheduledTasksActivity, 12),
+                    UiKit.dp(this@ScheduledTasksActivity, 14),
+                    UiKit.dp(this@ScheduledTasksActivity, 12),
+                )
+                setOnClickListener { addTriggerRecipe(recipe) }
+            }
+            card.addView(
+                TextView(this).apply {
+                    text = getString(recipe.titleRes)
+                    setTextColor(UiKit.TEXT)
+                    textSize = 14f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                },
+            )
+            card.addView(
+                TextView(this).apply {
+                    text = getString(recipe.badgeRes)
+                    setTextColor(UiKit.CYAN)
+                    textSize = 12f
+                    setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, 0)
+                },
+            )
+            recipeRow.addView(
+                card,
+                LinearLayout.LayoutParams(UiKit.dp(this@ScheduledTasksActivity, 180), WRAP_CONTENT).apply {
+                    marginEnd = UiKit.dp(this@ScheduledTasksActivity, 10)
+                },
+            )
+        }
+        recipeScroll.addView(recipeRow)
+        section.addView(recipeScroll)
+
+        section.addView(
+            UiKit.sectionTitle(this, getString(R.string.trig_your_title)).apply {
+                setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 2), 0, UiKit.dp(this@ScheduledTasksActivity, 8))
+            },
+        )
+        triggersContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(triggersContainer, MATCH_PARENT, WRAP_CONTENT)
+
+        triggersEmptyState = UiKit.caption(this, getString(R.string.trig_empty)).apply {
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setPadding(
+                UiKit.dp(this@ScheduledTasksActivity, 20),
+                UiKit.dp(this@ScheduledTasksActivity, 28),
+                UiKit.dp(this@ScheduledTasksActivity, 20),
+                UiKit.dp(this@ScheduledTasksActivity, 28),
+            )
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, UiKit.SURFACE, 16, UiKit.BORDER)
+        }
+        section.addView(triggersEmptyState, MATCH_PARENT, WRAP_CONTENT)
+        return section
+    }
+
+    private fun refreshEventsUi() {
+        val notifOn = AirPilotNotificationListener.isEnabled(this)
+        notifBanner.visibility = if (notifOn) View.GONE else View.VISIBLE
+        notifActiveCard.visibility = if (notifOn) View.VISIBLE else View.GONE
+        val triggers = triggerDb.listAll()
+        triggersContainer.removeAllViews()
+        triggersEmptyState.visibility = if (triggers.isEmpty()) View.VISIBLE else View.GONE
+        triggers.forEach { trig ->
+            triggersContainer.addView(buildTriggerCard(trig))
+        }
+    }
+
+    private fun triggerTypeLabel(type: TriggerType): String = getString(
+        when (type) {
+            TriggerType.BLUETOOTH_CONNECTED -> R.string.trig_type_bt
+            TriggerType.WIFI_CONNECTED -> R.string.trig_type_wifi
+            TriggerType.POWER_CONNECTED -> R.string.trig_type_power_on
+            TriggerType.POWER_DISCONNECTED -> R.string.trig_type_power_off
+            TriggerType.NOTIFICATION_MATCH -> R.string.trig_type_notif
+        },
+    )
+
+    private fun buildTriggerCard(trigger: EventTrigger): View {
+        val card = UiKit.card(this)
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(
+            TextView(this).apply {
+                text = trigger.name
+                setTextColor(if (trigger.enabled) UiKit.TEXT else UiKit.MUTED)
+                textSize = 15.5f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            },
+        )
+        val meta = buildString {
+            append(triggerTypeLabel(trigger.type))
+            if (trigger.matchValue.isNotBlank()) append(" · \"${trigger.matchValue}\"")
+            if (trigger.fireCount > 0) append(" · ${trigger.fireCount}x")
+        }
+        titleCol.addView(
+            UiKit.caption(this, meta).apply {
+                setTextColor(if (trigger.enabled) UiKit.CYAN else UiKit.MUTED)
+                setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 3), 0, 0)
+            },
+        )
+        topRow.addView(titleCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val toggle = Switch(this).apply {
+            isChecked = trigger.enabled
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(UiKit.CYAN, 0xff6b7280.toInt()),
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(0x4422d3ee, 0x336b7280),
+            )
+            setOnCheckedChangeListener { _, checked ->
+                triggerDb.setEnabled(trigger.id, checked)
+                KeepAliveService.sync(this@ScheduledTasksActivity)
+                refreshEventsUi()
+            }
+        }
+        topRow.addView(toggle)
+        card.addView(topRow)
+
+        val actionSummary = when (trigger.actionKind) {
+            TriggerActionKind.ROUTINE -> {
+                val rName = routineDb.listAll().firstOrNull { it.id == trigger.routineId }?.name ?: trigger.routineId
+                "⚡ $rName"
+            }
+            TriggerActionKind.AI_PROMPT -> trigger.prompt
+        }
+        card.addView(
+            UiKit.caption(this, actionSummary).apply {
+                maxLines = 2
+                setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 8), 0, UiKit.dp(this@ScheduledTasksActivity, 10))
+            },
+        )
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val testBtn = UiKit.pillButton(
+            this,
+            getString(R.string.trig_test_btn),
+            primary = false,
+            fill = 0x1a22d3ee,
+            ink = UiKit.CYAN,
+            strokeColor = 0x4422d3ee,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@ScheduledTasksActivity, 36)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 14), 0, UiKit.dp(this@ScheduledTasksActivity, 14), 0)
+            setOnClickListener {
+                EventTriggerEngine.testTrigger(this@ScheduledTasksActivity, trigger)
+                Toast.makeText(this@ScheduledTasksActivity, getString(R.string.trig_test_toast, trigger.name), Toast.LENGTH_SHORT).show()
+            }
+        }
+        val editBtn = UiKit.pillButton(this, getString(R.string.sched_edit_btn), primary = false).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@ScheduledTasksActivity, 36)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 14), 0, UiKit.dp(this@ScheduledTasksActivity, 14), 0)
+            setOnClickListener { showCreateTriggerDialog(trigger) }
+        }
+        val delBtn = UiKit.pillButton(
+            this,
+            getString(R.string.sched_delete_btn),
+            primary = false,
+            fill = 0x1aef4444,
+            ink = UiKit.DANGER,
+            strokeColor = 0x44ef4444,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@ScheduledTasksActivity, 36)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 14), 0, UiKit.dp(this@ScheduledTasksActivity, 14), 0)
+            setOnClickListener {
+                triggerDb.delete(trigger.id)
+                KeepAliveService.sync(this@ScheduledTasksActivity)
+                Toast.makeText(this@ScheduledTasksActivity, getString(R.string.trig_deleted_toast, trigger.name), Toast.LENGTH_SHORT).show()
+                refreshEventsUi()
+            }
+        }
+        btnRow.addView(testBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            marginEnd = UiKit.dp(this@ScheduledTasksActivity, 8)
+        })
+        btnRow.addView(editBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            marginEnd = UiKit.dp(this@ScheduledTasksActivity, 8)
+        })
+        btnRow.addView(delBtn)
+        card.addView(btnRow)
+        return card
+    }
+
+    private fun addTriggerRecipe(recipe: TriggerRecipe) {
+        val saved = EventTrigger(
+            name = getString(recipe.titleRes),
+            type = recipe.type,
+            matchValue = recipe.matchValue,
+            actionKind = TriggerActionKind.AI_PROMPT,
+            prompt = recipe.prompt,
+        )
+        triggerDb.upsert(saved)
+        KeepAliveService.sync(this)
+        Toast.makeText(this, getString(R.string.trig_saved_toast, saved.name), Toast.LENGTH_SHORT).show()
+        refreshEventsUi()
+    }
+
+    private fun showCreateTriggerDialog(existing: EventTrigger? = null) {
+        var selectedType = existing?.type ?: TriggerType.BLUETOOTH_CONNECTED
+        var selectedAction = existing?.actionKind ?: TriggerActionKind.AI_PROMPT
+        val routines = routineDb.listAll()
+        var selectedRoutineId = existing?.routineId?.ifBlank { routines.firstOrNull()?.id.orEmpty() }
+            ?: routines.firstOrNull()?.id.orEmpty()
+
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setGravity(Gravity.BOTTOM)
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                setDimAmount(0.68f)
+            }
+        }
+
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(UiKit.SURFACE)
+                val r = UiKit.dp(this@ScheduledTasksActivity, 24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(maxOf(1, UiKit.dp(this@ScheduledTasksActivity, 1)), UiKit.BORDER)
+            }
+            val hPad = UiKit.dp(this@ScheduledTasksActivity, 20)
+            setPadding(hPad, UiKit.dp(this@ScheduledTasksActivity, 12), hPad, UiKit.dp(this@ScheduledTasksActivity, 22))
+        }
+        shell.addView(
+            View(this).apply {
+                background = UiKit.roundedBg(this@ScheduledTasksActivity, 0xff3b4252.toInt(), 999, 0)
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 12)
+            },
+        )
+        shell.addView(
+            TextView(this).apply {
+                text = getString(if (existing != null) R.string.trig_edit_title else R.string.trig_new_title)
+                setTextColor(UiKit.TEXT)
+                textSize = 18f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(0, 0, 0, UiKit.dp(this@ScheduledTasksActivity, 10))
+            },
+        )
+
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val errorBanner = UiKit.caption(this, "").apply {
+            setTextColor(UiKit.AMBER)
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x26f59e0b, 12, 0x55f59e0b)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 12), UiKit.dp(this@ScheduledTasksActivity, 8), UiKit.dp(this@ScheduledTasksActivity, 12), UiKit.dp(this@ScheduledTasksActivity, 8))
+            visibility = View.GONE
+        }
+        container.addView(
+            errorBanner,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 10)
+            },
+        )
+
+        val nameField = UiKit.field(this, getString(R.string.trig_field_name)).apply {
+            setText(existing?.name.orEmpty())
+        }
+        val matchField = UiKit.field(this, getString(R.string.trig_field_match)).apply {
+            setText(existing?.matchValue.orEmpty())
+        }
+        var promptFieldRef: EditText? = null
+        val (promptComposer, promptField) = UiKit.voiceComposer(
+            this,
+            getString(R.string.trig_field_prompt),
+            existing?.prompt.orEmpty(),
+            getString(R.string.voice_dictate_cd),
+        ) { promptFieldRef?.let { launchVoiceDictation(it) } }
+        promptFieldRef = promptField
+
+        lateinit var typeRow: LinearLayout
+        lateinit var actionRow: LinearLayout
+        lateinit var routineRow: LinearLayout
+
+        fun setRowText(row: LinearLayout, value: String) {
+            row.findViewWithTag<TextView>("value")?.text = value
+        }
+
+        fun syncFields() {
+            setRowText(typeRow, triggerTypeLabel(selectedType))
+            val showMatch = selectedType != TriggerType.POWER_CONNECTED && selectedType != TriggerType.POWER_DISCONNECTED
+            matchField.visibility = if (showMatch) View.VISIBLE else View.GONE
+            setRowText(
+                actionRow,
+                getString(if (selectedAction == TriggerActionKind.ROUTINE) R.string.trig_action_routine else R.string.trig_action_ai),
+            )
+            if (selectedAction == TriggerActionKind.ROUTINE) {
+                routineRow.visibility = View.VISIBLE
+                promptComposer.visibility = View.GONE
+                val rName = routines.firstOrNull { it.id == selectedRoutineId }?.name
+                    ?: getString(R.string.trig_pick_routine)
+                setRowText(routineRow, rName)
+            } else {
+                routineRow.visibility = View.GONE
+                promptComposer.visibility = View.VISIBLE
+            }
+        }
+
+        typeRow = UiKit.selectorRow(this, triggerTypeLabel(selectedType)) {
+            val opts = TriggerType.entries.map { t ->
+                DarkSheets.SheetOption(id = t.id, title = triggerTypeLabel(t))
+            }
+            DarkSheets.showPickerSheet(
+                this,
+                title = getString(R.string.trig_new_title),
+                options = opts,
+                selectedId = selectedType.id,
+                searchable = false,
+            ) { picked ->
+                selectedType = TriggerType.fromId(picked.id)
+                syncFields()
+            }
+        }
+        actionRow = UiKit.selectorRow(this, "") {
+            val opts = listOf(
+                DarkSheets.SheetOption(id = TriggerActionKind.AI_PROMPT.id, title = getString(R.string.trig_action_ai)),
+                DarkSheets.SheetOption(id = TriggerActionKind.ROUTINE.id, title = getString(R.string.trig_action_routine)),
+            )
+            DarkSheets.showPickerSheet(
+                this,
+                title = getString(R.string.trig_new_title),
+                options = opts,
+                selectedId = selectedAction.id,
+                searchable = false,
+            ) { picked ->
+                selectedAction = TriggerActionKind.fromId(picked.id)
+                syncFields()
+            }
+        }
+        routineRow = UiKit.selectorRow(this, "") {
+            if (routines.isEmpty()) {
+                errorBanner.text = getString(R.string.trig_no_routines)
+                errorBanner.visibility = View.VISIBLE
+                return@selectorRow
+            }
+            val opts = routines.map { r ->
+                DarkSheets.SheetOption(id = r.id, title = r.name, subtitle = "${r.steps.size} steps")
+            }
+            DarkSheets.showPickerSheet(
+                this,
+                title = getString(R.string.trig_pick_routine),
+                options = opts,
+                selectedId = selectedRoutineId,
+            ) { picked ->
+                selectedRoutineId = picked.id
+                syncFields()
+            }
+        }
+
+        container.addView(nameField)
+        container.addView(typeRow)
+        container.addView(matchField)
+        container.addView(actionRow)
+        container.addView(routineRow)
+        container.addView(promptComposer)
+        syncFields()
+
+        val btnsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 10), 0, 0)
+        }
+        val cancelBtn = UiKit.pillButton(this, getString(R.string.cancel), primary = false).apply {
+            setOnClickListener { dialog.dismiss() }
+        }
+        val saveBtn = UiKit.pillButton(this, getString(R.string.save), primary = true).apply {
+            setOnClickListener {
+                val name = nameField.text?.toString().orEmpty().trim()
+                val prompt = promptField.text?.toString().orEmpty().trim()
+                val match = if (matchField.visibility == View.VISIBLE) matchField.text?.toString().orEmpty().trim() else ""
+                if (name.isEmpty()) {
+                    errorBanner.text = getString(R.string.trig_field_name)
+                    errorBanner.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                if (selectedAction == TriggerActionKind.ROUTINE && selectedRoutineId.isBlank()) {
+                    errorBanner.text = getString(R.string.trig_no_routines)
+                    errorBanner.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                if (selectedAction == TriggerActionKind.AI_PROMPT && prompt.isEmpty()) {
+                    errorBanner.text = getString(R.string.trig_field_prompt)
+                    errorBanner.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                val saved = if (existing != null) {
+                    existing.copy(
+                        name = name,
+                        type = selectedType,
+                        matchValue = match,
+                        actionKind = selectedAction,
+                        routineId = if (selectedAction == TriggerActionKind.ROUTINE) selectedRoutineId else "",
+                        prompt = if (selectedAction == TriggerActionKind.AI_PROMPT) prompt else "",
+                    )
+                } else {
+                    EventTrigger(
+                        name = name,
+                        type = selectedType,
+                        matchValue = match,
+                        actionKind = selectedAction,
+                        routineId = if (selectedAction == TriggerActionKind.ROUTINE) selectedRoutineId else "",
+                        prompt = if (selectedAction == TriggerActionKind.AI_PROMPT) prompt else "",
+                    )
+                }
+                triggerDb.upsert(saved)
+                KeepAliveService.sync(this@ScheduledTasksActivity)
+                Toast.makeText(this@ScheduledTasksActivity, getString(R.string.trig_saved_toast, saved.name), Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                refreshEventsUi()
+            }
+        }
+        btnsRow.addView(cancelBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginEnd = UiKit.dp(this@ScheduledTasksActivity, 8)
+        })
+        btnsRow.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        container.addView(btnsRow)
+
+        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val dialogScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            addView(container, MATCH_PARENT, WRAP_CONTENT)
+        }
+        shell.addView(dialogScroll, MATCH_PARENT, WRAP_CONTENT)
+        dialog.setContentView(shell, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
         }
     }
 }

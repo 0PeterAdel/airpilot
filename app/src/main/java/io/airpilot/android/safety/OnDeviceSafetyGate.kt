@@ -69,12 +69,17 @@ object OnDeviceSafetyGate {
                 "press_back", "press_home", "open_app_drawer",
                 "open_app", "list_installed_apps", "open_settings", "web_search", "open_url",
                 "scroll_to_text", "search_in_app", "device_shortcut",
+                "list_notifications", "dismiss_notification",
             )
         ) {
             return Verdict(Decision.ALLOW)
         }
 
         if (!confirmationsEnabled) return Verdict(Decision.ALLOW)
+
+        if (actionType == "reply_notification") {
+            return Verdict(Decision.CONFIRM, "Sending a direct notification reply")
+        }
 
         if (!targetLabel.isNullOrBlank() && isRiskyText(targetLabel)) {
             return Verdict(Decision.CONFIRM, "Target control \"$targetLabel\" may trigger an irreversible action")
