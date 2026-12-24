@@ -796,23 +796,24 @@ class MainActivity : ComponentActivity() {
         val currentVer = AppUpdateManager.installedVersionName(this)
         val hero = DarkSheets.GridOption(
             id = "providers",
-            icon = "⚡",
+            iconRes = R.drawable.ic_key,
             title = getString(R.string.menu_providers),
             subtitle = "Keys, OAuth & models",
+            accentColor = UiKit.CYAN,
         )
         val gridItems = listOf(
-            DarkSheets.GridOption("copilot", "✨", getString(R.string.menu_copilot), "Silent bar"),
-            DarkSheets.GridOption("wake", "🎙️", getString(R.string.menu_wake_word), "Offline trigger"),
-            DarkSheets.GridOption("tasks", "⏰", getString(R.string.menu_scheduled_tasks), "Auto schedule"),
-            DarkSheets.GridOption("routines", "🎯", getString(R.string.menu_routines), "AI & Record"),
-            DarkSheets.GridOption("memory", "🧠", getString(R.string.menu_memory), "Playbooks"),
-            DarkSheets.GridOption("keep_alive", "🛡️", getString(R.string.menu_keep_alive), "Stay active"),
-            DarkSheets.GridOption("widget", "🧩", getString(R.string.menu_widget), "1×1 launcher"),
-            DarkSheets.GridOption("replay", "↺", getString(R.string.menu_replay_setup), "Setup guide"),
+            DarkSheets.GridOption("copilot", R.drawable.ic_spark, getString(R.string.menu_copilot), "Silent bar", UiKit.CYAN),
+            DarkSheets.GridOption("wake", R.drawable.ic_mic, getString(R.string.menu_wake_word), "Offline trigger", 0xff60a5fa.toInt()),
+            DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
+            DarkSheets.GridOption("routines", R.drawable.ic_menu_routines, getString(R.string.menu_routines), "AI & Record", UiKit.GREEN),
+            DarkSheets.GridOption("memory", R.drawable.ic_menu_memory, getString(R.string.menu_memory), "Playbooks", 0xffa78bfa.toInt()),
+            DarkSheets.GridOption("keep_alive", R.drawable.ic_menu_shield, getString(R.string.menu_keep_alive), "Stay active", 0xff34d399.toInt()),
+            DarkSheets.GridOption("widget", R.drawable.ic_menu_widget, getString(R.string.menu_widget), "1×1 launcher", 0xff94a3b8.toInt()),
+            DarkSheets.GridOption("replay", R.drawable.ic_menu_replay, getString(R.string.menu_replay_setup), "Setup guide", 0xff94a3b8.toInt()),
         )
         val footerItems = listOf(
-            DarkSheets.GridOption("check_update", "↻", "v$currentVer"),
-            DarkSheets.GridOption("github", "↗", "GitHub"),
+            DarkSheets.GridOption("check_update", R.drawable.ic_menu_update, "v$currentVer"),
+            DarkSheets.GridOption("github", R.drawable.ic_menu_code, "GitHub"),
         )
         DarkSheets.showGridMenuSheet(this, getString(R.string.app_name), hero, gridItems, footerItems) { id ->
             when (id) {

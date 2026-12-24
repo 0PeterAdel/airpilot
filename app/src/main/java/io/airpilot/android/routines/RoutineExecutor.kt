@@ -36,6 +36,9 @@ object RoutineExecutor {
         val errors = mutableListOf<String>()
 
         routine.steps.forEachIndexed { idx, step ->
+            val axBefore = ControlAccessibilityService.instance
+            val revBefore = axBefore?.currentUiRevision() ?: 0L
+            val nextHint = routine.steps.getOrNull(idx + 1)?.describe(false).orEmpty()
             val (ok, detail) = try {
                 when (step.type) {
                     RoutineStepType.OPEN_APP -> AppLauncher.openApp(appCtx, step.arg1)
@@ -65,7 +68,18 @@ object RoutineExecutor {
                     RoutineStepType.TYPE_UI,
                     RoutineStepType.SCROLL_UI,
                     -> {
-                        val outcome = runBlocking { DemonstrationReplayer.executeStep(appCtx, step) }
+                        val outcome = runBlocking {
+                            DemonstrationReplayer.executeStep(
+                                appCtx,
+                                step,
+                                DemonstrationReplayer.RoutineContext(
+                                    routineName = routine.name,
+                                    stepIndex = idx,
+                                    totalSteps = routine.steps.size,
+                                    nextStepHint = nextHint,
+                                ),
+                            )
+                        }
                         if (outcome.healedStep != null) {
                             updatedSteps[idx] = outcome.healedStep
                             healedCount++
@@ -80,7 +94,18 @@ object RoutineExecutor {
 
             if (ok) okCount++ else errors += detail
             if (step.type != RoutineStepType.WAIT && idx < routine.steps.lastIndex && step.delayMs > 0L) {
-                runCatching { Thread.sleep(step.delayMs.coerceIn(50L, 2_000L)) }
+                val axAfter = ControlAccessibilityService.instance
+                if (axAfter != null) {
+                    runBlocking {
+                        axAfter.awaitUiSettle(
+                            sinceRevision = revBefore,
+                            minSettleMs = 70L,
+                            maxWaitMs = step.delayMs.coerceIn(120L, 450L),
+                        )
+                    }
+                } else {
+                    runCatching { Thread.sleep(step.delayMs.coerceIn(50L, 450L)) }
+                }
             }
         }
 

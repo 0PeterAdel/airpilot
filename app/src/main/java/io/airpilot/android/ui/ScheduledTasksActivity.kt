@@ -4,30 +4,37 @@
 
 package io.airpilot.android.ui
 
-import android.app.AlertDialog
+import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.Window
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import io.airpilot.android.R
 import io.airpilot.android.scheduler.LockPolicy
@@ -40,6 +47,7 @@ import io.airpilot.android.scheduler.TaskRunStatus
 import io.airpilot.android.scheduler.TaskScheduler
 import io.airpilot.android.service.AgentForegroundService
 import io.airpilot.android.service.ControlAccessibilityService
+import io.airpilot.android.service.KeepAliveService
 import java.util.Locale
 
 /**
@@ -66,6 +74,19 @@ class ScheduledTasksActivity : ComponentActivity() {
     private lateinit var exactBanner: LinearLayout
     private lateinit var tasksContainer: LinearLayout
     private lateinit var emptyState: TextView
+    private var activeSpeechField: EditText? = null
+
+    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        val target = activeSpeechField
+        activeSpeechField = null
+        if (!spoken.isNullOrEmpty() && target != null) {
+            val cur = target.text?.toString().orEmpty().trim()
+            val merged = if (cur.isEmpty()) spoken else "$cur $spoken"
+            target.setText(merged)
+            target.setSelection(merged.length)
+        }
+    }
 
     private val recipes by lazy {
         listOf(
@@ -449,7 +470,25 @@ class ScheduledTasksActivity : ComponentActivity() {
         actionsRow.addView(
             runBtn,
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                marginEnd = UiKit.dp(this@ScheduledTasksActivity, 8)
+                marginEnd = UiKit.dp(this@ScheduledTasksActivity, 6)
+            },
+        )
+        val editBtn = UiKit.pillButton(
+            this,
+            getString(R.string.sched_edit_btn),
+            primary = false,
+            fill = UiKit.SURFACE_ALT,
+            ink = UiKit.TEXT,
+            strokeColor = UiKit.BORDER,
+        ).apply {
+            textSize = 12.5f
+            minHeight = UiKit.dp(this@ScheduledTasksActivity, 36)
+            setOnClickListener { showCreateTaskDialog(existing = task) }
+        }
+        actionsRow.addView(
+            editBtn,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = UiKit.dp(this@ScheduledTasksActivity, 6)
             },
         )
         val deleteBtn = UiKit.pillButton(
@@ -512,30 +551,114 @@ class ScheduledTasksActivity : ComponentActivity() {
         refreshUi()
     }
 
-    private fun showCreateTaskDialog() {
-        var selectedType = ScheduleType.DAILY
-        var selectedLock = LockPolicy.RUN_ON_UNLOCK
-        var selectedHour = 8
-        var selectedMinute = 0
-        var selectedIntervalMin = 60
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(UiKit.SURFACE)
-            setPadding(
-                UiKit.dp(this@ScheduledTasksActivity, 20),
-                UiKit.dp(this@ScheduledTasksActivity, 16),
-                UiKit.dp(this@ScheduledTasksActivity, 20),
-                UiKit.dp(this@ScheduledTasksActivity, 8),
-            )
+    private fun launchVoiceDictation(target: EditText) {
+        activeSpeechField = target
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (isArabicLocale()) "ar-EG" else "en-US")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.sched_field_prompt))
         }
-        val titleField = UiKit.field(this, getString(R.string.sched_field_title))
+        runCatching { speechLauncher.launch(intent) }
+            .onFailure {
+                activeSpeechField = null
+                Toast.makeText(this, getString(R.string.voice_dictate_unavailable), Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun showCreateTaskDialog(existing: ScheduledTask? = null) {
+        var selectedType = existing?.scheduleType ?: ScheduleType.DAILY
+        var selectedLock = existing?.lockPolicy ?: LockPolicy.RUN_ON_UNLOCK
+        var selectedHour = existing?.hourOfDay ?: 8
+        var selectedMinute = existing?.minuteOfHour ?: 0
+        var selectedIntervalMin = existing?.intervalMinutes ?: 60
+
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setGravity(Gravity.BOTTOM)
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                setDimAmount(0.68f)
+            }
+        }
+
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(UiKit.SURFACE)
+                val r = UiKit.dp(this@ScheduledTasksActivity, 24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(maxOf(1, UiKit.dp(this@ScheduledTasksActivity, 1)), UiKit.BORDER)
+            }
+            val hPad = UiKit.dp(this@ScheduledTasksActivity, 20)
+            setPadding(hPad, UiKit.dp(this@ScheduledTasksActivity, 12), hPad, UiKit.dp(this@ScheduledTasksActivity, 22))
+        }
+        shell.addView(
+            View(this).apply {
+                background = UiKit.roundedBg(this@ScheduledTasksActivity, 0xff3b4252.toInt(), 999, 0)
+            },
+            LinearLayout.LayoutParams(UiKit.dp(this, 38), UiKit.dp(this, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 12)
+            },
+        )
+        shell.addView(
+            TextView(this).apply {
+                text = getString(if (existing != null) R.string.sched_edit_title else R.string.sched_new_btn)
+                setTextColor(UiKit.TEXT)
+                textSize = 18f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(0, 0, 0, UiKit.dp(this@ScheduledTasksActivity, 10))
+            },
+        )
+
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val errorBanner = UiKit.caption(this, "").apply {
+            setTextColor(UiKit.AMBER)
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x26f59e0b, 12, 0x55f59e0b)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 12), UiKit.dp(this@ScheduledTasksActivity, 8), UiKit.dp(this@ScheduledTasksActivity, 12), UiKit.dp(this@ScheduledTasksActivity, 8))
+            visibility = View.GONE
+        }
+        container.addView(
+            errorBanner,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 10)
+            },
+        )
+
+        val titleField = UiKit.field(this, getString(R.string.sched_field_title)).apply {
+            setText(existing?.title.orEmpty())
+        }
         val promptField = UiKit.field(this, getString(R.string.sched_field_prompt)).apply {
             isSingleLine = false
             minLines = 2
+            maxLines = 4
+            setText(existing?.prompt.orEmpty())
         }
+        val promptRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        promptRow.addView(promptField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val micBtn = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_mic)
+            imageTintList = ColorStateList.valueOf(UiKit.CYAN)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            contentDescription = getString(R.string.voice_dictate_cd)
+            background = UiKit.roundedBg(this@ScheduledTasksActivity, 0x2222d3ee, 14, 0x4422d3ee)
+            setPadding(UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10), UiKit.dp(this@ScheduledTasksActivity, 10))
+            setOnClickListener { launchVoiceDictation(promptField) }
+        }
+        promptRow.addView(
+            micBtn,
+            LinearLayout.LayoutParams(UiKit.dp(this, 44), UiKit.dp(this, 44)).apply {
+                marginStart = UiKit.dp(this@ScheduledTasksActivity, 8)
+                bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 10)
+            },
+        )
         container.addView(titleField)
-        container.addView(promptField)
+        container.addView(promptRow)
 
         lateinit var typeBtn: LinearLayout
         lateinit var timeBtn: LinearLayout
@@ -630,56 +753,111 @@ class ScheduledTasksActivity : ComponentActivity() {
         val wifiSwitch = Switch(this).apply {
             text = getString(R.string.sched_opt_wifi)
             setTextColor(UiKit.TEXT)
+            isChecked = existing?.requireWifi ?: false
             setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 8), 0, UiKit.dp(this@ScheduledTasksActivity, 4))
         }
         val chargingSwitch = Switch(this).apply {
             text = getString(R.string.sched_opt_charging)
             setTextColor(UiKit.TEXT)
+            isChecked = existing?.requireCharging ?: false
             setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, UiKit.dp(this@ScheduledTasksActivity, 4))
         }
         val quietSwitch = Switch(this).apply {
             text = getString(R.string.sched_opt_quiet)
             setTextColor(UiKit.TEXT)
-            isChecked = true
-            setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, UiKit.dp(this@ScheduledTasksActivity, 4))
+            isChecked = existing != null && existing.quietStartHour >= 0
+            setPadding(0, UiKit.dp(this@ScheduledTasksActivity, 4), 0, UiKit.dp(this@ScheduledTasksActivity, 10))
         }
         container.addView(wifiSwitch)
         container.addView(chargingSwitch)
         container.addView(quietSwitch)
         syncPickers()
 
-        val dialogScroll = ScrollView(this).apply { addView(container) }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.sched_new_btn))
-            .setView(dialogScroll)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(getString(R.string.save)) { _, _ ->
+        val btnsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancelBtn = UiKit.pillButton(this, getString(R.string.cancel), primary = false).apply {
+            setOnClickListener { dialog.dismiss() }
+        }
+        val saveBtn = UiKit.pillButton(this, getString(R.string.save), primary = true).apply {
+            setOnClickListener {
                 val title = titleField.text?.toString().orEmpty().trim()
                 val prompt = promptField.text?.toString().orEmpty().trim()
+                // Validate inline WITHOUT closing the sheet so typed fields are never lost!
                 if (title.isEmpty() || prompt.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.sched_required_fields), Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+                    errorBanner.text = getString(R.string.sched_required_fields)
+                    errorBanner.visibility = View.VISIBLE
+                    if (title.isEmpty()) titleField.requestFocus() else promptField.requestFocus()
+                    return@setOnClickListener
                 }
-                val base = ScheduledTask(
-                    title = title,
-                    prompt = prompt,
-                    scheduleType = selectedType,
-                    hourOfDay = selectedHour,
-                    minuteOfHour = selectedMinute,
-                    intervalMinutes = selectedIntervalMin,
-                    lockPolicy = selectedLock,
-                    requireWifi = wifiSwitch.isChecked,
-                    requireCharging = chargingSwitch.isChecked,
-                    quietStartHour = if (quietSwitch.isChecked) 23 else -1,
-                    quietEndHour = if (quietSwitch.isChecked) 7 else -1,
-                )
+                val base = if (existing != null) {
+                    existing.copy(
+                        title = title,
+                        prompt = prompt,
+                        scheduleType = selectedType,
+                        hourOfDay = selectedHour,
+                        minuteOfHour = selectedMinute,
+                        intervalMinutes = selectedIntervalMin,
+                        lockPolicy = selectedLock,
+                        requireWifi = wifiSwitch.isChecked,
+                        requireCharging = chargingSwitch.isChecked,
+                        quietStartHour = if (quietSwitch.isChecked) 23 else -1,
+                        quietEndHour = if (quietSwitch.isChecked) 7 else -1,
+                    )
+                } else {
+                    ScheduledTask(
+                        title = title,
+                        prompt = prompt,
+                        scheduleType = selectedType,
+                        hourOfDay = selectedHour,
+                        minuteOfHour = selectedMinute,
+                        intervalMinutes = selectedIntervalMin,
+                        lockPolicy = selectedLock,
+                        requireWifi = wifiSwitch.isChecked,
+                        requireCharging = chargingSwitch.isChecked,
+                        quietStartHour = if (quietSwitch.isChecked) 23 else -1,
+                        quietEndHour = if (quietSwitch.isChecked) 7 else -1,
+                    )
+                }
                 val next = ScheduleCalculator.computeNextTriggerMs(base, System.currentTimeMillis())
                 val saved = base.copy(triggerAtMs = next)
                 db.upsert(saved)
-                TaskScheduler.scheduleTask(this, saved)
+                if (saved.enabled) {
+                    TaskScheduler.scheduleTask(this@ScheduledTasksActivity, saved)
+                } else {
+                    TaskScheduler.cancelTask(this@ScheduledTasksActivity, saved.id)
+                }
+                // Keep autonomous background readiness active even when app is closed.
+                KeepAliveService.sync(this@ScheduledTasksActivity)
+                Toast.makeText(
+                    this@ScheduledTasksActivity,
+                    getString(if (existing != null) R.string.sched_updated_toast else R.string.sched_created_toast, saved.title),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                dialog.dismiss()
                 refreshUi()
             }
-            .show()
+        }
+        btnsRow.addView(cancelBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginEnd = UiKit.dp(this@ScheduledTasksActivity, 8)
+        })
+        btnsRow.addView(saveBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        container.addView(btnsRow)
+
+        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val dialogScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            addView(container, MATCH_PARENT, WRAP_CONTENT)
+        }
+        shell.addView(dialogScroll, MATCH_PARENT, WRAP_CONTENT)
+        dialog.setContentView(shell, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+        }
     }
 
     private fun openExactAlarmSettings() {

@@ -350,4 +350,13 @@
     <string name="routines_ai_ex1">Open Wi-Fi settings then open WhatsApp</string>
     <string name="routines_ai_ex2">Mute media and open Clock alarms</string>
     <string name="routines_ai_ex3">Search YouTube for chill lofi music</string>
+
+    <string name="sched_edit_btn">Edit</string>
+    <string name="sched_edit_title">Edit Scheduled Task</string>
+    <string name="sched_updated_toast">Updated “%1$s”</string>
+    <string name="voice_dictate_cd">Dictate with voice</string>
+    <string name="voice_dictate_unavailable">Voice input is not available on this device.</string>
+    <string name="provider_local_title">Local On-Device Model</string>
+    <string name="provider_local_sub">Gemma / GGUF running 100% offline on your phone</string>
+    <string name="provider_local_soon_toast">Local On-Device Models (Gemma / GGUF) are coming soon in v2.0!</string>
 </resources>

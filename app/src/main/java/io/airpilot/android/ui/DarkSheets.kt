@@ -41,6 +41,9 @@ internal object DarkSheets {
         val badgeColor: Int = UiKit.CYAN,
         val badgeBg: Int = 0x2622d3ee,
         val destructive: Boolean = false,
+        val iconRes: Int = 0,
+        val iconTint: Int = UiKit.CYAN,
+        val disabled: Boolean = false,
     )
 
     private fun newSheetDialog(context: Context): Dialog = Dialog(context).apply {
@@ -200,10 +203,34 @@ internal object DarkSheets {
                     val px = UiKit.dp(context, 14)
                     val py = UiKit.dp(context, 12)
                     setPadding(px, py, px, py)
+                    alpha = if (opt.disabled) 0.72f else 1f
                     setOnClickListener {
                         dialog.dismiss()
                         onSelect(opt)
                     }
+                }
+
+                if (opt.iconRes != 0) {
+                    val iconWrap = LinearLayout(context).apply {
+                        gravity = Gravity.CENTER
+                        val tintBg = (opt.iconTint and 0x00ffffff) or 0x1f000000
+                        val tintBorder = (opt.iconTint and 0x00ffffff) or 0x38000000
+                        background = UiKit.roundedBg(context, tintBg, 10, tintBorder)
+                        addView(
+                            ImageView(context).apply {
+                                setImageResource(opt.iconRes)
+                                imageTintList = android.content.res.ColorStateList.valueOf(opt.iconTint)
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            },
+                            LinearLayout.LayoutParams(UiKit.dp(context, 18), UiKit.dp(context, 18)),
+                        )
+                    }
+                    row.addView(
+                        iconWrap,
+                        LinearLayout.LayoutParams(UiKit.dp(context, 34), UiKit.dp(context, 34)).apply {
+                            marginEnd = UiKit.dp(context, 12)
+                        },
+                    )
                 }
 
                 val textCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -371,13 +398,34 @@ internal object DarkSheets {
 
     data class GridOption(
         val id: String,
-        val icon: String,
+        val iconRes: Int,
         val title: String,
         val subtitle: String = "",
         val accentColor: Int = UiKit.CYAN,
     )
 
-    /** Displays a compact Dark OLED 2-column Bento grid menu with hero card & footer pills. */
+    private fun tintedIconBox(
+        context: Context,
+        iconRes: Int,
+        accentColor: Int,
+        boxDp: Int,
+        iconDp: Int,
+    ): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        val tintBg = (accentColor and 0x00ffffff) or 0x1f000000
+        val tintBorder = (accentColor and 0x00ffffff) or 0x3a000000
+        background = UiKit.roundedBg(context, tintBg, 10, tintBorder)
+        addView(
+            ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = android.content.res.ColorStateList.valueOf(accentColor)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(UiKit.dp(context, iconDp), UiKit.dp(context, iconDp)),
+        )
+    }
+
+    /** Displays a compact Dark OLED 2-column Bento grid menu with crisp vector icons. */
     fun showGridMenuSheet(
         context: Context,
         title: String,
@@ -405,10 +453,9 @@ internal object DarkSheets {
             }
         }
         heroCard.addView(
-            TextView(context).apply {
-                text = hero.icon
-                textSize = 20f
-                setPadding(0, 0, UiKit.dp(context, 12), 0)
+            tintedIconBox(context, hero.iconRes, hero.accentColor, 38, 20),
+            LinearLayout.LayoutParams(UiKit.dp(context, 38), UiKit.dp(context, 38)).apply {
+                marginEnd = UiKit.dp(context, 12)
             },
         )
         val heroCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -468,17 +515,16 @@ internal object DarkSheets {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 topRow.addView(
-                    TextView(context).apply {
-                        text = opt.icon
-                        textSize = 16f
-                        setPadding(0, 0, UiKit.dp(context, 7), 0)
+                    tintedIconBox(context, opt.iconRes, opt.accentColor, 28, 15),
+                    LinearLayout.LayoutParams(UiKit.dp(context, 28), UiKit.dp(context, 28)).apply {
+                        marginEnd = UiKit.dp(context, 8)
                     },
                 )
                 topRow.addView(
                     TextView(context).apply {
                         text = opt.title
                         setTextColor(UiKit.TEXT)
-                        textSize = 13.5f
+                        textSize = 13f
                         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
@@ -494,7 +540,7 @@ internal object DarkSheets {
                             textSize = 11f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
-                            setPadding(0, UiKit.dp(context, 3), 0, 0)
+                            setPadding(0, UiKit.dp(context, 4), 0, 0)
                         },
                     )
                 }
@@ -516,28 +562,42 @@ internal object DarkSheets {
             )
         }
 
-        // Compact footer pills
+        // Compact footer vector pills
         if (footerItems.isNotEmpty()) {
             val footer = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, UiKit.dp(context, 4), 0, 0)
             }
             footerItems.forEachIndexed { idx, opt ->
-                val pill = UiKit.pillButton(
-                    context,
-                    "${opt.icon} ${opt.title}",
-                    primary = false,
-                    fill = UiKit.SURFACE_ALT,
-                    ink = UiKit.MUTED,
-                    strokeColor = UiKit.BORDER,
-                ).apply {
-                    textSize = 12f
-                    minHeight = UiKit.dp(context, 38)
+                val pill = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    background = UiKit.roundedBg(context, UiKit.SURFACE_ALT, 999, UiKit.BORDER)
+                    setPadding(UiKit.dp(context, 12), UiKit.dp(context, 9), UiKit.dp(context, 12), UiKit.dp(context, 9))
                     setOnClickListener {
                         dialog.dismiss()
                         onSelect(opt.id)
                     }
                 }
+                pill.addView(
+                    ImageView(context).apply {
+                        setImageResource(opt.iconRes)
+                        imageTintList = android.content.res.ColorStateList.valueOf(UiKit.MUTED)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(UiKit.dp(context, 15), UiKit.dp(context, 15)).apply {
+                        marginEnd = UiKit.dp(context, 6)
+                    },
+                )
+                pill.addView(
+                    TextView(context).apply {
+                        text = opt.title
+                        setTextColor(UiKit.MUTED)
+                        textSize = 12f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        maxLines = 1
+                    },
+                )
                 footer.addView(
                     pill,
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {

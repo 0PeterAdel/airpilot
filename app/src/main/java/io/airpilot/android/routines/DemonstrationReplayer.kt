@@ -38,9 +38,16 @@ import kotlin.coroutines.resume
  *   persists the healed selector back into SQLite so the next replay is 0-token offline again.
  */
 object DemonstrationReplayer {
-    private const val MAX_POLL_MS = 2_400L
-    private const val POLL_INTERVAL_MS = 220L
+    private const val MAX_POLL_MS = 1_500L
+    private const val POLL_INTERVAL_MS = 120L
     private const val MAX_NODES = 380
+
+    data class RoutineContext(
+        val routineName: String = "",
+        val stepIndex: Int = 0,
+        val totalSteps: Int = 1,
+        val nextStepHint: String = "",
+    )
 
     data class StepOutcome(
         val ok: Boolean,
@@ -48,7 +55,11 @@ object DemonstrationReplayer {
         val healedStep: RoutineStep? = null,
     )
 
-    suspend fun executeStep(context: Context, step: RoutineStep): StepOutcome {
+    suspend fun executeStep(
+        context: Context,
+        step: RoutineStep,
+        routineCtx: RoutineContext = RoutineContext(),
+    ): StepOutcome {
         val service = ControlAccessibilityService.instance
             ?: return StepOutcome(false, "Enable AirPilot Controls to replay UI steps")
         val selector = step.selector ?: UiSelector(
@@ -97,7 +108,7 @@ object DemonstrationReplayer {
         }
 
         // Tier 4: AI Self-Healing Fallback (only when offline Tiers 1–3 fail!)
-        return attemptSelfHealing(context, service, step, selector)
+        return attemptSelfHealing(context, service, step, selector, routineCtx)
     }
 
     private suspend fun performOnNode(
@@ -164,6 +175,7 @@ object DemonstrationReplayer {
         service: ControlAccessibilityService,
         step: RoutineStep,
         selector: UiSelector,
+        routineCtx: RoutineContext,
     ): StepOutcome {
         val cfg = runCatching { ProviderStore(context).load() }.getOrNull()
             ?: return StepOutcome(false, "Step not found (no AI provider)")
@@ -189,6 +201,12 @@ object DemonstrationReplayer {
             appendLine("Prefer tap_element(id) or find_and_tap(label) or tap(x,y) on the 0..1000 grid or press_key(back).")
         }
         val userPrompt = buildString {
+            if (routineCtx.routineName.isNotBlank()) {
+                appendLine("Routine: ${routineCtx.routineName} (step ${routineCtx.stepIndex + 1}/${routineCtx.totalSteps})")
+            }
+            if (routineCtx.nextStepHint.isNotBlank()) {
+                appendLine("Upcoming step: ${routineCtx.nextStepHint}")
+            }
             appendLine("App: $pkg")
             appendLine("Expected step: ${step.describe(false)}")
             appendLine("Recorded selector: id=${selector.resourceId}, text=${selector.text}, desc=${selector.contentDesc}, parent=${selector.parentHint}, pos=(${selector.normX},${selector.normY})")

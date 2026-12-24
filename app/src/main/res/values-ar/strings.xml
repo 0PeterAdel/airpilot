@@ -350,4 +350,13 @@
     <string name="routines_ai_ex1">افتح إعدادات الواي فاي ثم افتح واتساب</string>
     <string name="routines_ai_ex2">اكتم الصوت وافتح المنبه</string>
     <string name="routines_ai_ex3">ابحث في يوتيوب عن موسيقى هادئة</string>
+
+    <string name="sched_edit_btn">تعديل</string>
+    <string name="sched_edit_title">تعديل المهمة المجدولة</string>
+    <string name="sched_updated_toast">تم تحديث «%1$s»</string>
+    <string name="voice_dictate_cd">إملاء بالصوت</string>
+    <string name="voice_dictate_unavailable">الإدخال الصوتي غير متوفر على هذا الجهاز.</string>
+    <string name="provider_local_title">نموذج محلي على الهاتف</string>
+    <string name="provider_local_sub">Gemma / GGUF يعمل أوفلاين 100% على جهازك</string>
+    <string name="provider_local_soon_toast">النماذج المحلية على الهاتف (Gemma / GGUF) قادمة قريباً في v2.0!</string>
 </resources>
