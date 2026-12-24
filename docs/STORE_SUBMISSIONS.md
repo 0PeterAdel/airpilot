@@ -27,6 +27,7 @@ Verified release metadata for publishing and verifying **AirPilot** (`io.airpilo
 | Android Compatibility | Android 11–16 (`minSdk = 30`, `targetSdk = 36`, `compileSdk = 37`), `arm64-v8a`, `armeabi-v7a` |
 | Fastlane Metadata | `fastlane/metadata/android/en-US/` and `fastlane/metadata/android/ar/` |
 | Store Icon (`512x512` PNG) | `fastlane/metadata/android/en-US/images/icon.png` |
+| Feature Graphic (`1024x500` PNG) | `fastlane/metadata/android/en-US/images/featureGraphic.png` |
 | Phone Screenshots (PNG) | `fastlane/metadata/android/en-US/images/phoneScreenshots/` |
 
 ---
@@ -145,5 +146,6 @@ Use these exact values across **Uptodown**, **Samsung Galaxy Store**, **Xiaomi G
 - **Full Description (EN):** see `fastlane/metadata/android/en-US/full_description.txt`
 - **Short / Full Description (AR):** see `fastlane/metadata/android/ar/`
 - **Icon (`512x512` PNG):** `fastlane/metadata/android/en-US/images/icon.png`
+- **Feature Graphic (`1024x500` PNG):** `fastlane/metadata/android/en-US/images/featureGraphic.png`
 - **Screenshots (PNG):** `fastlane/metadata/android/en-US/images/phoneScreenshots/1_welcome.png` .. `5_accessibility.png`
 - **Signing Cert SHA-256:** `77:F0:D3:90:22:53:B1:33:36:29:F0:01:93:08:37:CD:EA:AF:D3:D4:83:64:A9:FD:75:4D:AD:7E:E3:30:3F:6C`
