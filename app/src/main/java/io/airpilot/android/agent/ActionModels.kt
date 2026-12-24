@@ -155,6 +155,26 @@ sealed class AgentAction {
         override val typeName = "cancel_scheduled_task"
     }
 
+    data class RunRoutine(val query: String) : AgentAction() {
+        override val typeName = "run_routine"
+    }
+
+    data class SaveRoutine(
+        val name: String,
+        val triggerPhrases: List<String> = emptyList(),
+        val steps: List<io.airpilot.android.routines.RoutineStep> = emptyList(),
+    ) : AgentAction() {
+        override val typeName = "save_routine"
+    }
+
+    data object ListRoutines : AgentAction() {
+        override val typeName = "list_routines"
+    }
+
+    data class DeleteRoutine(val query: String) : AgentAction() {
+        override val typeName = "delete_routine"
+    }
+
     data class Wait(val ms: Long) : AgentAction() {
         override val typeName = "wait"
     }
@@ -375,6 +395,37 @@ object ActionParser {
                 val q = obj.optString("query", obj.optString("title", obj.optString("id", ""))).trim()
                 if (q.isNotEmpty()) AgentAction.CancelScheduledTask(q) else null
             }
+            "run_routine", "start_routine", "activate_routine" -> {
+                val q = obj.optString("query", obj.optString("name", "")).trim()
+                if (q.isNotEmpty()) AgentAction.RunRoutine(q) else null
+            }
+            "save_routine", "create_routine" -> {
+                val name = obj.optString("name", obj.optString("title", "")).trim()
+                val triggersArr = obj.optJSONArray("triggers")
+                val triggers = if (triggersArr != null) {
+                    List(triggersArr.length()) { idx -> triggersArr.optString(idx).trim() }.filter { it.isNotEmpty() }
+                } else {
+                    emptyList()
+                }
+                val stepsArr = obj.optJSONArray("steps")
+                val steps = if (stepsArr != null) {
+                    buildList {
+                        for (i in 0 until minOf(stepsArr.length(), 8)) {
+                            stepsArr.optJSONObject(i)?.let {
+                                add(io.airpilot.android.routines.RoutineStep.fromJson(it))
+                            }
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+                if (name.isNotEmpty() && steps.isNotEmpty()) AgentAction.SaveRoutine(name, triggers, steps) else null
+            }
+            "list_routines" -> AgentAction.ListRoutines
+            "delete_routine", "remove_routine" -> {
+                val q = obj.optString("query", obj.optString("name", obj.optString("id", ""))).trim()
+                if (q.isNotEmpty()) AgentAction.DeleteRoutine(q) else null
+            }
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -429,6 +480,10 @@ object ActionParser {
         put(tool("schedule_task", "Schedule an autonomous recurring or one-time task on the phone (e.g., hourly checks, daily morning briefings, weekly jobs, or delayed reminders) with smart lock-screen handling.", mapOf("title" to prop("string", "Short task title"), "prompt" to prop("string", "Exact instruction AirPilot will run when triggered"), "schedule_type" to prop("string", "once, interval, daily, or weekly"), "time_of_day" to prop("string", "HH:MM (24h) for daily/weekly schedules"), "interval_minutes" to prop("integer", "Minutes between runs for interval (15..1440, e.g. 60 for hourly)"), "days_of_week" to prop("string", "English/Arabic days for weekly (e.g. 'mon,wed,fri' or 'الأحد,الخميس')"), "delay_minutes" to prop("integer", "Delay in minutes from now for one-time tasks"), "lock_policy" to prop("string", "run_on_unlock (default), notify_only, or skip_if_locked"), "require_wifi" to prop("boolean", "Only run when on Wi-Fi"), "min_battery_pct" to prop("integer", "Skip below this battery % unless charging (default 15)")), listOf("title", "prompt")))
         put(tool("list_scheduled_tasks", "List all scheduled tasks with their schedule, lock policy, and latest run status.", emptyMap(), emptyList()))
         put(tool("cancel_scheduled_task", "Cancel and delete scheduled tasks matching a title, keyword, or ID.", mapOf("query" to prop("string", "Task title, keyword, or ID")), listOf("query")))
+        put(tool("run_routine", "Execute a saved offline multi-step routine locally with 0 extra tokens (e.g. 'Work Mode', 'Sleep Mode', 'وضع النوم').", mapOf("query" to prop("string", "Routine name or trigger phrase")), listOf("query")))
+        put(tool("save_routine", "Save a reusable offline multi-step routine (open_app, open_settings, web_search, open_url, device_shortcut, press_key, wait).", mapOf("name" to prop("string", "Routine name"), "triggers" to JSONObject().put("type", "ARRAY").put("description", "Optional trigger phrases").put("items", prop("string", "Phrase")), "steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered steps (1..8)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("type", prop("string", "open_app|open_settings|web_search|open_url|device_shortcut|press_key|wait")).put("arg1", prop("string", "Primary arg")).put("arg2", prop("string", "Optional arg")).put("delay_ms", prop("integer", "Delay ms"))).put("required", JSONArray().put("type")))), listOf("name", "steps")))
+        put(tool("list_routines", "List all saved offline routines.", emptyMap(), emptyList()))
+        put(tool("delete_routine", "Delete a saved routine matching a name or ID.", mapOf("query" to prop("string", "Routine name or ID")), listOf("query")))
         put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
     }
 

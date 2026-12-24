@@ -84,6 +84,11 @@
             android:label="@string/sched_title" />
 
         <activity
+            android:name=".ui.RoutinesActivity"
+            android:exported="false"
+            android:label="@string/routines_title" />
+
+        <activity
             android:name=".widget.WidgetStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"

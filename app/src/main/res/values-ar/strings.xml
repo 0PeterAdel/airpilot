@@ -252,4 +252,32 @@
     <string name="sched_action_skip">تخطّي</string>
     <string name="cancel">إلغاء</string>
     <string name="save">حفظ</string>
+
+    <string name="menu_routines">الروتينات المحفوظة</string>
+    <string name="menu_routines_sub">أوامر متعددة الخطوات أوفلاين (0 توكن)</string>
+    <string name="routines_title">الروتينات المحفوظة</string>
+    <string name="routines_subtitle">نفّذ سلسلة خطوات محلياً في أقل من نصف ثانية بدون توكنات وبدون إنترنت.</string>
+    <string name="routines_starters_title">روتينات جاهزة بضغطة واحدة</string>
+    <string name="routines_list_title">روتيناتك</string>
+    <string name="routines_empty">لا توجد روتينات محفوظة بعد.\nاضغط على روتين جاهز بالأعلى أو أنشئ واحداً!</string>
+    <string name="routines_steps_badge">%1$d خطوات · 0 توكن</string>
+    <string name="routines_zero_token_badge">0 توكن</string>
+    <string name="routines_run_btn">تشغيل</string>
+    <string name="routines_schedule_btn">جدولة</string>
+    <string name="routines_saved_toast">تم حفظ روتين «%1$s»</string>
+    <string name="routines_scheduled_toast">تمت جدولة «%1$s» يومياً الساعة 08:00</string>
+    <string name="routines_starter_work">وضع الشغل</string>
+    <string name="routines_starter_sleep">وضع النوم</string>
+    <string name="routines_starter_drive">وضع القيادة</string>
+    <string name="routines_starter_morning">ملخص الصباح</string>
+    <string name="routines_field_name">اسم الروتين (مثال: وضع الشغل)</string>
+    <string name="routines_field_trigger">عبارة التشغيل الصوتي (اختياري)</string>
+    <string name="routines_field_step1">الخطوة 1 (مثال: WhatsApp أو wifi)</string>
+    <string name="routines_field_step2">الخطوة 2 (اختياري)</string>
+    <string name="routines_step_open_app">فتح تطبيق</string>
+    <string name="routines_step_settings">فتح إعدادات</string>
+    <string name="routines_step_search">بحث ويب</string>
+    <string name="routines_step_shortcut">اختصار جهاز</string>
+    <string name="routines_pick_step">اختر نوع الخطوة</string>
+    <string name="routines_required">أدخل اسم الروتين والخطوة الأولى على الأقل.</string>
 </resources>
