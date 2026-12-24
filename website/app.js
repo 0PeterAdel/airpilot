@@ -11,10 +11,10 @@
 (() => {
   "use strict";
 
-  const HASH_V140 = "4edf5756949c1ad6c622ba1a402a597b4ca87fe12b7164acbe88bf4c2a9198ea";
+  const HASH_V150 = "4068e10c7941d29eaf8aa9f9fa712e4879389b622bb71712d47f9c4171c00d76";
   const ADB_COMMANDS = {
-    unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.4.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V140}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
-    win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.4.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
+    unix: `curl -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.5.0/AirPilot.apk" -o ~/Downloads/AirPilot.apk && echo "${HASH_V150}  $HOME/Downloads/AirPilot.apk" | sha256sum -c - && adb install -r ~/Downloads/AirPilot.apk`,
+    win: `curl.exe -fL "https://github.com/0PeterAdel/airpilot/releases/download/v1.5.0/AirPilot.apk" -o "$env:USERPROFILE\\Downloads\\AirPilot.apk"; if ($?) { adb install -r "$env:USERPROFILE\\Downloads\\AirPilot.apk" }`,
   };
 
   const I18N = {
@@ -91,7 +91,7 @@
       chat_mina: "Mina Nabil",
       chat_mina_msg: "Check the PR screenshot",
       chat_ops: "Cloud Ops",
-      chat_ops_msg: "Release v1.4.0 verified",
+      chat_ops_msg: "Release v1.5.0 verified",
       wa_nav_chats: "Chats",
       wa_nav_updates: "Updates",
       wa_nav_calls: "Calls",
@@ -199,12 +199,12 @@
       cmp_privacy_ap: "Apache 2.0 · CI-signed · 0/68 VT",
       cmp_privacy_paid: "Closed source",
       cmp_privacy_heavy: "MIT open source",
-      install_title: "Install and verify v1.4.0.",
+      install_title: "Install and verify v1.5.0.",
       install_sub:
         "One signed universal APK for Android 11 through 16. Verify its SHA-256 checksum or install directly via ADB.",
       inst_apk_title: "Install directly on Android",
-      inst_apk_desc: "Download the signed release binary (12.45 MB, incl. offline ONNX Wake Word) directly from GitHub Releases.",
-      inst_apk_btn: "Download AirPilot v1.4.0",
+      inst_apk_desc: "Download the signed release binary (12.54 MB, incl. offline ONNX Wake Word) directly from GitHub Releases.",
+      inst_apk_btn: "Download AirPilot v1.5.0",
       copy_sha: "Copy SHA-256",
       copy_cmd: "Copy command",
       copied: "Copied",
@@ -223,7 +223,7 @@
       faq_sub: "Answers on free API keys, Play Protect, security, and device compatibility.",
       faq_ask_link: "Ask on GitHub Discussions",
       closing_title: "Your phone, on voice.",
-      closing_meta: "Android 11–16 · v1.4.0",
+      closing_meta: "Android 11–16 · v1.5.0",
       closing_notes: "Release notes",
       faq_1_q: "Is AirPilot really free to run?",
       faq_1_a:
@@ -239,7 +239,7 @@
         "One universal APK supports Android 11 through Android 16 (API 30–36). On Android 13+, AirPilot uses the native Accessibility InputMethod bridge; on Android 11–12, it automatically falls back to <code>ACTION_SET_TEXT</code> and <code>ACTION_IME_ENTER</code>.",
       faq_5_q: "Why does Accessibility disconnect on Xiaomi / HyperOS?",
       faq_5_a:
-        "Aggressive OEM task killers can drop Accessibility binders when clearing Recents. AirPilot v1.4.0 includes built-in <strong>Always-Ready Standby + Recents Shield</strong> (skips Clear All X automatically) plus optional 0.1s <strong><code>WRITE_SECURE_SETTINGS</code> / Shizuku</strong> auto-heal. Also keep Battery on <strong>No restrictions</strong> and enable <strong>Autostart</strong>.",
+        "Aggressive OEM task killers can drop Accessibility binders when clearing Recents. AirPilot v1.5.0 includes built-in <strong>Always-Ready Standby + Recents Shield</strong> (skips Clear All X automatically) plus optional 0.1s <strong><code>WRITE_SECURE_SETTINGS</code> / Shizuku</strong> auto-heal. Also keep Battery on <strong>No restrictions</strong> and enable <strong>Autostart</strong>.",
       faq_6_q: "Can I contribute a provider or translation?",
       faq_6_a:
         "Yes! Check our open <a href=\"https://github.com/0PeterAdel/airpilot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22\" target=\"_blank\" rel=\"noopener noreferrer\">good first issues</a> and <a href=\"https://github.com/0PeterAdel/airpilot/blob/main/CONTRIBUTING.md\" target=\"_blank\" rel=\"noopener noreferrer\">CONTRIBUTING.md</a>. Every PR automatically runs unit tests, Android Lint, and builds a downloadable debug APK.",
@@ -322,7 +322,7 @@
       chat_mina: "مينا نبيل",
       chat_mina_msg: "شوف لقطة الشاشة في الـ PR",
       chat_ops: "العمليات السحابية",
-      chat_ops_msg: "تم التحقق من v1.4.0",
+      chat_ops_msg: "تم التحقق من v1.5.0",
       wa_nav_chats: "الدردشات",
       wa_nav_updates: "التحديثات",
       wa_nav_calls: "المكالمات",
@@ -430,12 +430,12 @@
       cmp_privacy_ap: "Apache 2.0 · موقّع · 0/68 VT",
       cmp_privacy_paid: "مغلق المصدر",
       cmp_privacy_heavy: "MIT مفتوح المصدر",
-      install_title: "التثبيت والتحقق من v1.4.0.",
+      install_title: "التثبيت والتحقق من v1.5.0.",
       install_sub:
         "ملف APK واحد موقّع يدعم أندرويد 11 حتى 16 — تحقّق من بصمة SHA-256 أو ثبّته فورًا عبر ADB.",
       inst_apk_title: "التثبيت المباشر على أندرويد",
-      inst_apk_desc: "حمّل النسخة الموقّعة (12.45 MB، شاملة محرك Wake Word الأوفلاين) مباشرة من صفحة GitHub Releases.",
-      inst_apk_btn: "تحميل AirPilot v1.4.0",
+      inst_apk_desc: "حمّل النسخة الموقّعة (12.54 MB، شاملة محرك Wake Word الأوفلاين) مباشرة من صفحة GitHub Releases.",
+      inst_apk_btn: "تحميل AirPilot v1.5.0",
       copy_sha: "نسخ SHA-256",
       copy_cmd: "نسخ الأمر",
       copied: "تم النسخ",
@@ -454,7 +454,7 @@
       faq_sub: "إجابات حول المفاتيح المجانية وPlay Protect والأمان وتوافق الأجهزة.",
       faq_ask_link: "اسأل في GitHub Discussions",
       closing_title: "هاتفك، بصوتك.",
-      closing_meta: "أندرويد 11–16 · v1.4.0",
+      closing_meta: "أندرويد 11–16 · v1.5.0",
       closing_notes: "ملاحظات الإصدار",
       faq_1_q: "هل AirPilot مجاني فعلًا؟",
       faq_1_a:
@@ -470,7 +470,7 @@
         "ملف APK واحد موحّد يدعم أندرويد 11 حتى 16 (API 30–36). يستخدم جسر InputMethod الأصيل على أندرويد 13+ ويعود تلقائيًا إلى <code>ACTION_SET_TEXT</code> و<code>ACTION_IME_ENTER</code> على أندرويد 11–12.",
       faq_5_q: "لماذا تتوقف الخدمة أحيانًا على Xiaomi / HyperOS؟",
       faq_5_a:
-        "أنظمة التوفير القوية قد توقف ربط Accessibility عند تنظيف التطبيقات الأخيرة. يضم AirPilot v1.4.0 حماية مدمجة <strong>وضع الاستعداد الدائم + درع Recents Shield</strong> (يتجاوز زر المسح X تلقائيًا) وخيار إصلاح فوري خلال 0.1 ثانية عبر <strong><code>WRITE_SECURE_SETTINGS</code> / Shizuku</strong>. واحرص أيضًا على ضبط البطارية على <strong>بلا قيود</strong> وتفعيل <strong>التشغيل التلقائي</strong>.",
+        "أنظمة التوفير القوية قد توقف ربط Accessibility عند تنظيف التطبيقات الأخيرة. يضم AirPilot v1.5.0 حماية مدمجة <strong>وضع الاستعداد الدائم + درع Recents Shield</strong> (يتجاوز زر المسح X تلقائيًا) وخيار إصلاح فوري خلال 0.1 ثانية عبر <strong><code>WRITE_SECURE_SETTINGS</code> / Shizuku</strong>. واحرص أيضًا على ضبط البطارية على <strong>بلا قيود</strong> وتفعيل <strong>التشغيل التلقائي</strong>.",
       faq_6_q: "هل يمكنني المساهمة بمزوّد جديد أو ترجمة؟",
       faq_6_a:
         "بكل سرور! راجع <a href=\"https://github.com/0PeterAdel/airpilot/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22\" target=\"_blank\" rel=\"noopener noreferrer\">good first issues</a> وملف <a href=\"https://github.com/0PeterAdel/airpilot/blob/main/CONTRIBUTING.md\" target=\"_blank\" rel=\"noopener noreferrer\">CONTRIBUTING.md</a>. كل PR يشغّل الاختبارات والـ Lint تلقائيًا.",
