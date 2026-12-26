@@ -46,6 +46,8 @@
     <symbol id="ic-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="ic-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
     <symbol id="ic-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="ic-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></symbol>
+    <symbol id="ic-volume-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
     <symbol id="ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
     <symbol id="ic-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></symbol>
     <symbol id="ic-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z"/><circle cx="12" cy="12.5" r="3.2"/></symbol>
@@ -248,37 +250,37 @@
             <div class="section-head demo-head">
               <h2 id="demo-title" class="section-title" data-i18n="demo_title">Four states.<br>One clear HUD.</h2>
               <p class="section-sub" data-i18n="demo_sub">
-                Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.2.0.
+                Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.5.0.
               </p>
             </div>
 
             <div class="state-list" role="group" aria-label="Demo video chapters">
               <button class="state-tab" type="button" id="tab-listening" data-state="listening" data-time="0" aria-selected="true" aria-pressed="true">
-                <span class="state-name" data-i18n="state_listening_title">0:00 · Voice &amp; YouTube</span>
-                <span class="state-desc" data-i18n="state_listening_desc">Taps the AirPilot Orb, opens YouTube directly, searches lo-fi beats, and skips the ad hands-free.</span>
+                <span class="state-name" data-i18n="state_listening_title">0:00 · Wake Word &amp; Voice Match</span>
+                <span class="state-desc" data-i18n="state_listening_desc">Enrolls a custom wake phrase locally with Silero VAD v5 and 96-D voiceprint lock, then opens on the home screen.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" type="button" id="tab-acting" data-state="acting" data-time="65" aria-selected="false" aria-pressed="false">
-                <span class="state-name" data-i18n="state_acting_title">1:05 · Maps Deep-Link</span>
-                <span class="state-desc" data-i18n="state_acting_desc">Jumps directly into Google Maps for “coffee near me” with live local pins — zero home-screen swiping.</span>
+              <button class="state-tab" type="button" id="tab-acting" data-state="acting" data-time="21" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_acting_title">0:21 · YouTube &amp; Auto-Update</span>
+                <span class="state-desc" data-i18n="state_acting_desc">Opens YouTube hands-free, skips the ad, plays music, and previews the SHA-256-verified v1.5.0 update and Bento menu.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" type="button" id="tab-memory" data-state="memory" data-time="75" aria-selected="false" aria-pressed="false">
-                <span class="state-name" data-i18n="state_memory_title">1:15 · Control on X</span>
-                <span class="state-desc" data-i18n="state_memory_desc">Scrolls X, taps with the live Cyan Glider cursor, and keeps the floating Acting… HUD pill clear on top.</span>
+              <button class="state-tab" type="button" id="tab-memory" data-state="memory" data-time="91" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_memory_title">1:31 · X Control &amp; Timer</span>
+                <span class="state-desc" data-i18n="state_memory_desc">Scrolls X with the live Cyan Glider cursor, types a reply, and launches a 2-minute Clock timer directly.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
 
-              <button class="state-tab" type="button" id="tab-shield" data-state="shield" data-time="95" aria-selected="false" aria-pressed="false">
-                <span class="state-name" data-i18n="state_shield_title">1:35 · Timer &amp; Stop</span>
-                <span class="state-desc" data-i18n="state_shield_desc">Launches an instant 2-minute Android Clock timer via device_shortcut and ends cleanly with 1-tap Stop.</span>
+              <button class="state-tab" type="button" id="tab-shield" data-state="shield" data-time="131" aria-selected="false" aria-pressed="false">
+                <span class="state-name" data-i18n="state_shield_title">2:11 · Gmail &amp; Screen AirPilot</span>
+                <span class="state-desc" data-i18n="state_shield_desc">Composes a bilingual email in Gmail, translates it via the floating Screen AirPilot overlay, and stops cleanly.</span>
                 <span class="state-progress" aria-hidden="true"><span class="state-progress-fill"></span></span>
               </button>
             </div>
 
-            <p class="demo-meta-note" data-i18n="demo_badge">Real unedited recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.2.0</p>
+            <p class="demo-meta-note" data-i18n="demo_badge">Real recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.5.0</p>
             <p class="sim-feedback demo-stop-feedback" id="hud-stop-feedback" aria-live="polite"></p>
           </div>
 
@@ -299,7 +301,7 @@
                     playsinline
                     preload="metadata"
                     poster="assets/airpilot-demo-poster.webp"
-                    aria-label="AirPilot v1.2.0 real Android 15 voice and vision demo"
+                    aria-label="AirPilot v1.5.0 real Android 15 voice and vision demo"
                   >
                     <source src="assets/airpilot-demo.mp4" type="video/mp4" />
                   </video>
@@ -308,6 +310,10 @@
             </div>
 
             <!-- Quiet corner playback controls matching studio plinth aesthetic -->
+            <button class="plinth-ctrl plinth-ctrl-top-end" id="demo-mute-toggle" type="button" aria-pressed="true" aria-label="Unmute video">
+              <svg class="icon-sm" aria-hidden="true"><use id="demo-mute-icon" href="#ic-volume-off"/></svg>
+            </button>
+
             <button class="plinth-ctrl plinth-ctrl-start" id="demo-replay-btn" type="button" aria-label="Replay video">
               <svg class="icon-sm" aria-hidden="true"><use href="#ic-replay"/></svg>
             </button>
