@@ -46,23 +46,25 @@
       sat_mem_sub: "0 cloud sync",
       demo_title: "Four states.<br>One clear HUD.",
       demo_sub:
-        "Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.2.0.",
-      demo_badge: "Real unedited recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.2.0",
+        "Click any chapter below to jump to that moment in this real Android 15 recording of AirPilot v1.5.0.",
+      demo_badge: "Real recording · Xiaomi Android 15 (HyperOS) · AirPilot v1.5.0",
       demo_pause: "Pause",
       demo_play: "Play",
       demo_replay_aria: "Replay video",
-      state_listening_title: "0:00 · Voice & YouTube",
+      demo_mute_aria: "Mute video",
+      demo_unmute_aria: "Unmute video",
+      state_listening_title: "0:00 · Wake Word & Voice Match",
       state_listening_desc:
-        "Taps the AirPilot Orb, opens YouTube directly, searches lo-fi beats, and skips the ad hands-free.",
-      state_acting_title: "1:05 · Maps Deep-Link",
+        "Enrolls a custom wake phrase locally with Silero VAD v5 and 96-D voiceprint lock, then opens on the home screen.",
+      state_acting_title: "0:21 · YouTube & Auto-Update",
       state_acting_desc:
-        "Jumps directly into Google Maps for “coffee near me” with live local pins — zero home-screen swiping.",
-      state_memory_title: "1:15 · Control on X",
+        "Opens YouTube hands-free, skips the ad, plays music, and previews the SHA-256-verified v1.5.0 update and Bento menu.",
+      state_memory_title: "1:31 · X Control & Timer",
       state_memory_desc:
-        "Scrolls X, taps with the live Cyan Glider cursor, and keeps the floating Acting… HUD pill clear on top.",
-      state_shield_title: "1:35 · Timer & Stop",
+        "Scrolls X with the live Cyan Glider cursor, types a reply, and launches a 2-minute Clock timer directly.",
+      state_shield_title: "2:11 · Gmail & Screen AirPilot",
       state_shield_desc:
-        "Launches an instant 2-minute Android Clock timer via device_shortcut and ends cleanly with 1-tap Stop.",
+        "Composes a bilingual email in Gmail, translates it via the floating Screen AirPilot overlay, and stops cleanly.",
       hud_listening: "Listening…",
       hud_acting: "Acting…",
       hud_memory: "Memory recalled",
@@ -277,23 +279,25 @@
       sat_mem_sub: "صفر مزامنة سحابية",
       demo_title: "أربع حالات.<br>شريط تحكم واحد واضح.",
       demo_sub:
-        "اضغط على أي فصل للانتقال فوراً إلى تلك اللحظة في هذا التسجيل الحقيقي لـ AirPilot v1.2.0 على أندرويد 15.",
-      demo_badge: "تسجيل حقيقي من هاتف Xiaomi أندرويد 15 (HyperOS) · AirPilot v1.2.0",
+        "اضغط على أي فصل للانتقال فوراً إلى تلك اللحظة في هذا التسجيل الحقيقي لـ AirPilot v1.5.0 على أندرويد 15.",
+      demo_badge: "تسجيل حقيقي من هاتف Xiaomi أندرويد 15 (HyperOS) · AirPilot v1.5.0",
       demo_pause: "إيقاف",
       demo_play: "تشغيل",
       demo_replay_aria: "إعادة تشغيل الفيديو",
-      state_listening_title: "0:00 · الصوت ويوتيوب",
+      demo_mute_aria: "كتم الصوت",
+      demo_unmute_aria: "تشغيل الصوت",
+      state_listening_title: "0:00 · كلمة التنبيه والبصمة الصوتية",
       state_listening_desc:
-        "يضغط الأورب ويفتح يوتيوب مباشرة، يبحث عن موسيقى هادئة ويتخطى الإعلان بدون لمس الشاشة.",
-      state_acting_title: "1:05 · بحث خرائط فوري",
+        "يسجّل عبارة استيقاظ مخصصة محلياً عبر Silero VAD v5 وبصمة 96-D، ثم يظهر على الشاشة الرئيسية.",
+      state_acting_title: "0:21 · يوتيوب والتحديث التلقائي",
       state_acting_desc:
-        "يقفز مباشرة إلى خرائط جوجل للبحث عن أقرب كافيه بنتائج فورية وبدون تقليب الشاشة.",
-      state_memory_title: "1:15 · تحكم مباشر داخل X",
+        "يفتح يوتيوب ويتخطى الإعلان بدون لمس الشاشة، ويعرض تحديث v1.5.0 المحقّق ببصمة SHA-256 والقائمة الجديدة.",
+      state_memory_title: "1:31 · التحكم في X والمؤقت",
       state_memory_desc:
-        "يتصفح X وينقر بمؤشر AirPilot السماوي الحي مع بقاء شريط الحالة العائم واضحاً في الأعلى.",
-      state_shield_title: "1:35 · مؤقت فوري وإيقاف",
+        "يتصفح X بمؤشر AirPilot السماوي الحي، يكتب رداً، ويطلق مؤقت دقيقتين مباشرةً.",
+      state_shield_title: "2:11 · Gmail وScreen AirPilot",
       state_shield_desc:
-        "يضبط مؤقت دقيقتين فوراً عبر اختصار النظام ويُنهي الجلسة بضغطة واحدة على Stop.",
+        "يكتب بريداً ثنائي اللغة في Gmail، يترجمه عبر شريط Screen AirPilot العائم، وينهي الجلسة بنقرة واحدة.",
       hud_listening: "أستمع إليك…",
       hud_acting: "جارٍ التنفيذ…",
       hud_memory: "تم استدعاء الذاكرة",
@@ -483,10 +487,10 @@
   };
 
   const DEMO_CHAPTERS = [
-    { state: "listening", start: 0, end: 65 },
-    { state: "acting", start: 65, end: 75 },
-    { state: "memory", start: 75, end: 95 },
-    { state: "shield", start: 95, end: 121.4 },
+    { state: "listening", start: 0, end: 21 },
+    { state: "acting", start: 21, end: 91 },
+    { state: "memory", start: 91, end: 131 },
+    { state: "shield", start: 131, end: 175.6 },
   ];
 
   let currentLang = "en";
@@ -508,6 +512,8 @@
   const demoPlayToggle = document.getElementById("demo-play-toggle");
   const demoPlayIcon = document.getElementById("demo-play-icon");
   const demoPlayLabel = document.getElementById("demo-play-label");
+  const demoMuteToggle = document.getElementById("demo-mute-toggle");
+  const demoMuteIcon = document.getElementById("demo-mute-icon");
   const demoStepLabel = document.getElementById("demo-step-label");
   const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
   const stateTabs = Array.from(document.querySelectorAll(".state-tab"));
@@ -549,6 +555,15 @@
     return 0;
   }
 
+  function syncDemoMuteToggle() {
+    const muted = demoVideo ? demoVideo.muted : true;
+    if (demoMuteToggle) {
+      demoMuteToggle.setAttribute("aria-pressed", muted ? "true" : "false");
+      demoMuteToggle.setAttribute("aria-label", muted ? t("demo_unmute_aria") : t("demo_mute_aria"));
+    }
+    if (demoMuteIcon) demoMuteIcon.setAttribute("href", muted ? "#ic-volume-off" : "#ic-volume");
+  }
+
   function syncDemoPlayToggle() {
     const paused = demoVideo ? demoVideo.paused : demoUserPaused;
     if (demoPhone) demoPhone.setAttribute("data-paused", paused ? "true" : "false");
@@ -556,10 +571,11 @@
     if (demoPlayIcon) demoPlayIcon.setAttribute("href", paused ? "#ic-play" : "#ic-pause");
     if (demoPlayLabel) demoPlayLabel.textContent = paused ? t("demo_play") : t("demo_pause");
     if (demoReplayBtn) demoReplayBtn.setAttribute("aria-label", t("demo_replay_aria"));
+    syncDemoMuteToggle();
   }
 
   function updateDemoTimeline() {
-    const total = (demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0) ? demoVideo.duration : 121.4;
+    const total = (demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0) ? demoVideo.duration : 175.6;
     const now = demoVideo ? demoVideo.currentTime : 0;
     const idx = getChapterForTime(now);
     const ch = DEMO_CHAPTERS[idx];
@@ -748,6 +764,14 @@
         demoVideo.pause();
       }
       syncDemoPlayToggle();
+    });
+  }
+
+  if (demoMuteToggle) {
+    demoMuteToggle.addEventListener("click", () => {
+      if (!demoVideo) return;
+      demoVideo.muted = !demoVideo.muted;
+      syncDemoMuteToggle();
     });
   }
 

@@ -843,6 +843,12 @@ html[dir="rtl"] .state-progress-fill {
   inset-inline-end: 18px;
 }
 
+.plinth-ctrl-top-end {
+  top: 18px;
+  bottom: auto;
+  inset-inline-end: 18px;
+}
+
 .plinth-status {
   position: absolute;
   bottom: 24px;

@@ -34,11 +34,11 @@
 
 <p align="center">
   <a href="https://0peteradel.github.io/airpilot/#demo">
-    <img src="docs/media/airpilot-demo.gif" width="280" alt="AirPilot v1.2.0 real Android 15 demo — YouTube search, Google Maps coffee near me, X control, and instant 2-minute timer">
+    <img src="docs/media/airpilot-demo.gif" width="280" alt="AirPilot v1.5.0 real Android 15 demo — Wake Word &amp; Voice Match, YouTube hands-free, v1.5.0 Bento menu, X control, 2-minute timer, and Screen AirPilot Translate over Gmail">
   </a>
 </p>
 <p align="center">
-  <a href="https://0peteradel.github.io/airpilot/#demo"><strong>Watch full 2-minute HD demo on the website ↗</strong></a> ·
+  <a href="https://0peteradel.github.io/airpilot/#demo"><strong>Watch full ~3-minute HD demo on the website ↗</strong></a> ·
   <a href="https://0peteradel.github.io/airpilot/assets/airpilot-demo.mp4">Direct MP4</a>
 </p>
 
