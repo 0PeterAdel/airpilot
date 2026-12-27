@@ -1,18 +1,40 @@
 {
   "name": "airpilot-root-mcp-bridge",
-  "version": "1.6.0-beta.1",
+  "display_name": "Root MCP + ngrok Bridge",
+  "version": "1.6.0-beta.2",
+  "enabled": false,
+  "root_broker_mode": "su_c",
+  "supported_broker_modes": [
+    "su_c",
+    "shizuku_fallback"
+  ],
+  "ngrok_port": 4040,
+  "max_payload_bytes": 4194304,
+  "audit_log_path": "files/root_mcp_audit.jsonl",
   "transport": {
     "bind": "127.0.0.1",
     "port": 8765,
     "auth": "bearer",
-    "tunnel": "ngrok"
+    "reject_query_token": true,
+    "tunnel": "ngrok",
+    "endpoints": {
+      "health": "/health",
+      "mcp": "/mcp",
+      "sse": "/sse",
+      "tools": "/tools",
+      "tools_call": "/tools/call"
+    }
   },
   "root": {
     "requires_toggle": true,
     "broker": "su -c",
-    "audit_log": true
+    "max_timeout_sec": 120,
+    "destructive_guardrails": true,
+    "audit_log": true,
+    "sha256_integrity": true
   },
   "tools": [
+    "health",
     "device.shell_su",
     "device.fs_list",
     "device.fs_read",

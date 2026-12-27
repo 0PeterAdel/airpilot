@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -90,6 +91,12 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:label="@string/routines_title" />
+
+        <activity
+            android:name=".ui.McpBridgeActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="@string/mcp_bridge_title" />
 
         <activity
             android:name=".ui.SpotlightCopilotActivity"
@@ -176,6 +183,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps AirPilot Accessibility Controls alive across OEM task cleaners when Always-Ready Standby is enabled." />
+        </service>
+
+        <service
+            android:name=".bridge.RootMcpBridgeService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse|dataSync">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the local AirPilot Root MCP bridge server on 127.0.0.1:8765 and supervises the ngrok tunnel while user-enabled." />
         </service>
 
         <service

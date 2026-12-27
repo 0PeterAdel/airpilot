@@ -879,7 +879,13 @@ class MainActivity : ComponentActivity() {
             DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
             DarkSheets.GridOption("memory", R.drawable.ic_menu_memory, getString(R.string.menu_memory), "Playbooks", 0xffa78bfa.toInt()),
             DarkSheets.GridOption("keep_alive", R.drawable.ic_menu_shield, getString(R.string.menu_keep_alive), "Stay active", 0xff34d399.toInt()),
-            DarkSheets.GridOption("mcp", R.drawable.ic_menu_mcp, getString(R.string.menu_mcp), "SOON", 0xff64748b.toInt()),
+            DarkSheets.GridOption(
+                "mcp",
+                R.drawable.ic_menu_mcp,
+                getString(R.string.menu_mcp),
+                if (io.airpilot.android.bridge.RootMcpBridgeService.isRunning) "LIVE" else "Root + ngrok",
+                if (io.airpilot.android.bridge.RootMcpBridgeService.isRunning) UiKit.GREEN else UiKit.CYAN,
+            ),
             DarkSheets.GridOption("widget", R.drawable.ic_menu_widget, getString(R.string.menu_widget), "1×1 launcher", 0xff94a3b8.toInt()),
             DarkSheets.GridOption("replay", R.drawable.ic_menu_replay, getString(R.string.menu_replay_setup), "Setup guide", 0xff94a3b8.toInt()),
         )
@@ -905,7 +911,7 @@ class MainActivity : ComponentActivity() {
                 "tasks" -> startActivity(Intent(this, ScheduledTasksActivity::class.java))
                 "routines" -> startActivity(Intent(this, RoutinesActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
-                "mcp" -> Toast.makeText(this, getString(R.string.menu_mcp_soon_toast), Toast.LENGTH_SHORT).show()
+                "mcp" -> startActivity(Intent(this, McpBridgeActivity::class.java))
                 "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
                 "check_update" -> {
                     Toast.makeText(this, getString(R.string.update_checking), Toast.LENGTH_SHORT).show()
