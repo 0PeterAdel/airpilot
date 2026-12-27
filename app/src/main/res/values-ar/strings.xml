@@ -466,13 +466,17 @@
     <string name="mcp_ngrok_domain_auto">رابط HTTPS عشوائي</string>
     <string name="mcp_edit_btn">تعديل</string>
     <string name="mcp_clear_btn">مسح</string>
-    <string name="mcp_ngrok_domain_label">الدومين الثابت (اختياري)</string>
-    <string name="mcp_ngrok_domain_hint">مثال: my-phone.ngrok-free.app</string>
+    <string name="mcp_ngrok_domain_label">الدومين الثابت (موصى به — لا يتغير بعد إعادة التشغيل)</string>
+    <string name="mcp_ngrok_domain_hint">مثال: my-phone.ngrok-free.dev أو .ngrok-free.app</string>
     <string name="mcp_save_ngrok_btn">حفظ حساب ngrok</string>
     <string name="mcp_paste_token_btn">لصق التوكن</string>
     <string name="mcp_get_ngrok_token_btn">احصل على توكن مجاني</string>
+    <string name="mcp_get_ngrok_domain_btn">احصل على دومين مجاني</string>
+    <string name="mcp_set_domain_btn">تعيين دومين ثابت</string>
+    <string name="mcp_static_domain_locked">دومين ثابت مفعّل · يبقى كما هو بعد إعادة التشغيل</string>
+    <string name="mcp_random_url_warn">يستخدم حالياً رابطاً عشوائياً يتغير عند كل إعادة تشغيل. احصل على دومينك الثابت المجاني من ngrok حتى لا ينقطع ربط ChatGPT.</string>
     <string name="mcp_token_required_toast">أدخل رمز ngrok Authtoken أولاً</string>
-    <string name="mcp_invalid_domain_toast">أدخل دومين صحيح مثل my-phone.ngrok-free.app</string>
+    <string name="mcp_invalid_domain_toast">أدخل دومين صحيح مثل my-phone.ngrok-free.dev أو my-phone.ngrok-free.app</string>
     <string name="mcp_step2_title">٢. محرك نفق ngrok</string>
     <string name="mcp_step2_sub">تحميل تلقائي بضغطة واحدة (%1$s) لملف ngrok الرسمي، يُحفظ تلقائياً داخل التطبيق بدون أي مسار يدوي.</string>
     <string name="mcp_step2_ready">محرك ngrok الرسمي مثبت وجاهز.</string>
@@ -488,6 +492,8 @@
     <string name="mcp_root_denied_generic">الروت موجود لكن صلاحية Superuser محجوبة (error=13). امنح AirPilot صلاحية الروت في Magisk أو KernelSU أو APatch ثم اضغط فحص الروت.</string>
     <string name="mcp_open_root_mgr_btn">فتح %1$s</string>
     <string name="mcp_step4_title">٤. تشغيل الجسر والنفق</string>
+    <string name="mcp_chatgpt_tip">في ChatGPT (chatgpt.com/plugins): الصق الرابط أعلاه، واختر Authentication → OAuth (وليس OAuth or no authentication)، ثم الصق Bearer Token عند طلب تسجيل الدخول.</string>
+    <string name="mcp_recent_requests_label">آخر الطلبات الواردة (مباشر)</string>
     <string name="mcp_toggle_bridge_sub">يشغّل خادم MCP المحلي الدائم على 127.0.0.1:8765</string>
     <string name="mcp_toggle_root_sub">يفعّل أدوات الروت المعزولة (الإيقاف يعيد 403 فوراً)</string>
     <string name="mcp_toggle_ngrok_sub">ينشر الجسر عبر رابط HTTPS مع إعادة اتصال تلقائية</string>

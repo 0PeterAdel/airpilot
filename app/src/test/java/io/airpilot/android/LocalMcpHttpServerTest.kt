@@ -283,7 +283,7 @@ class LocalMcpHttpServerTest {
         assertTrue("Expected root_mcp_bridge.json asset", assetFile.exists())
         val desc = PluginRegistry.parseManifest(assetFile.readText(Charsets.UTF_8))
         assertEquals("airpilot-root-mcp-bridge", desc.name)
-        assertEquals("1.6.0-beta.6", desc.version)
+        assertEquals("1.6.0-beta.7", desc.version)
         assertFalse(desc.enabledByDefault)
         assertEquals(RootBrokerMode.SU_C, desc.rootBrokerMode)
         assertEquals("127.0.0.1", desc.bindHost)
@@ -294,7 +294,7 @@ class LocalMcpHttpServerTest {
     }
 
     @Test
-    fun oauth21DiscoveryDcrPkceDoublePostAndTokenRotationWorkEndToEnd() {
+    fun oauth21DiscoveryDcrPkceDoublePostRestartSurvivalAndTokenRotationWorkEndToEnd() {
         val currentMasterToken = java.util.concurrent.atomic.AtomicReference(RootBridgeConfigStore.generateBearerToken())
         val broker = RootBroker(
             isRootEnabled = { true },
@@ -311,11 +311,13 @@ class LocalMcpHttpServerTest {
         )
         val noRedirectClient = client.newBuilder().followRedirects(false).build()
         server.start()
+        var issuedAccessToken = ""
+        var issuedRefreshToken = ""
         try {
             val base = "http://127.0.0.1:${server.boundPort}"
-            val forwardedHost = "demo-airpilot.ngrok-free.app"
+            val forwardedHost = "demo-airpilot.ngrok-free.dev"
 
-            // 1. Unauthenticated POST /mcp returns 401 with RFC 9728 WWW-Authenticate resource_metadata
+            // 1. Unauthenticated POST /mcp returns 401 with RFC 9728 WWW-Authenticate resource_metadata & scope
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/mcp")
@@ -327,6 +329,7 @@ class LocalMcpHttpServerTest {
                 assertEquals(401, resp.code)
                 val wwwAuth = resp.header("WWW-Authenticate").orEmpty()
                 assertTrue(wwwAuth.contains("resource_metadata=\"https://$forwardedHost/.well-known/oauth-protected-resource\""))
+                assertTrue(wwwAuth.contains("scope=\"mcp:tools\""))
             }
 
             // 2. Protected resource metadata (RFC 9728) works unauthenticated
@@ -344,7 +347,7 @@ class LocalMcpHttpServerTest {
                 assertEquals("https://$forwardedHost", prm.getJSONArray("authorization_servers").getString(0))
             }
 
-            // 3. Authorization server metadata (RFC 8414) advertises PKCE S256 & DCR
+            // 3. Authorization server metadata (RFC 8414 + RFC 9207) advertises PKCE S256, DCR & iss
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/.well-known/oauth-authorization-server")
@@ -360,6 +363,7 @@ class LocalMcpHttpServerTest {
                 assertEquals("https://$forwardedHost/oauth/token", asm.getString("token_endpoint"))
                 assertEquals("https://$forwardedHost/oauth/register", asm.getString("registration_endpoint"))
                 assertEquals("S256", asm.getJSONArray("code_challenge_methods_supported").getString(0))
+                assertTrue(asm.getBoolean("authorization_response_iss_parameter_supported"))
             }
 
             // 4. Dynamic Client Registration (RFC 7591)
@@ -402,11 +406,13 @@ class LocalMcpHttpServerTest {
                 assertEquals(401, resp.code)
             }
 
-            // 6. Authorize POST with valid AirPilot Bearer Token redirects 302 with code & state
+            // 6. Authorize POST with valid AirPilot Bearer Token redirects 302 with code, state & RFC 9207 iss
             val goodAuthForm = "client_id=$clientId&redirect_uri=${java.net.URLEncoder.encode(callbackUri, "UTF-8")}&state=xyz&code_challenge=$challenge&code_challenge_method=S256&bearer_token=${currentMasterToken.get()}"
             val redirectLocation = noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/oauth/authorize")
+                    .header("Host", forwardedHost)
+                    .header("X-Forwarded-Proto", "https")
                     .post(goodAuthForm.toRequestBody(formType))
                     .build(),
             ).execute().use { resp ->
@@ -416,19 +422,23 @@ class LocalMcpHttpServerTest {
             assertTrue(redirectLocation.startsWith("$callbackUri?"))
             val queryParams = io.airpilot.android.bridge.McpOAuth2Manager.parseFormUrlEncoded(redirectLocation.substringAfter('?'))
             assertEquals("xyz", queryParams["state"])
+            assertEquals("https://$forwardedHost", queryParams["iss"])
             val code = queryParams["code"]!!
 
             // 7. Token exchange + ChatGPT Double-POST deduplication
             val tokenForm = "grant_type=authorization_code&code=$code&code_verifier=$verifier&redirect_uri=${java.net.URLEncoder.encode(callbackUri, "UTF-8")}"
-            val accessToken1 = noRedirectClient.newCall(
+            val tokenObj1 = noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/oauth/token")
                     .post(tokenForm.toRequestBody(formType))
                     .build(),
             ).execute().use { resp ->
                 assertEquals(200, resp.code)
-                JSONObject(resp.body!!.string()).getString("access_token")
+                JSONObject(resp.body!!.string())
             }
+            issuedAccessToken = tokenObj1.getString("access_token")
+            issuedRefreshToken = tokenObj1.getString("refresh_token")
+
             val accessToken2 = noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/oauth/token")
@@ -438,13 +448,13 @@ class LocalMcpHttpServerTest {
                 assertEquals(200, resp.code)
                 JSONObject(resp.body!!.string()).getString("access_token")
             }
-            assertEquals(accessToken1, accessToken2)
+            assertEquals(issuedAccessToken, accessToken2)
 
             // 8. Issued OAuth access_token works on POST /mcp (initialize & notifications/initialized)
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/mcp")
-                    .header("Authorization", "Bearer $accessToken1")
+                    .header("Authorization", "Bearer $issuedAccessToken")
                     .post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""".toRequestBody(jsonType))
                     .build(),
             ).execute().use { resp ->
@@ -456,24 +466,146 @@ class LocalMcpHttpServerTest {
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/mcp")
-                    .header("Authorization", "Bearer $accessToken1")
+                    .header("Authorization", "Bearer $issuedAccessToken")
                     .post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""".toRequestBody(jsonType))
                     .build(),
             ).execute().use { resp ->
                 assertEquals(202, resp.code)
             }
+        } finally {
+            server.stop()
+        }
 
-            // 9. Rotating master Bearer Token immediately revokes OAuth access_token
+        // 9. Simulate full process restart: brand new LocalMcpHttpServer with same master token still accepts OAuth access & refresh tokens
+        val restartedServer = LocalMcpHttpServer(
+            bindHost = "127.0.0.1",
+            requestedPort = 0,
+            tokenProvider = { currentMasterToken.get() },
+            rootBroker = broker,
+            isRootEnabled = { true },
+        )
+        restartedServer.start()
+        try {
+            val base2 = "http://127.0.0.1:${restartedServer.boundPort}"
+            val formType = "application/x-www-form-urlencoded".toMediaType()
+
+            noRedirectClient.newCall(
+                Request.Builder()
+                    .url("$base2/mcp")
+                    .header("Authorization", "Bearer $issuedAccessToken")
+                    .post("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""".toRequestBody(jsonType))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+
+            noRedirectClient.newCall(
+                Request.Builder()
+                    .url("$base2/oauth/token")
+                    .post("grant_type=refresh_token&refresh_token=$issuedRefreshToken".toRequestBody(formType))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertTrue(JSONObject(resp.body!!.string()).getString("access_token").startsWith("ap_at1."))
+            }
+
+            // 10. Rotating master Bearer Token immediately revokes both OAuth access_token and refresh_token
             currentMasterToken.set(RootBridgeConfigStore.generateBearerToken())
             noRedirectClient.newCall(
                 Request.Builder()
-                    .url("$base/mcp")
-                    .header("Authorization", "Bearer $accessToken1")
-                    .post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""".toRequestBody(jsonType))
+                    .url("$base2/mcp")
+                    .header("Authorization", "Bearer $issuedAccessToken")
+                    .post("""{"jsonrpc":"2.0","id":4,"method":"tools/list"}""".toRequestBody(jsonType))
                     .build(),
             ).execute().use { resp ->
                 assertEquals(401, resp.code)
             }
+
+            noRedirectClient.newCall(
+                Request.Builder()
+                    .url("$base2/oauth/token")
+                    .post("grant_type=refresh_token&refresh_token=$issuedRefreshToken".toRequestBody(formType))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(400, resp.code)
+            }
+        } finally {
+            restartedServer.stop()
+        }
+    }
+
+    @Test
+    fun http11ExpectContinueHeadCaseInsensitiveBearerAndRequestLogWork() {
+        val token = RootBridgeConfigStore.generateBearerToken()
+        val logged = java.util.concurrent.CopyOnWriteArrayList<io.airpilot.android.bridge.BridgeRequestLogEntry>()
+        val broker = RootBroker(isRootEnabled = { true })
+        val server = LocalMcpHttpServer(
+            bindHost = "127.0.0.1",
+            requestedPort = 0,
+            tokenProvider = { token },
+            rootBroker = broker,
+            isRootEnabled = { true },
+            onRequestLogged = { logged.add(it) },
+        )
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.boundPort}"
+
+            // 1. HEAD on OAuth metadata returns 200 with empty body
+            client.newCall(Request.Builder().url("$base/.well-known/oauth-protected-resource").head().build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals("", resp.body!!.string())
+            }
+
+            // 2. Lowercase "bearer" scheme is accepted per RFC 9110
+            client.newCall(
+                Request.Builder()
+                    .url("$base/tools")
+                    .header("Authorization", "bearer $token")
+                    .get()
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+
+            // 3. GET /mcp without Accept: text/event-stream returns 405 Method Not Allowed
+            client.newCall(
+                Request.Builder()
+                    .url("$base/mcp")
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(405, resp.code)
+            }
+
+            // 4. Expect: 100-continue receives 100 Continue then 200 OK
+            val payload = """{"jsonrpc":"2.0","id":9,"method":"ping"}"""
+            val payloadBytes = payload.toByteArray(Charsets.UTF_8)
+            java.net.Socket("127.0.0.1", server.boundPort).use { sock ->
+                sock.soTimeout = 5_000
+                val out = sock.getOutputStream()
+                val headerReq = buildString {
+                    append("POST /mcp HTTP/1.1\r\n")
+                    append("Host: 127.0.0.1:${server.boundPort}\r\n")
+                    append("Authorization: Bearer $token\r\n")
+                    append("Content-Type: application/json\r\n")
+                    append("Expect: 100-continue\r\n")
+                    append("Content-Length: ${payloadBytes.size}\r\n\r\n")
+                }
+                out.write(headerReq.toByteArray(Charsets.ISO_8859_1))
+                out.flush()
+                out.write(payloadBytes)
+                out.flush()
+                val rawResp = sock.getInputStream().bufferedReader(Charsets.UTF_8).readText()
+                assertTrue("Expected 100 Continue prefix, got: $rawResp", rawResp.startsWith("HTTP/1.1 100 Continue\r\n\r\n"))
+                assertTrue("Expected 200 OK JSON-RPC response, got: $rawResp", rawResp.contains("HTTP/1.1 200 OK") && rawResp.contains("\"id\":9"))
+            }
+
+            assertTrue(logged.any { it.method == "HEAD" && it.path == "/.well-known/oauth-protected-resource" && it.statusCode == 200 })
+            assertTrue(logged.any { it.method == "GET" && it.path == "/mcp" && it.statusCode == 405 })
+            assertTrue(logged.any { it.method == "POST" && it.path == "/mcp" && it.statusCode == 200 })
         } finally {
             server.stop()
         }

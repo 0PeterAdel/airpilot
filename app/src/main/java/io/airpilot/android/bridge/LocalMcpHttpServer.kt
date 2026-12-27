@@ -42,6 +42,13 @@ data class AuthCheckResult(
     val error: String? = null,
 )
 
+data class BridgeRequestLogEntry(
+    val timestampMs: Long,
+    val method: String,
+    val path: String,
+    val statusCode: Int,
+)
+
 /**
  * Local-only HTTP + SSE + OAuth 2.1 MCP server bound strictly to loopback (`127.0.0.1:8765`).
  *
@@ -54,11 +61,11 @@ data class AuthCheckResult(
  * - Explicitly rejects any token passed in the query string (`?token=...`, `?access_token=...`)
  *   with `401 Unauthorized`.
  * - Publishes RFC 9728 (`/.well-known/oauth-protected-resource`), RFC 8414
- *   (`/.well-known/oauth-authorization-server`), and RFC 7591 (`/oauth/register`) metadata plus
- *   OAuth 2.1 PKCE (`/oauth/authorize`, `/oauth/token`) so ChatGPT (`chatgpt.com/plugins`),
+ *   (`/.well-known/oauth-authorization-server`), RFC 9207 (`iss`), and RFC 7591 (`/oauth/register`)
+ *   metadata plus OAuth 2.1 PKCE (`/oauth/authorize`, `/oauth/token`) so ChatGPT (`chatgpt.com/plugins`),
  *   Claude, and Cursor connect seamlessly out of the box.
  * - Decodes both `Content-Length` and HTTP/1.1 `Transfer-Encoding: chunked` request bodies,
- *   enforcing `maxPayloadBytes` (`413 Payload Too Large` on overflow).
+ *   responds to `Expect: 100-continue`, and enforces `maxPayloadBytes` (`413 Payload Too Large`).
  */
 class LocalMcpHttpServer(
     private val bindHost: String = RootBridgeConfig.DEFAULT_BIND_HOST,
@@ -69,8 +76,9 @@ class LocalMcpHttpServer(
     private val brokerModeProvider: () -> RootBrokerMode = { RootBrokerMode.SU_C },
     private val ngrokStatusProvider: () -> NgrokStatus = { NgrokStatus() },
     private val maxPayloadBytes: Int = RootBridgeConfig.DEFAULT_MAX_PAYLOAD_BYTES,
-    private val serverVersion: String = "1.6.0-beta.4",
+    private val serverVersion: String = "1.6.0-beta.7",
     internal val oauthManager: McpOAuth2Manager = McpOAuth2Manager(masterTokenProvider = tokenProvider),
+    private val onRequestLogged: (BridgeRequestLogEntry) -> Unit = {},
 ) {
     companion object {
         private const val MAX_HEADER_BYTES = 32 * 1024
@@ -86,7 +94,7 @@ class LocalMcpHttpServer(
         )
         private val CORS_HEADERS = mapOf(
             "Access-Control-Allow-Origin" to "*",
-            "Access-Control-Allow-Methods" to "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Methods" to "GET, POST, DELETE, HEAD, OPTIONS",
             "Access-Control-Allow-Headers" to "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, ngrok-skip-browser-warning",
             "Access-Control-Expose-Headers" to "Mcp-Session-Id, WWW-Authenticate",
             "Access-Control-Max-Age" to "86400",
@@ -135,14 +143,14 @@ class LocalMcpHttpServer(
                     error = "Missing Authorization: Bearer <token> header.",
                 )
             }
-            if (!authHeader.startsWith("Bearer ", ignoreCase = false)) {
+            if (!authHeader.startsWith("Bearer ", ignoreCase = true)) {
                 return AuthCheckResult(
                     authorized = false,
                     statusCode = 401,
                     error = "Invalid Authorization scheme; expected Bearer token.",
                 )
             }
-            val provided = authHeader.removePrefix("Bearer ").trim()
+            val provided = authHeader.substring(7).trim()
             if (provided.isEmpty() || !tokenValidator(provided)) {
                 return AuthCheckResult(
                     authorized = false,
@@ -274,24 +282,31 @@ class LocalMcpHttpServer(
             val output = sock.getOutputStream()
 
             val parsed = try {
-                readHttpRequest(input)
+                readHttpRequest(input, output)
             } catch (tooLarge: PayloadTooLargeException) {
                 writeJsonResponse(output, 413, JSONObject().put("error", tooLarge.message))
+                logRequest("?", "?", 413)
                 return
             } catch (_: Throwable) {
                 writeJsonResponse(output, 400, JSONObject().put("error", "Malformed HTTP request"))
+                logRequest("?", "?", 400)
                 return
             } ?: return
 
+            val headOnly = parsed.method == "HEAD"
+
             if (parsed.method == "OPTIONS") {
                 writeRawResponse(output, 204, "text/plain; charset=utf-8", ByteArray(0), CORS_HEADERS)
+                logRequest(parsed.method, parsed.path, 204)
                 return
             }
 
             val origin = resolvePublicOrigin(parsed.headers)
 
             // Public RFC 9728 / RFC 8414 / RFC 7591 / OAuth 2.1 endpoints (unauthenticated per MCP spec).
-            if (handlePublicOAuthRoutes(parsed, origin, output)) {
+            val oauthStatus = handlePublicOAuthRoutes(parsed, origin, output, headOnly)
+            if (oauthStatus != null) {
+                logRequest(parsed.method, parsed.path, oauthStatus)
                 return
             }
 
@@ -299,7 +314,7 @@ class LocalMcpHttpServer(
                 oauthManager.isValidAccessToken(provided)
             }
             if (!auth.authorized) {
-                val wwwAuth = "Bearer realm=\"airpilot-mcp\", resource_metadata=\"$origin/.well-known/oauth-protected-resource\""
+                val wwwAuth = "Bearer realm=\"airpilot-mcp\", resource_metadata=\"$origin/.well-known/oauth-protected-resource\", scope=\"mcp:tools\""
                 writeJsonResponse(
                     output = output,
                     statusCode = auth.statusCode,
@@ -307,80 +322,136 @@ class LocalMcpHttpServer(
                         .put("error", auth.error ?: "Unauthorized")
                         .put("code", 401),
                     extraHeaders = mapOf("WWW-Authenticate" to wwwAuth),
+                    headOnly = headOnly,
                 )
+                logRequest(parsed.method, parsed.path, auth.statusCode)
                 return
             }
 
             when {
-                parsed.method == "GET" && (parsed.path == "/sse" || parsed.path == "/mcp") -> handleSseStream(sock, output)
+                parsed.method == "GET" && parsed.path == "/sse" -> {
+                    logRequest(parsed.method, parsed.path, 200)
+                    handleSseStream(sock, output)
+                }
+                parsed.method == "GET" && parsed.path == "/mcp" -> {
+                    val accept = parsed.headers["accept"].orEmpty().lowercase()
+                    if (accept.contains("text/event-stream")) {
+                        logRequest(parsed.method, parsed.path, 200)
+                        handleSseStream(sock, output)
+                    } else {
+                        writeJsonResponse(
+                            output,
+                            405,
+                            JSONObject().put("error", "Use POST /mcp for JSON-RPC or send Accept: text/event-stream for SSE."),
+                            extraHeaders = mapOf("Allow" to "POST, GET, DELETE, HEAD, OPTIONS"),
+                        )
+                        logRequest(parsed.method, parsed.path, 405)
+                    }
+                }
+                headOnly && (parsed.path == "/mcp" || parsed.path == "/health" || parsed.path == "/tools") -> {
+                    writeRawResponse(output, 200, "application/json; charset=utf-8", ByteArray(0), CORS_HEADERS, headOnly = true)
+                    logRequest(parsed.method, parsed.path, 200)
+                }
                 parsed.method == "DELETE" && parsed.path == "/mcp" -> {
                     writeJsonResponse(output, 200, JSONObject().put("ok", true))
+                    logRequest(parsed.method, parsed.path, 200)
                 }
                 parsed.method == "GET" && parsed.path == "/health" -> {
                     val res = executeTool("health", JSONObject())
                     writeJsonResponse(output, res.httpStatus, res.payload)
+                    logRequest(parsed.method, parsed.path, res.httpStatus)
                 }
                 parsed.method == "GET" && parsed.path == "/tools" -> {
                     writeJsonResponse(output, 200, JSONObject().put("tools", buildToolsManifest()))
+                    logRequest(parsed.method, parsed.path, 200)
                 }
-                parsed.method == "POST" && parsed.path == "/tools/call" -> handleRestToolCall(parsed, output)
-                parsed.method == "POST" && (parsed.path == "/mcp" || parsed.path == "/") -> handleMcpJsonRpc(parsed, output)
-                else -> writeJsonResponse(
-                    output,
-                    404,
-                    JSONObject().put("error", "Not found: ${parsed.method} ${parsed.path}"),
-                )
+                parsed.method == "POST" && parsed.path == "/tools/call" -> {
+                    val status = handleRestToolCall(parsed, output)
+                    logRequest(parsed.method, parsed.path, status)
+                }
+                parsed.method == "POST" && (parsed.path == "/mcp" || parsed.path == "/") -> {
+                    val status = handleMcpJsonRpc(parsed, output)
+                    logRequest(parsed.method, parsed.path, status)
+                }
+                else -> {
+                    writeJsonResponse(
+                        output,
+                        404,
+                        JSONObject().put("error", "Not found: ${parsed.method} ${parsed.path}"),
+                        headOnly = headOnly,
+                    )
+                    logRequest(parsed.method, parsed.path, 404)
+                }
             }
         }
     }
 
-    private fun handlePublicOAuthRoutes(req: HttpRequest, origin: String, output: OutputStream): Boolean {
+    private fun logRequest(method: String, path: String, statusCode: Int) {
+        runCatching {
+            onRequestLogged(
+                BridgeRequestLogEntry(
+                    timestampMs = System.currentTimeMillis(),
+                    method = method,
+                    path = path.take(96),
+                    statusCode = statusCode,
+                ),
+            )
+        }
+    }
+
+    private fun handlePublicOAuthRoutes(
+        req: HttpRequest,
+        origin: String,
+        output: OutputStream,
+        headOnly: Boolean,
+    ): Int? {
         val path = req.path.trimEnd('/').ifEmpty { "/" }
+        val isGetOrHead = req.method == "GET" || headOnly
         when {
-            req.method == "GET" && (
+            isGetOrHead && (
                 path == "/.well-known/oauth-protected-resource" ||
                     path == "/.well-known/oauth-protected-resource/mcp"
                 ) -> {
-                writeJsonResponse(output, 200, oauthManager.protectedResourceMetadata(origin))
-                return true
+                writeJsonResponse(output, 200, oauthManager.protectedResourceMetadata(origin), headOnly = headOnly)
+                return 200
             }
-            req.method == "GET" && (
+            isGetOrHead && (
                 path == "/.well-known/oauth-authorization-server" ||
                     path == "/.well-known/oauth-authorization-server/mcp" ||
                     path == "/.well-known/openid-configuration" ||
                     path == "/.well-known/openid-configuration/mcp"
                 ) -> {
-                writeJsonResponse(output, 200, oauthManager.authorizationServerMetadata(origin))
-                return true
+                writeJsonResponse(output, 200, oauthManager.authorizationServerMetadata(origin), headOnly = headOnly)
+                return 200
             }
             req.method == "POST" && (path == "/oauth/register" || path == "/register") -> {
                 val res = oauthManager.handleRegister(String(req.body, Charsets.UTF_8))
                 writeOAuthResult(output, res)
-                return true
+                return res.statusCode
             }
-            req.method == "GET" && (path == "/oauth/authorize" || path == "/authorize") -> {
+            isGetOrHead && (path == "/oauth/authorize" || path == "/authorize") -> {
                 val res = oauthManager.handleAuthorizeGet(req.query)
-                writeOAuthResult(output, res)
-                return true
+                writeOAuthResult(output, res, headOnly = headOnly)
+                return res.statusCode
             }
             req.method == "POST" && (path == "/oauth/authorize" || path == "/authorize") -> {
-                val res = oauthManager.handleAuthorizePost(String(req.body, Charsets.UTF_8))
+                val res = oauthManager.handleAuthorizePost(String(req.body, Charsets.UTF_8), origin)
                 writeOAuthResult(output, res)
-                return true
+                return res.statusCode
             }
             req.method == "POST" && (path == "/oauth/token" || path == "/token") -> {
                 val res = oauthManager.handleToken(String(req.body, Charsets.UTF_8), req.headers["content-type"])
                 writeOAuthResult(output, res)
-                return true
+                return res.statusCode
             }
-            else -> return false
+            else -> return null
         }
     }
 
-    private fun writeOAuthResult(output: OutputStream, res: McpOAuth2Manager.OAuthHttpResult) {
+    private fun writeOAuthResult(output: OutputStream, res: McpOAuth2Manager.OAuthHttpResult, headOnly: Boolean = false) {
         val headers = LinkedHashMap<String, String>(CORS_HEADERS)
         headers.putAll(res.headers)
-        writeRawResponse(output, res.statusCode, res.contentType, res.body.toByteArray(Charsets.UTF_8), headers)
+        writeRawResponse(output, res.statusCode, res.contentType, res.body.toByteArray(Charsets.UTF_8), headers, headOnly = headOnly)
     }
 
     private fun handleSseStream(sock: Socket, output: OutputStream) {
@@ -413,27 +484,28 @@ class LocalMcpHttpServer(
         }
     }
 
-    private fun handleRestToolCall(req: HttpRequest, output: OutputStream) {
+    private fun handleRestToolCall(req: HttpRequest, output: OutputStream): Int {
         val bodyJson = runCatching { JSONObject(String(req.body, Charsets.UTF_8)) }.getOrNull()
             ?: run {
                 writeJsonResponse(output, 400, JSONObject().put("error", "Request body must be valid JSON"))
-                return
+                return 400
             }
         val toolName = bodyJson.optString("name").ifBlank { bodyJson.optString("tool") }.trim()
         val args = bodyJson.optJSONObject("arguments") ?: bodyJson.optJSONObject("args") ?: JSONObject()
         if (toolName.isEmpty()) {
             writeJsonResponse(output, 400, JSONObject().put("error", "Missing tool name"))
-            return
+            return 400
         }
         val outcome = executeTool(toolName, args)
         writeJsonResponse(output, outcome.httpStatus, outcome.payload)
+        return outcome.httpStatus
     }
 
-    private fun handleMcpJsonRpc(req: HttpRequest, output: OutputStream) {
+    private fun handleMcpJsonRpc(req: HttpRequest, output: OutputStream): Int {
         val rpc = runCatching { JSONObject(String(req.body, Charsets.UTF_8)) }.getOrNull()
             ?: run {
                 writeJsonResponse(output, 400, jsonRpcError(null, -32700, "Parse error"))
-                return
+                return 400
             }
         val hasId = rpc.has("id") && !rpc.isNull("id")
         val id = if (rpc.has("id")) rpc.get("id") else JSONObject.NULL
@@ -443,7 +515,7 @@ class LocalMcpHttpServer(
             ?: UUID.randomUUID().toString()
         val mcpHeaders = mapOf("Mcp-Session-Id" to sessionHeader)
 
-        when (method) {
+        return when (method) {
             "initialize" -> {
                 val clientVer = params.optString("protocolVersion").trim()
                 val negotiatedVer = if (clientVer in SUPPORTED_MCP_VERSIONS) clientVer else "2025-03-26"
@@ -460,33 +532,40 @@ class LocalMcpHttpServer(
                             .put("version", serverVersion),
                     )
                 writeJsonResponse(output, 200, jsonRpcResult(id, result), mcpHeaders)
+                200
             }
             "notifications/initialized", "notifications/cancelled" -> {
                 if (hasId) {
                     writeJsonResponse(output, 200, jsonRpcResult(id, JSONObject()), mcpHeaders)
+                    200
                 } else {
                     val headers = LinkedHashMap<String, String>(CORS_HEADERS).apply { putAll(mcpHeaders) }
                     writeRawResponse(output, 202, "application/json; charset=utf-8", ByteArray(0), headers)
+                    202
                 }
             }
             "ping" -> {
                 writeJsonResponse(output, 200, jsonRpcResult(id, JSONObject()), mcpHeaders)
+                200
             }
             "tools/list" -> {
                 writeJsonResponse(output, 200, jsonRpcResult(id, JSONObject().put("tools", buildToolsManifest())), mcpHeaders)
+                200
             }
             "resources/list" -> {
                 writeJsonResponse(output, 200, jsonRpcResult(id, JSONObject().put("resources", JSONArray())), mcpHeaders)
+                200
             }
             "prompts/list" -> {
                 writeJsonResponse(output, 200, jsonRpcResult(id, JSONObject().put("prompts", JSONArray())), mcpHeaders)
+                200
             }
             "tools/call" -> {
                 val toolName = params.optString("name").trim()
                 val args = params.optJSONObject("arguments") ?: JSONObject()
                 if (toolName.isEmpty()) {
                     writeJsonResponse(output, 400, jsonRpcError(id, -32602, "Missing params.name"), mcpHeaders)
-                    return
+                    return 400
                 }
                 val outcome = executeTool(toolName, args)
                 if (outcome.httpStatus == 403) {
@@ -496,7 +575,7 @@ class LocalMcpHttpServer(
                         jsonRpcError(id, -32003, outcome.payload.optString("error", "Forbidden")),
                         mcpHeaders,
                     )
-                    return
+                    return 403
                 }
                 val mcpResult = JSONObject()
                     .put(
@@ -510,13 +589,16 @@ class LocalMcpHttpServer(
                     .put("structuredContent", outcome.payload)
                     .put("isError", outcome.isError)
                 writeJsonResponse(output, 200, jsonRpcResult(id, mcpResult), mcpHeaders)
+                200
             }
             else -> {
                 if (method.startsWith("notifications/") && !hasId) {
                     val headers = LinkedHashMap<String, String>(CORS_HEADERS).apply { putAll(mcpHeaders) }
                     writeRawResponse(output, 202, "application/json; charset=utf-8", ByteArray(0), headers)
+                    202
                 } else {
                     writeJsonResponse(output, 404, jsonRpcError(id, -32601, "Method not found: $method"), mcpHeaders)
+                    404
                 }
             }
         }
@@ -907,7 +989,7 @@ class LocalMcpHttpServer(
                 .put("message", message),
         )
 
-    private fun readHttpRequest(input: BufferedInputStream): HttpRequest? {
+    private fun readHttpRequest(input: BufferedInputStream, output: OutputStream): HttpRequest? {
         val headerBuf = ByteArrayOutputStream()
         var state = 0
         while (headerBuf.size() < MAX_HEADER_BYTES) {
@@ -950,6 +1032,11 @@ class LocalMcpHttpServer(
                 val value = line.substring(colon + 1).trim()
                 headers[key] = value
             }
+        }
+
+        if (headers["expect"]?.equals("100-continue", ignoreCase = true) == true) {
+            output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+            output.flush()
         }
 
         val transferEncoding = headers["transfer-encoding"].orEmpty().lowercase()
@@ -1025,10 +1112,11 @@ class LocalMcpHttpServer(
         statusCode: Int,
         body: JSONObject,
         extraHeaders: Map<String, String> = emptyMap(),
+        headOnly: Boolean = false,
     ) {
         val merged = LinkedHashMap<String, String>(CORS_HEADERS)
         merged.putAll(extraHeaders)
-        writeRawResponse(output, statusCode, "application/json; charset=utf-8", body.toString().toByteArray(Charsets.UTF_8), merged)
+        writeRawResponse(output, statusCode, "application/json; charset=utf-8", body.toString().toByteArray(Charsets.UTF_8), merged, headOnly = headOnly)
     }
 
     private fun writeRawResponse(
@@ -1037,6 +1125,7 @@ class LocalMcpHttpServer(
         contentType: String,
         bytes: ByteArray,
         extraHeaders: Map<String, String> = emptyMap(),
+        headOnly: Boolean = false,
     ) {
         val reason = when (statusCode) {
             200 -> "OK"
@@ -1048,6 +1137,7 @@ class LocalMcpHttpServer(
             401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
+            405 -> "Method Not Allowed"
             413 -> "Payload Too Large"
             504 -> "Gateway Timeout"
             else -> "Internal Server Error"
@@ -1061,7 +1151,7 @@ class LocalMcpHttpServer(
         extraHeaders.forEach { (k, v) -> sb.append(k).append(": ").append(v).append("\r\n") }
         sb.append("\r\n")
         output.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
-        if (bytes.isNotEmpty()) {
+        if (!headOnly && bytes.isNotEmpty()) {
             output.write(bytes)
         }
         output.flush()

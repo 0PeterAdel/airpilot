@@ -48,12 +48,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Guided Dark OLED setup & control screen for AirPilot's Root MCP + ngrok Bridge plugin,
  * modeled directly on [WakeWordSetupActivity]'s step-by-step UX:
  *
- * - Step 1: Connect ngrok Account (Authtoken + optional Static Domain — zero manual binary paths)
+ * - Step 1: Connect ngrok Account (Authtoken + recommended Static Domain — zero manual binary paths)
  * - Step 2: 1-Tap ngrok Tunnel Engine download with live progress bar (auto-stored in app files)
  * - Step 3: Automatic Root (`su -c`) verification with 1-tap Root Manager launcher on `error=13`
  * - Step 4: Live Bridge, Root Broker & ngrok controls — cleanly gated so tapping any control
@@ -62,9 +65,11 @@ import kotlinx.coroutines.withContext
 class McpBridgeActivity : ComponentActivity() {
     companion object {
         private const val NGROK_TOKEN_PORTAL_URL = "https://dashboard.ngrok.com/get-started/your-authtoken"
+        private const val NGROK_DOMAINS_PORTAL_URL = "https://dashboard.ngrok.com/domains"
     }
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val reqTimeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
     private lateinit var store: RootBridgeConfigStore
     private var pluginDescriptor: AirPilotPluginDescriptor? = null
 
@@ -86,6 +91,7 @@ class McpBridgeActivity : ComponentActivity() {
     private lateinit var accountSub: TextView
     private lateinit var accountConnectedBanner: LinearLayout
     private lateinit var accountConnectedMeta: TextView
+    private lateinit var randomDomainBanner: LinearLayout
     private lateinit var accountFormSection: LinearLayout
     private lateinit var ngrokTokenInput: EditText
     private lateinit var ngrokDomainInput: EditText
@@ -119,6 +125,8 @@ class McpBridgeActivity : ComponentActivity() {
     private lateinit var brokerModeRow: LinearLayout
     private lateinit var bearerTokenText: TextView
     private lateinit var revealTokenBtn: Button
+    private lateinit var recentRequestsLabel: TextView
+    private lateinit var recentRequestsText: TextView
 
     // Step 5: Tools & Audit
     private lateinit var auditSummaryText: TextView
@@ -271,6 +279,55 @@ class McpBridgeActivity : ComponentActivity() {
         )
         accountCard.addView(accountConnectedBanner)
 
+        // Prompt banner shown when connected without a static domain
+        randomDomainBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.roundedBg(this@McpBridgeActivity, 0x1af59e0b, 14, 0x55f59e0b)
+            setPadding(
+                UiKit.dp(this@McpBridgeActivity, 14),
+                UiKit.dp(this@McpBridgeActivity, 12),
+                UiKit.dp(this@McpBridgeActivity, 14),
+                UiKit.dp(this@McpBridgeActivity, 12),
+            )
+            visibility = View.GONE
+        }
+        randomDomainBanner.addView(
+            UiKit.caption(this, getString(R.string.mcp_random_url_warn)).apply {
+                setTextColor(UiKit.AMBER)
+                textSize = 12.5f
+                setPadding(0, 0, 0, UiKit.dp(this@McpBridgeActivity, 8))
+            },
+        )
+        val domainActionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val claimDomainBtn = UiKit.pillButton(this, getString(R.string.mcp_get_ngrok_domain_btn), primary = false).apply {
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NGROK_DOMAINS_PORTAL_URL))) }
+            }
+        }
+        val setDomainBtn = UiKit.pillButton(this, getString(R.string.mcp_set_domain_btn), primary = true).apply {
+            setOnClickListener {
+                editingNgrokAccount = true
+                ngrokDomainInput.setText(store.getNgrokDomain())
+                syncAllUi(RootMcpBridgeService.state.value)
+                ngrokDomainInput.requestFocus()
+            }
+        }
+        domainActionRow.addView(
+            claimDomainBtn,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = UiKit.dp(this@McpBridgeActivity, 8) },
+        )
+        domainActionRow.addView(setDomainBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        randomDomainBanner.addView(domainActionRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        accountCard.addView(
+            randomDomainBanner,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@McpBridgeActivity, 10)
+            },
+        )
+
         // Form section
         accountFormSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         accountFormSection.addView(UiKit.caption(this, getString(R.string.mcp_ngrok_token_label)))
@@ -310,7 +367,19 @@ class McpBridgeActivity : ComponentActivity() {
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = UiKit.dp(this@McpBridgeActivity, 8) },
         )
         quickRow.addView(portalBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        accountFormSection.addView(quickRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        accountFormSection.addView(
+            quickRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@McpBridgeActivity, 8)
+            },
+        )
+
+        val getDomainBtn = UiKit.pillButton(this, getString(R.string.mcp_get_ngrok_domain_btn), primary = false).apply {
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NGROK_DOMAINS_PORTAL_URL))) }
+            }
+        }
+        accountFormSection.addView(getDomainBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         accountCard.addView(accountFormSection)
         content.addView(accountCard)
@@ -466,9 +535,26 @@ class McpBridgeActivity : ComponentActivity() {
             copyEndpointBtn,
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = UiKit.dp(this@McpBridgeActivity, 4)
-                bottomMargin = UiKit.dp(this@McpBridgeActivity, 10)
+                bottomMargin = UiKit.dp(this@McpBridgeActivity, 8)
             },
         )
+
+        val chatGptTipBox = TextView(this).apply {
+            text = getString(R.string.mcp_chatgpt_tip)
+            setTextColor(UiKit.CYAN)
+            textSize = 12.5f
+            background = UiKit.roundedBg(this@McpBridgeActivity, 0x1422d3ee, 12, 0x3322d3ee)
+            setPadding(
+                UiKit.dp(this@McpBridgeActivity, 12),
+                UiKit.dp(this@McpBridgeActivity, 10),
+                UiKit.dp(this@McpBridgeActivity, 12),
+                UiKit.dp(this@McpBridgeActivity, 10),
+            )
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = UiKit.dp(this@McpBridgeActivity, 10)
+            }
+        }
+        controlsCard.addView(chatGptTipBox)
 
         bridgeSwitch = addSwitchRow(
             controlsCard,
@@ -620,6 +706,27 @@ class McpBridgeActivity : ComponentActivity() {
         tokenBtnRow.addView(rotateTokenBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         controlsCard.addView(tokenBtnRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
+        recentRequestsLabel = UiKit.caption(this, getString(R.string.mcp_recent_requests_label)).apply {
+            setPadding(0, UiKit.dp(this@McpBridgeActivity, 12), 0, UiKit.dp(this@McpBridgeActivity, 4))
+            visibility = View.GONE
+        }
+        controlsCard.addView(recentRequestsLabel)
+
+        recentRequestsText = TextView(this).apply {
+            setTextColor(UiKit.MUTED)
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            background = UiKit.roundedBg(this@McpBridgeActivity, UiKit.SURFACE_ALT, 12, UiKit.BORDER)
+            setPadding(
+                UiKit.dp(this@McpBridgeActivity, 10),
+                UiKit.dp(this@McpBridgeActivity, 8),
+                UiKit.dp(this@McpBridgeActivity, 10),
+                UiKit.dp(this@McpBridgeActivity, 8),
+            )
+            visibility = View.GONE
+        }
+        controlsCard.addView(recentRequestsText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         content.addView(controlsCard)
     }
 
@@ -740,16 +847,19 @@ class McpBridgeActivity : ComponentActivity() {
 
         // Step 1: Account card
         if (hasToken && !editingNgrokAccount) {
-            accountBadge.text = getString(R.string.badge_active)
+            accountBadge.text = if (savedDomain.isNotEmpty()) "STATIC" else getString(R.string.badge_active)
             accountBadge.setTextColor(UiKit.GREEN)
             accountBadge.background = UiKit.roundedBg(this, 0x2622c55e, 999, 0)
             accountConnectedBanner.visibility = View.VISIBLE
             accountFormSection.visibility = View.GONE
+            randomDomainBanner.visibility = if (savedDomain.isEmpty()) View.VISIBLE else View.GONE
             accountConnectedMeta.text = buildString {
                 append(RootBridgeConfigStore.maskSecret(savedToken))
                 if (savedDomain.isNotEmpty()) {
                     append(" · ")
                     append(savedDomain)
+                    append("\n")
+                    append(getString(R.string.mcp_static_domain_locked))
                 } else {
                     append(" · ")
                     append(getString(R.string.mcp_ngrok_domain_auto))
@@ -760,6 +870,7 @@ class McpBridgeActivity : ComponentActivity() {
             accountBadge.setTextColor(UiKit.AMBER)
             accountBadge.background = UiKit.roundedBg(this, 0x26f59e0b, 999, 0)
             accountConnectedBanner.visibility = View.GONE
+            randomDomainBanner.visibility = View.GONE
             accountFormSection.visibility = View.VISIBLE
         }
 
@@ -882,6 +993,17 @@ class McpBridgeActivity : ComponentActivity() {
 
         renderBearerToken()
         renderAuditSummary()
+        if (state.recentRequests.isNotEmpty()) {
+            recentRequestsLabel.visibility = View.VISIBLE
+            recentRequestsText.visibility = View.VISIBLE
+            recentRequestsText.text = state.recentRequests.take(5).joinToString("\n") { req ->
+                val ts = reqTimeFmt.format(Date(req.timestampMs))
+                "$ts  ${req.method} ${req.path} → ${req.statusCode}"
+            }
+        } else {
+            recentRequestsLabel.visibility = View.GONE
+            recentRequestsText.visibility = View.GONE
+        }
     }
 
     private fun saveNgrokAccount() {

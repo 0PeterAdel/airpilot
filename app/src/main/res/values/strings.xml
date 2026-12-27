@@ -466,13 +466,17 @@
     <string name="mcp_ngrok_domain_auto">Random HTTPS URL</string>
     <string name="mcp_edit_btn">Edit</string>
     <string name="mcp_clear_btn">Clear</string>
-    <string name="mcp_ngrok_domain_label">Static Domain (optional)</string>
-    <string name="mcp_ngrok_domain_hint">e.g. my-phone.ngrok-free.app</string>
+    <string name="mcp_ngrok_domain_label">Static Domain (recommended — never changes on restart)</string>
+    <string name="mcp_ngrok_domain_hint">e.g. my-phone.ngrok-free.dev or .ngrok-free.app</string>
     <string name="mcp_save_ngrok_btn">Save ngrok Account</string>
     <string name="mcp_paste_token_btn">Paste Token</string>
     <string name="mcp_get_ngrok_token_btn">Get Free Token</string>
+    <string name="mcp_get_ngrok_domain_btn">Get Free Domain</string>
+    <string name="mcp_set_domain_btn">Set Static Domain</string>
+    <string name="mcp_static_domain_locked">Static domain locked · persists across restarts</string>
+    <string name="mcp_random_url_warn">Using a random URL that changes on every restart. Claim your 1 free static domain on ngrok so ChatGPT never breaks.</string>
     <string name="mcp_token_required_toast">Enter your ngrok Authtoken first</string>
-    <string name="mcp_invalid_domain_toast">Enter a valid domain like my-phone.ngrok-free.app</string>
+    <string name="mcp_invalid_domain_toast">Enter a valid domain like my-phone.ngrok-free.dev or my-phone.ngrok-free.app</string>
     <string name="mcp_step2_title">2. ngrok Tunnel Engine</string>
     <string name="mcp_step2_sub">One-tap download (%1$s) of the official ngrok binary. Saved automatically inside AirPilot — no manual path needed.</string>
     <string name="mcp_step2_ready">Official ngrok engine installed and ready.</string>
@@ -488,6 +492,8 @@
     <string name="mcp_root_denied_generic">Root binary found, but Superuser access is blocked (error=13). Grant Superuser to AirPilot in Magisk, KernelSU, or APatch, then tap Check Root.</string>
     <string name="mcp_open_root_mgr_btn">Open %1$s</string>
     <string name="mcp_step4_title">4. Bridge &amp; Tunnel Controls</string>
+    <string name="mcp_chatgpt_tip">ChatGPT (chatgpt.com/plugins): paste URL above, set Authentication → OAuth (not \"OAuth or no authentication\"), then paste your Bearer Token on the sign-in page.</string>
+    <string name="mcp_recent_requests_label">Recent Incoming Requests (live)</string>
     <string name="mcp_toggle_bridge_sub">Runs persistent local MCP server on 127.0.0.1:8765</string>
     <string name="mcp_toggle_root_sub">Allows isolated su -c tools (OFF returns 403 immediately)</string>
     <string name="mcp_toggle_ngrok_sub">Publishes your bridge over HTTPS with auto-reconnect</string>

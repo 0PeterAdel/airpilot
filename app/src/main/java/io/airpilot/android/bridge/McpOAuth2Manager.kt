@@ -12,22 +12,26 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
- * Self-contained MCP OAuth 2.1 + PKCE (`S256`) + Dynamic Client Registration (RFC 7591)
- * authorization server for [LocalMcpHttpServer].
+ * Self-contained MCP OAuth 2.1 + PKCE (`S256`) + RFC 9207 (`iss`) + Dynamic Client Registration
+ * (RFC 7591) authorization server for [LocalMcpHttpServer].
  *
  * Enables remote MCP clients such as ChatGPT (`chatgpt.com/plugins`), Claude, and Cursor to:
  * 1. Discover protected resource metadata (`/.well-known/oauth-protected-resource`, RFC 9728)
  * 2. Discover authorization server metadata (`/.well-known/oauth-authorization-server`, RFC 8414)
  * 3. Dynamically register a client (`POST /oauth/register`, RFC 7591) or use a CIMD URL `client_id`
- * 4. Authorize via browser using the user's AirPilot Bearer Token (`GET/POST /oauth/authorize`)
+ * 4. Authorize via browser using the user's AirPilot Bearer Token (`GET/POST /oauth/authorize`),
+ *    returning RFC 9207 `iss` alongside `code` and `state`
  * 5. Exchange authorization code + PKCE `code_verifier` (`POST /oauth/token`), with 30s
  *    deduplication to handle ChatGPT's concurrent double-POST token exchange cleanly.
  *
- * All issued access & refresh tokens are cryptographically bound to the current master
- * AirPilot Bearer Token fingerprint, so rotating the Bearer Token in AirPilot immediately
- * revokes every OAuth session.
+ * Issued access & refresh tokens are stateless HMAC-SHA256 tokens signed with a key derived from
+ * the current master AirPilot Bearer Token (stored in AndroidKeyStore). As a result:
+ * - Connected ChatGPT / Claude sessions survive app restarts and phone reboots seamlessly.
+ * - Rotating the Bearer Token in AirPilot immediately invalidates every issued OAuth token.
  */
 class McpOAuth2Manager(
     private val masterTokenProvider: () -> String,
@@ -36,9 +40,11 @@ class McpOAuth2Manager(
     companion object {
         private const val AUTH_CODE_TTL_MS = 5 * 60 * 1000L
         private const val ACCESS_TOKEN_TTL_SEC = 86_400L // 24 hours
-        private const val REFRESH_TOKEN_TTL_MS = 30L * 24 * 60 * 60 * 1000L
+        private const val REFRESH_TOKEN_TTL_SEC = 30L * 24 * 60 * 60 // 30 days
         private const val DOUBLE_POST_DEDUPE_MS = 30_000L
         private const val DEFAULT_SCOPE = "mcp:tools"
+        private const val ACCESS_TOKEN_PREFIX = "ap_at1."
+        private const val REFRESH_TOKEN_PREFIX = "ap_rt1."
 
         fun computePkceS256(codeVerifier: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(Charsets.US_ASCII))
@@ -81,6 +87,16 @@ class McpOAuth2Manager(
             .replace("'", "&#39;")
 
         private fun urlEncode(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+        private fun hmacSha256(keyBytes: ByteArray, data: ByteArray): ByteArray {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(keyBytes, "HmacSHA256"))
+            return mac.doFinal(data)
+        }
+
+        private fun deriveSigningKey(kind: String, masterToken: String): ByteArray =
+            MessageDigest.getInstance("SHA-256")
+                .digest("airpilot-oauth-$kind:$masterToken".toByteArray(Charsets.UTF_8))
     }
 
     data class RegisteredClient(
@@ -108,20 +124,6 @@ class McpOAuth2Manager(
         val expiresAtMs: Long,
     )
 
-    private data class AccessTokenRecord(
-        val token: String,
-        val scope: String,
-        val masterFingerprint: String,
-        val expiresAtMs: Long,
-    )
-
-    private data class RefreshTokenRecord(
-        val token: String,
-        val scope: String,
-        val masterFingerprint: String,
-        val expiresAtMs: Long,
-    )
-
     data class OAuthHttpResult(
         val statusCode: Int,
         val contentType: String = "application/json; charset=utf-8",
@@ -132,30 +134,60 @@ class McpOAuth2Manager(
     private val clients = ConcurrentHashMap<String, RegisteredClient>()
     private val authCodes = ConcurrentHashMap<String, AuthCodeRecord>()
     private val redeemedReplays = ConcurrentHashMap<String, RedeemedCodeReplay>()
-    private val accessTokens = ConcurrentHashMap<String, AccessTokenRecord>()
-    private val refreshTokens = ConcurrentHashMap<String, RefreshTokenRecord>()
     private val codeRedeemLock = Any()
 
     private fun currentMasterFingerprint(): String = RootBroker.sha256Hex(masterTokenProvider())
 
-    /** Returns true if [bearerToken] matches either the master AirPilot token or an active OAuth access token. */
+    private fun signToken(prefix: String, kind: String, scope: String, expSec: Long, masterToken: String): String {
+        val payloadJson = JSONObject()
+            .put("exp", expSec)
+            .put("scp", scope)
+            .put("jti", RootBridgeConfigStore.generateBearerToken().take(24))
+            .toString()
+        val encoder = Base64.getUrlEncoder().withoutPadding()
+        val payloadB64 = encoder.encodeToString(payloadJson.toByteArray(Charsets.UTF_8))
+        val sig = hmacSha256(deriveSigningKey(kind, masterToken), payloadB64.toByteArray(Charsets.US_ASCII))
+        val sigB64 = encoder.encodeToString(sig)
+        return "$prefix$payloadB64.$sigB64"
+    }
+
+    private fun verifySignedToken(
+        token: String,
+        expectedPrefix: String,
+        kind: String,
+        masterToken: String,
+        nowMs: Long,
+    ): String? {
+        if (!token.startsWith(expectedPrefix) || masterToken.isEmpty()) return null
+        val remainder = token.removePrefix(expectedPrefix)
+        val dot = remainder.indexOf('.')
+        if (dot <= 0 || dot >= remainder.length - 1) return null
+        val payloadB64 = remainder.substring(0, dot)
+        val sigB64 = remainder.substring(dot + 1)
+
+        val providedSig = runCatching { Base64.getUrlDecoder().decode(sigB64) }.getOrNull() ?: return null
+        val expectedSig = hmacSha256(deriveSigningKey(kind, masterToken), payloadB64.toByteArray(Charsets.US_ASCII))
+        if (!MessageDigest.isEqual(expectedSig, providedSig)) return null
+
+        val payloadStr = runCatching { String(Base64.getUrlDecoder().decode(payloadB64), Charsets.UTF_8) }.getOrNull()
+            ?: return null
+        val json = runCatching { JSONObject(payloadStr) }.getOrNull() ?: return null
+        val expSec = json.optLong("exp", 0L)
+        if (expSec * 1000L <= nowMs) return null
+        return json.optString("scp", DEFAULT_SCOPE).ifBlank { DEFAULT_SCOPE }
+    }
+
+    /**
+     * Returns true if [bearerToken] matches either the master AirPilot token or an active,
+     * HMAC-verified OAuth 2.1 access token signed by the current master token.
+     */
     fun isValidAccessToken(bearerToken: String): Boolean {
         val provided = bearerToken.trim()
         if (provided.isEmpty()) return false
-        val master = masterTokenProvider()
+        val master = masterTokenProvider().trim()
+        if (master.isEmpty()) return false
         if (RootBridgeConfigStore.constantTimeEquals(master, provided)) return true
-
-        val rec = accessTokens[provided] ?: return false
-        val now = clockMs()
-        if (rec.expiresAtMs <= now) {
-            accessTokens.remove(provided)
-            return false
-        }
-        if (rec.masterFingerprint != RootBroker.sha256Hex(master)) {
-            accessTokens.remove(provided)
-            return false
-        }
-        return true
+        return verifySignedToken(provided, ACCESS_TOKEN_PREFIX, "at", master, clockMs()) != null
     }
 
     /** RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource`). */
@@ -186,6 +218,7 @@ class McpOAuth2Manager(
             )
             .put("scopes_supported", JSONArray().put(DEFAULT_SCOPE))
             .put("client_id_metadata_document_supported", true)
+            .put("authorization_response_iss_parameter_supported", true)
     }
 
     /** RFC 7591 Dynamic Client Registration (`POST /oauth/register`). */
@@ -273,8 +306,11 @@ class McpOAuth2Manager(
         )
     }
 
-    /** Validates the user's AirPilot Bearer Token on `POST /oauth/authorize` and issues an OAuth code. */
-    fun handleAuthorizePost(rawBody: String): OAuthHttpResult {
+    /**
+     * Validates the user's AirPilot Bearer Token on `POST /oauth/authorize` and issues an OAuth code,
+     * returning RFC 9207 `iss` alongside `code` and `state` so ChatGPT / OAuth 2.1 clients accept the callback.
+     */
+    fun handleAuthorizePost(rawBody: String, issuerOrigin: String = ""): OAuthHttpResult {
         val params = parseFormUrlEncoded(rawBody)
         val redirectUri = params["redirect_uri"].orEmpty().trim()
         val clientId = params["client_id"].orEmpty().trim()
@@ -324,6 +360,7 @@ class McpOAuth2Manager(
             expiresAtMs = now + AUTH_CODE_TTL_MS,
         )
 
+        val cleanIssuer = issuerOrigin.trim().trimEnd('/')
         val sep = if (redirectUri.contains('?')) '&' else '?'
         val location = buildString {
             append(redirectUri)
@@ -331,6 +368,9 @@ class McpOAuth2Manager(
             append("code=").append(urlEncode(code))
             if (state.isNotEmpty()) {
                 append("&state=").append(urlEncode(state))
+            }
+            if (cleanIssuer.isNotEmpty()) {
+                append("&iss=").append(urlEncode(cleanIssuer))
             }
         }
         return OAuthHttpResult(
@@ -377,7 +417,11 @@ class McpOAuth2Manager(
             val replay = redeemedReplays[code]
             if (replay != null && replay.expiresAtMs > now) {
                 if (replay.codeVerifier.isEmpty() || replay.codeVerifier == codeVerifier) {
-                    return OAuthHttpResult(200, body = replay.response.toString())
+                    return OAuthHttpResult(
+                        statusCode = 200,
+                        body = replay.response.toString(),
+                        headers = mapOf("Pragma" to "no-cache"),
+                    )
                 }
             }
 
@@ -402,17 +446,22 @@ class McpOAuth2Manager(
                     return jsonError(400, "invalid_grant", "PKCE code_verifier verification failed")
                 }
             }
-            if (record.masterFingerprint != currentMasterFingerprint()) {
+            val master = masterTokenProvider().trim()
+            if (record.masterFingerprint != RootBroker.sha256Hex(master)) {
                 return jsonError(400, "invalid_grant", "AirPilot Bearer Token was rotated; re-authorize required")
             }
 
-            val tokenJson = issueTokenPair(record.scope, record.masterFingerprint, now)
+            val tokenJson = issueTokenPair(record.scope, master, now)
             redeemedReplays[code] = RedeemedCodeReplay(
                 codeVerifier = codeVerifier,
                 response = tokenJson,
                 expiresAtMs = now + DOUBLE_POST_DEDUPE_MS,
             )
-            return OAuthHttpResult(200, body = tokenJson.toString())
+            return OAuthHttpResult(
+                statusCode = 200,
+                body = tokenJson.toString(),
+                headers = mapOf("Pragma" to "no-cache"),
+            )
         }
     }
 
@@ -423,30 +472,21 @@ class McpOAuth2Manager(
         }
         val now = clockMs()
         pruneExpired(now)
-        val rec = refreshTokens.remove(refresh)
-            ?: return jsonError(400, "invalid_grant", "Invalid or expired refresh_token")
-        if (rec.expiresAtMs <= now || rec.masterFingerprint != currentMasterFingerprint()) {
-            return jsonError(400, "invalid_grant", "Refresh token expired or revoked")
-        }
-        val tokenJson = issueTokenPair(rec.scope, rec.masterFingerprint, now)
-        return OAuthHttpResult(200, body = tokenJson.toString())
+        val master = masterTokenProvider().trim()
+        val scope = verifySignedToken(refresh, REFRESH_TOKEN_PREFIX, "rt", master, now)
+            ?: return jsonError(400, "invalid_grant", "Refresh token expired or revoked")
+        val tokenJson = issueTokenPair(scope, master, now)
+        return OAuthHttpResult(
+            statusCode = 200,
+            body = tokenJson.toString(),
+            headers = mapOf("Pragma" to "no-cache"),
+        )
     }
 
-    private fun issueTokenPair(scope: String, masterFingerprint: String, nowMs: Long): JSONObject {
-        val access = "ap_oauth_" + RootBridgeConfigStore.generateBearerToken()
-        val refresh = "ap_ref_" + RootBridgeConfigStore.generateBearerToken()
-        accessTokens[access] = AccessTokenRecord(
-            token = access,
-            scope = scope,
-            masterFingerprint = masterFingerprint,
-            expiresAtMs = nowMs + ACCESS_TOKEN_TTL_SEC * 1000L,
-        )
-        refreshTokens[refresh] = RefreshTokenRecord(
-            token = refresh,
-            scope = scope,
-            masterFingerprint = masterFingerprint,
-            expiresAtMs = nowMs + REFRESH_TOKEN_TTL_MS,
-        )
+    private fun issueTokenPair(scope: String, masterToken: String, nowMs: Long): JSONObject {
+        val nowSec = nowMs / 1000L
+        val access = signToken(ACCESS_TOKEN_PREFIX, "at", scope, nowSec + ACCESS_TOKEN_TTL_SEC, masterToken)
+        val refresh = signToken(REFRESH_TOKEN_PREFIX, "rt", scope, nowSec + REFRESH_TOKEN_TTL_SEC, masterToken)
         return JSONObject()
             .put("access_token", access)
             .put("token_type", "Bearer")
@@ -458,8 +498,6 @@ class McpOAuth2Manager(
     private fun pruneExpired(nowMs: Long) {
         authCodes.entries.removeIf { it.value.expiresAtMs <= nowMs }
         redeemedReplays.entries.removeIf { it.value.expiresAtMs <= nowMs }
-        accessTokens.entries.removeIf { it.value.expiresAtMs <= nowMs }
-        refreshTokens.entries.removeIf { it.value.expiresAtMs <= nowMs }
     }
 
     private fun jsonError(status: Int, error: String, description: String): OAuthHttpResult =

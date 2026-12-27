@@ -8,14 +8,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.airpilot.android.agent.AppLauncher
+import io.airpilot.android.bridge.RootBridgeConfigStore
+import io.airpilot.android.bridge.RootMcpBridgeService
 import io.airpilot.android.scheduler.TaskScheduler
 import io.airpilot.android.wake.WakeProfileStore
 import io.airpilot.android.wake.WakeWordService
 
 /**
- * Restores Always-Ready standby after device reboot or app self-update,
- * posts a safe 1-tap resume notification for Wake Word on Android 14/15,
- * and refreshes the in-memory [AppLauncher] cache when apps are installed or removed.
+ * Restores Always-Ready standby and the Root MCP + ngrok Bridge after device reboot or app
+ * self-update, posts a safe 1-tap resume notification for Wake Word on Android 14/15, and
+ * refreshes the in-memory [AppLauncher] cache when apps are installed or removed.
  */
 class BootAndPackageReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -27,6 +29,9 @@ class BootAndPackageReceiver : BroadcastReceiver() {
             -> {
                 runCatching { KeepAliveService.sync(appCtx) }
                 runCatching { TaskScheduler.rescheduleAll(appCtx) }
+                if (runCatching { RootBridgeConfigStore(appCtx).isBridgeEnabled() }.getOrDefault(false)) {
+                    runCatching { RootMcpBridgeService.start(appCtx) }
+                }
                 // Android 14/15 forbids starting microphone FGS from boot broadcast; notify user cleanly instead.
                 if (runCatching { WakeProfileStore(appCtx).isWakeEnabled() }.getOrDefault(false)) {
                     runCatching { WakeWordService.postBootResumeNotification(appCtx) }

@@ -40,6 +40,7 @@ data class BridgeRuntimeState(
     val autoStartNgrok: Boolean = false,
     val ngrokStatus: NgrokStatus = NgrokStatus(),
     val lastError: String? = null,
+    val recentRequests: List<BridgeRequestLogEntry> = emptyList(),
 ) {
     fun preferredMcpEndpointUrl(): String {
         val publicUrl = ngrokStatus.publicUrl?.trimEnd('/')
@@ -278,7 +279,7 @@ class RootMcpBridgeService : Service() {
         )
         rootBroker = broker
 
-        val pluginVersion = PluginRegistry.loadRootMcpPlugin(applicationContext)?.version ?: "1.6.0-beta.2"
+        val pluginVersion = PluginRegistry.loadRootMcpPlugin(applicationContext)?.version ?: "1.6.0-beta.7"
         val server = LocalMcpHttpServer(
             bindHost = RootBridgeConfig.DEFAULT_BIND_HOST,
             requestedPort = cfg.bindPort,
@@ -289,6 +290,10 @@ class RootMcpBridgeService : Service() {
             ngrokStatusProvider = { ngrokSupervisor?.status?.value ?: NgrokStatus() },
             maxPayloadBytes = cfg.maxPayloadBytes,
             serverVersion = pluginVersion,
+            onRequestLogged = { entry ->
+                val updated = (listOf(entry) + _state.value.recentRequests).take(10)
+                _state.value = _state.value.copy(recentRequests = updated)
+            },
         )
         runCatching {
             server.start()
@@ -302,6 +307,7 @@ class RootMcpBridgeService : Service() {
                 autoStartNgrok = cfg.autoStartNgrok,
                 ngrokStatus = ngrokSupervisor?.status?.value ?: NgrokStatus(),
                 lastError = null,
+                recentRequests = _state.value.recentRequests,
             )
         }.onFailure { err ->
             _state.value = _state.value.copy(
