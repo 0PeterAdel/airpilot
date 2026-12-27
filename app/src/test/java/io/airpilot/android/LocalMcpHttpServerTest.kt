@@ -283,7 +283,7 @@ class LocalMcpHttpServerTest {
         assertTrue("Expected root_mcp_bridge.json asset", assetFile.exists())
         val desc = PluginRegistry.parseManifest(assetFile.readText(Charsets.UTF_8))
         assertEquals("airpilot-root-mcp-bridge", desc.name)
-        assertEquals("1.6.0-beta.5", desc.version)
+        assertEquals("1.6.0-beta.6", desc.version)
         assertFalse(desc.enabledByDefault)
         assertEquals(RootBrokerMode.SU_C, desc.rootBrokerMode)
         assertEquals("127.0.0.1", desc.bindHost)

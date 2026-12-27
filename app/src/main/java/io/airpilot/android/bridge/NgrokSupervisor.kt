@@ -155,6 +155,7 @@ class NgrokSupervisor(
         const val LOCAL_TMP_NGROK_PATH = "/data/local/tmp/ngrok"
         private const val ROOT_STAGED_BIN = "/data/local/tmp/airpilot_ngrok"
         private const val ROOT_STAGED_CFG = "/data/local/tmp/airpilot_ngrok.yml"
+        private const val ROOT_STAGED_PID = "/data/local/tmp/airpilot_ngrok.pid"
 
         private val STDOUT_URL_REGEX = Regex("""\burl=(https://[^\s"']+)""")
 
@@ -221,13 +222,20 @@ class NgrokSupervisor(
         }
 
         /**
+         * Safely terminates any leftover `airpilot_ngrok` process using its PID file and `killall`
+         * (by exact binary comm name — never `pkill -f`, which can self-kill the enclosing `sh -c`).
+         */
+        fun buildKillStaleCommand(): String =
+            "if [ -f $ROOT_STAGED_PID ]; then kill -9 \"$(cat $ROOT_STAGED_PID)\" 2>/dev/null || true; rm -f $ROOT_STAGED_PID; fi; " +
+                "killall -9 airpilot_ngrok 2>/dev/null || true"
+
+        /**
          * Builds the `su -c` staging command that kills any leftover `airpilot_ngrok` instance
          * and replaces the staged binary + config atomically via `mv -f` so Linux never raises
          * `ETXTBSY` (`Text file busy`) across app upgrades or service restarts.
          */
         fun buildRootStageCommand(binaryPath: String, configPath: String?): String = buildString {
-            append("(pkill -9 -f ").append(ROOT_STAGED_BIN)
-            append(" 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true); ")
+            append(buildKillStaleCommand()).append("; ")
             append("rm -f ").append(ROOT_STAGED_BIN).append(".tmp && ")
             append("cp ").append(RootBroker.shellQuote(binaryPath)).append(' ').append(ROOT_STAGED_BIN).append(".tmp && ")
             append("chmod 755 ").append(ROOT_STAGED_BIN).append(".tmp && ")
@@ -398,7 +406,10 @@ class NgrokSupervisor(
             val stageCmd = buildRootStageCommand(binary, configFile?.absolutePath)
             val stageOut = ProcessSuCommandRunner.run(stageCmd, timeoutSec = 10, maxOutputBytes = 4096, stdin = null)
             if (stageOut.exitCode != 0) {
-                throw IOException("Failed to stage ngrok via su: ${String(stageOut.stderr, Charsets.UTF_8).trim()}")
+                val errDetail = String(stageOut.stderr, Charsets.UTF_8).trim()
+                    .ifEmpty { String(stageOut.stdout, Charsets.UTF_8).trim() }
+                    .ifEmpty { "exit=${stageOut.exitCode}" }
+                throw IOException("Failed to stage ngrok via su: $errDetail")
             }
 
             val rootArgs = buildNgrokArgs(
@@ -407,7 +418,7 @@ class NgrokSupervisor(
                 domain = domain,
             )
             val execLine = buildString {
-                append("exec ").append(ROOT_STAGED_BIN)
+                append("echo $$ > ").append(ROOT_STAGED_PID).append(" && exec ").append(ROOT_STAGED_BIN)
                 rootArgs.forEach { arg ->
                     append(' ').append(RootBroker.shellQuote(arg))
                 }
@@ -440,7 +451,7 @@ class NgrokSupervisor(
         if (launchedViaRoot) {
             runCatching {
                 ProcessSuCommandRunner.run(
-                    "(pkill -9 -f $ROOT_STAGED_BIN 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true); rm -f $ROOT_STAGED_CFG ${ROOT_STAGED_CFG}.tmp ${ROOT_STAGED_BIN}.tmp",
+                    "${buildKillStaleCommand()}; rm -f $ROOT_STAGED_CFG ${ROOT_STAGED_CFG}.tmp ${ROOT_STAGED_BIN}.tmp $ROOT_STAGED_PID",
                     timeoutSec = 5,
                     maxOutputBytes = 1024,
                     stdin = null,
@@ -474,7 +485,7 @@ class NgrokSupervisor(
         if (launchedViaRoot) {
             runCatching {
                 ProcessSuCommandRunner.run(
-                    "(pkill -9 -f $ROOT_STAGED_BIN 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true)",
+                    buildKillStaleCommand(),
                     timeoutSec = 4,
                     maxOutputBytes = 1024,
                     stdin = null,

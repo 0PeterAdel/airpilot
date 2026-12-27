@@ -1,7 +1,7 @@
 {
   "name": "airpilot-root-mcp-bridge",
   "display_name": "Root MCP + ngrok Bridge",
-  "version": "1.6.0-beta.5",
+  "version": "1.6.0-beta.6",
   "enabled": false,
   "root_broker_mode": "su_c",
   "supported_broker_modes": [

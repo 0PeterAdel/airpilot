@@ -185,7 +185,9 @@ class NgrokSupervisorTest {
     @Test
     fun rootStageCommand_killsStaleProcessAndReplacesAtomicallyToAvoidTextFileBusy() {
         val cmd = NgrokSupervisor.buildRootStageCommand("/data/user/0/io.airpilot.android/files/bridge/ngrok", "/data/user/0/io.airpilot.android/files/bridge/ngrok.yml")
-        assertTrue(cmd.contains("pkill -9 -f /data/local/tmp/airpilot_ngrok"))
+        assertFalse("Must never use pkill -f which self-kills enclosing sh -c", cmd.contains("pkill"))
+        assertTrue(cmd.contains("/data/local/tmp/airpilot_ngrok.pid"))
+        assertTrue(cmd.contains("killall -9 airpilot_ngrok"))
         assertTrue(cmd.contains("/data/local/tmp/airpilot_ngrok.tmp"))
         assertTrue(cmd.contains("mv -f /data/local/tmp/airpilot_ngrok.tmp /data/local/tmp/airpilot_ngrok"))
         assertTrue(cmd.contains("mv -f /data/local/tmp/airpilot_ngrok.yml.tmp /data/local/tmp/airpilot_ngrok.yml"))
