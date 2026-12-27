@@ -458,4 +458,40 @@
     <string name="mcp_settings_card_title">البلوجنز وجسر MCP</string>
     <string name="mcp_settings_card_sub">خادم MCP محلي على 127.0.0.1:8765 ووسيط روت معزول su -c ومشرف نفق ngrok.</string>
     <string name="mcp_settings_open_btn">إعداد جسر Root MCP</string>
+
+    <string name="mcp_step1_title">١. حساب ngrok</string>
+    <string name="mcp_step1_sub">أدخل رمز ngrok Authtoken أولاً لتفعيل الجسر والنفق، وأضف الدومين الثابت المجاني إن وُجد.</string>
+    <string name="mcp_badge_required">مطلوب</string>
+    <string name="mcp_ngrok_connected_label">تم ربط ngrok</string>
+    <string name="mcp_ngrok_domain_auto">رابط HTTPS عشوائي</string>
+    <string name="mcp_edit_btn">تعديل</string>
+    <string name="mcp_clear_btn">مسح</string>
+    <string name="mcp_ngrok_domain_label">الدومين الثابت (اختياري)</string>
+    <string name="mcp_ngrok_domain_hint">مثال: my-phone.ngrok-free.app</string>
+    <string name="mcp_save_ngrok_btn">حفظ حساب ngrok</string>
+    <string name="mcp_paste_token_btn">لصق التوكن</string>
+    <string name="mcp_get_ngrok_token_btn">احصل على توكن مجاني</string>
+    <string name="mcp_token_required_toast">أدخل رمز ngrok Authtoken أولاً</string>
+    <string name="mcp_invalid_domain_toast">أدخل دومين صحيح مثل my-phone.ngrok-free.app</string>
+    <string name="mcp_step2_title">٢. محرك نفق ngrok</string>
+    <string name="mcp_step2_sub">تحميل تلقائي بضغطة واحدة (%1$s) لملف ngrok الرسمي، يُحفظ تلقائياً داخل التطبيق بدون أي مسار يدوي.</string>
+    <string name="mcp_step2_ready">محرك ngrok الرسمي مثبت وجاهز.</string>
+    <string name="mcp_download_ngrok_btn">تحميل ngrok (%1$s)</string>
+    <string name="mcp_downloading_ngrok">جارٍ تحميل ngrok… %1$d%%</string>
+    <string name="mcp_ngrok_ready_toast">تم تثبيت محرك ngrok بنجاح</string>
+    <string name="mcp_step3_title">٣. صلاحية الروت (su -c)</string>
+    <string name="mcp_root_badge_checking">جارٍ الفحص</string>
+    <string name="mcp_root_badge_ready">UID 0 جاهز</string>
+    <string name="mcp_root_badge_grant">يحتاج صلاحية</string>
+    <string name="mcp_root_badge_missing">بدون روت</string>
+    <string name="mcp_root_denied_with_mgr">الروت موجود لكن صلاحية Superuser محجوبة (error=13). افتح %1$s وفعّل الروت لتطبيق AirPilot ثم ارجع هنا.</string>
+    <string name="mcp_root_denied_generic">الروت موجود لكن صلاحية Superuser محجوبة (error=13). امنح AirPilot صلاحية الروت في Magisk أو KernelSU أو APatch ثم اضغط فحص الروت.</string>
+    <string name="mcp_open_root_mgr_btn">فتح %1$s</string>
+    <string name="mcp_step4_title">٤. تشغيل الجسر والنفق</string>
+    <string name="mcp_toggle_bridge_sub">يشغّل خادم MCP المحلي الدائم على 127.0.0.1:8765</string>
+    <string name="mcp_toggle_root_sub">يفعّل أدوات الروت المعزولة (الإيقاف يعيد 403 فوراً)</string>
+    <string name="mcp_toggle_ngrok_sub">ينشر الجسر عبر رابط HTTPS مع إعادة اتصال تلقائية</string>
+    <string name="mcp_guide_token_first">الخطوة ١ أولاً — أدخل واحفظ ngrok Authtoken لفتح خيارات التشغيل.</string>
+    <string name="mcp_guide_download_engine">الخطوة ٢ — اضغط تحميل ngrok لكي يشغّل AirPilot النفق تلقائياً.</string>
+    <string name="mcp_guide_root_first">الخطوة ٣ — امنح AirPilot صلاحية الروت أولاً لتفعيل وسيط الروت.</string>
 </resources>

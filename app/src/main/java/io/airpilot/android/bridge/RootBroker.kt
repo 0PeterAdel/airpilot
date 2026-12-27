@@ -28,11 +28,21 @@ fun interface SuCommandRunner {
     fun run(command: String, timeoutSec: Int, maxOutputBytes: Int, stdin: ByteArray?): RawCommandOutput
 }
 
+enum class RootStatusKind {
+    GRANTED,
+    PERMISSION_DENIED,
+    NOT_ROOTED,
+    TIMEOUT,
+    ERROR,
+}
+
 data class RootAvailability(
     val available: Boolean,
     val uidOutput: String,
     val durationMs: Long,
     val error: String? = null,
+    val statusKind: RootStatusKind = if (available) RootStatusKind.GRANTED else RootStatusKind.ERROR,
+    val suBinaryPath: String? = null,
 )
 
 data class GuardrailVerdict(
@@ -190,11 +200,29 @@ class RootBroker(
         /** Escapes text for Android `input text` (spaces become `%s`, shell-quoted safely). */
         fun escapeForAndroidInputText(text: String): String =
             shellQuote(text.replace(" ", "%s"))
+        /** Classifies a root probe failure message into a structured [RootStatusKind]. */
+        fun classifyRootFailure(exitCode: Int, timedOut: Boolean, stderrOrException: String): RootStatusKind {
+            if (timedOut) return RootStatusKind.TIMEOUT
+            val msg = stderrOrException.lowercase()
+            return when {
+                msg.contains("error=13") ||
+                    msg.contains("permission denied") ||
+                    msg.contains("eacces") ||
+                    msg.contains("denied") ||
+                    msg.contains("not allowed") ||
+                    msg.contains("sulist") -> RootStatusKind.PERMISSION_DENIED
+                msg.contains("error=2") ||
+                    msg.contains("no such file") ||
+                    msg.contains("not found") ||
+                    exitCode == 127 -> RootStatusKind.NOT_ROOTED
+                else -> RootStatusKind.ERROR
+            }
+        }
     }
 
     private val auditLock = Any()
 
-    /** Checks whether `su -c id` succeeds and returns `uid=0`. */
+    /** Checks whether `su` succeeds and returns `uid=0`, distinguishing permission-denied from unrooted. */
     fun checkRootAvailability(timeoutSec: Int = 5): RootAvailability {
         val clamped = clampTimeoutSec(timeoutSec)
         val started = System.currentTimeMillis()
@@ -203,23 +231,37 @@ class RootBroker(
             val text = String(out.stdout, Charsets.UTF_8).trim()
             val err = String(out.stderr, Charsets.UTF_8).trim()
             val ok = !out.timedOut && out.exitCode == 0 && text.contains("uid=0")
-            RootAvailability(
-                available = ok,
-                uidOutput = text,
-                durationMs = out.durationMs,
-                error = when {
-                    ok -> null
+            if (ok) {
+                RootAvailability(
+                    available = true,
+                    uidOutput = text,
+                    durationMs = out.durationMs,
+                    error = null,
+                    statusKind = RootStatusKind.GRANTED,
+                    suBinaryPath = (runner as? ProcessSuCommandRunner)?.cachedSuPath(),
+                )
+            } else {
+                val errText = when {
                     out.timedOut -> "Timed out waiting for su -c id"
                     err.isNotEmpty() -> err
                     else -> "su exited with code ${out.exitCode}"
-                },
-            )
+                }
+                RootAvailability(
+                    available = false,
+                    uidOutput = text,
+                    durationMs = out.durationMs,
+                    error = errText,
+                    statusKind = classifyRootFailure(out.exitCode, out.timedOut, errText),
+                )
+            }
         } catch (t: Throwable) {
+            val msg = t.message ?: t.javaClass.simpleName
             RootAvailability(
                 available = false,
                 uidOutput = "",
                 durationMs = System.currentTimeMillis() - started,
-                error = t.message ?: t.javaClass.simpleName,
+                error = msg,
+                statusKind = classifyRootFailure(-1, false, msg),
             )
         }
     }
@@ -582,10 +624,183 @@ class RootBroker(
     }
 }
 
+data class RootManagerInfo(
+    val displayName: String,
+    val packageName: String,
+)
+
+object RootManagerDetector {
+    private val KNOWN_MANAGERS = listOf(
+        RootManagerInfo("KernelSU Next", "com.rifsxd.ksunext"),
+        RootManagerInfo("SukiSU Ultra", "com.sukisu.ultra"),
+        RootManagerInfo("KernelSU", "me.weishu.kernelsu"),
+        RootManagerInfo("APatch", "me.bmax.apatch"),
+        RootManagerInfo("Magisk", "com.topjohnwu.magisk"),
+        RootManagerInfo("Kitsune / Magisk Delta", "io.github.huskydg.magisk"),
+    )
+
+    fun detectInstalled(context: android.content.Context): RootManagerInfo? {
+        val pm = context.packageManager
+        for (mgr in KNOWN_MANAGERS) {
+            val found = runCatching {
+                pm.getLaunchIntentForPackage(mgr.packageName) != null
+            }.getOrDefault(false)
+            if (found) return mgr
+        }
+        return null
+    }
+}
+
 internal object ProcessSuCommandRunner : SuCommandRunner {
+    private val SU_CANDIDATES = listOf(
+        "/debug_ramdisk/su",
+        "/sbin/su",
+        "/system/xbin/su",
+        "/system/bin/su",
+        "/vendor/bin/su",
+        "/su/bin/su",
+        "/data/adb/ksu/bin/su",
+        "/data/adb/ap/bin/su",
+        "/data/adb/magisk/su",
+        "su",
+    )
+
+    @Volatile
+    private var resolvedSuPath: String? = null
+
+    @Volatile
+    private var useInteractiveMode: Boolean = false
+
+    fun cachedSuPath(): String? = resolvedSuPath
+
+    fun resetCache() {
+        resolvedSuPath = null
+        useInteractiveMode = false
+    }
+
+    /** Returns the first working `su` binary path (probing if needed), or null if unavailable. */
+    fun findWorkingSuBinary(): String? {
+        resolvedSuPath?.let { return it }
+        val probe = runCatching { run("id", 5, 4096, null) }.getOrNull() ?: return null
+        if (!probe.timedOut && probe.exitCode == 0 && String(probe.stdout, Charsets.UTF_8).contains("uid=0")) {
+            return resolvedSuPath ?: "su"
+        }
+        return null
+    }
+
     override fun run(command: String, timeoutSec: Int, maxOutputBytes: Int, stdin: ByteArray?): RawCommandOutput {
+        val cached = resolvedSuPath
+        if (cached != null) {
+            val res = try {
+                if (useInteractiveMode && stdin == null) {
+                    executeInteractive(cached, command, timeoutSec, maxOutputBytes)
+                } else {
+                    executeDashC(cached, command, timeoutSec, maxOutputBytes, stdin)
+                }
+            } catch (_: Throwable) {
+                resetCache()
+                null
+            }
+            if (res != null && (res.exitCode == 0 || !isExecDenied(res))) {
+                return res
+            }
+            resetCache()
+        }
+
+        var lastError: Throwable? = null
+        var lastDeniedOutput: RawCommandOutput? = null
+
+        val orderedCandidates = buildList {
+            for (c in SU_CANDIDATES) {
+                if (c == "su" || File(c).exists()) add(c)
+            }
+            if ("su" !in this) add("su")
+        }
+
+        for (candidate in orderedCandidates) {
+            // 1. Try `candidate -c <command>`
+            try {
+                val out = executeDashC(candidate, command, timeoutSec, maxOutputBytes, stdin)
+                if (!out.timedOut && out.exitCode == 0) {
+                    resolvedSuPath = candidate
+                    useInteractiveMode = false
+                    return out
+                }
+                if (isExecDenied(out)) {
+                    lastDeniedOutput = out
+                } else if (command != "id") {
+                    // Non-zero command exit (not an su failure) from a valid su binary
+                    resolvedSuPath = candidate
+                    useInteractiveMode = false
+                    return out
+                }
+            } catch (t: Throwable) {
+                if (lastError == null || t.message?.contains("error=13") == true) {
+                    lastError = t
+                }
+            }
+
+            // 2. Fallback: interactive `su` piping `<command>\nexit\n` on stdin (libsu pattern for Magisk/KSU).
+            if (stdin == null) {
+                try {
+                    val out = executeInteractive(candidate, command, timeoutSec, maxOutputBytes)
+                    if (!out.timedOut && out.exitCode == 0) {
+                        resolvedSuPath = candidate
+                        useInteractiveMode = true
+                        return out
+                    }
+                    if (isExecDenied(out)) {
+                        lastDeniedOutput = out
+                    }
+                } catch (t: Throwable) {
+                    if (lastError == null || t.message?.contains("error=13") == true) {
+                        lastError = t
+                    }
+                }
+            }
+        }
+
+        if (lastDeniedOutput != null) return lastDeniedOutput
+        if (lastError != null) throw lastError
+        return RawCommandOutput(-1, ByteArray(0), "su binary not found".toByteArray(Charsets.UTF_8), false, 0L)
+    }
+
+    private fun isExecDenied(out: RawCommandOutput): Boolean {
+        val err = String(out.stderr, Charsets.UTF_8).lowercase()
+        return err.contains("permission denied") || err.contains("not allowed") || err.contains("error=13")
+    }
+
+    private fun executeDashC(
+        suPath: String,
+        command: String,
+        timeoutSec: Int,
+        maxOutputBytes: Int,
+        stdin: ByteArray?,
+    ): RawCommandOutput {
         val started = System.currentTimeMillis()
-        val process = ProcessBuilder("su", "-c", command).start()
+        val process = ProcessBuilder(suPath, "-c", command).start()
+        return collectProcess(process, timeoutSec, maxOutputBytes, stdin, started)
+    }
+
+    private fun executeInteractive(
+        suPath: String,
+        command: String,
+        timeoutSec: Int,
+        maxOutputBytes: Int,
+    ): RawCommandOutput {
+        val started = System.currentTimeMillis()
+        val process = ProcessBuilder(suPath).start()
+        val script = "$command\nexit $?\n".toByteArray(Charsets.UTF_8)
+        return collectProcess(process, timeoutSec, maxOutputBytes, script, started)
+    }
+
+    private fun collectProcess(
+        process: Process,
+        timeoutSec: Int,
+        maxOutputBytes: Int,
+        stdin: ByteArray?,
+        started: Long,
+    ): RawCommandOutput {
         val stdoutBuf = ByteArrayOutputStream()
         val stderrBuf = ByteArrayOutputStream()
 

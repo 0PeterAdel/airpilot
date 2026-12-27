@@ -97,7 +97,9 @@ class RootMcpBridgeService : Service() {
             runCatching { appCtx.stopService(Intent(appCtx, RootMcpBridgeService::class.java)) }
         }
 
-        fun reloadConfig(context: Context) {
+        const val EXTRA_RESTART_NGROK = "restart_ngrok"
+
+        fun reloadConfig(context: Context, restartNgrok: Boolean = false) {
             val appCtx = context.applicationContext
             if (!isRunning) {
                 val cfg = RootBridgeConfigStore(appCtx).load()
@@ -109,7 +111,9 @@ class RootMcpBridgeService : Service() {
                 )
                 return
             }
-            val intent = Intent(appCtx, RootMcpBridgeService::class.java).setAction(ACTION_RELOAD_CONFIG)
+            val intent = Intent(appCtx, RootMcpBridgeService::class.java)
+                .setAction(ACTION_RELOAD_CONFIG)
+                .putExtra(EXTRA_RESTART_NGROK, restartNgrok)
             runCatching { appCtx.startForegroundService(intent) }
         }
 
@@ -191,7 +195,7 @@ class RootMcpBridgeService : Service() {
                     brokerMode = cfg.brokerMode,
                     autoStartNgrok = cfg.autoStartNgrok,
                 )
-                syncNgrok(cfg)
+                syncNgrok(cfg, forceRestart = intent?.getBooleanExtra(EXTRA_RESTART_NGROK, false) == true)
                 refreshNotification()
                 return START_STICKY
             }
@@ -307,7 +311,7 @@ class RootMcpBridgeService : Service() {
         }
     }
 
-    private fun syncNgrok(cfg: RootBridgeConfig) {
+    private fun syncNgrok(cfg: RootBridgeConfig, forceRestart: Boolean = false) {
         if (!cfg.autoStartNgrok) {
             ngrokSupervisor?.stop()
             _state.value = _state.value.copy(ngrokStatus = NgrokStatus(state = NgrokState.STOPPED))
@@ -315,14 +319,19 @@ class RootMcpBridgeService : Service() {
         }
         val existing = ngrokSupervisor
         if (existing != null) {
+            if (forceRestart) {
+                existing.stop()
+            }
             existing.start()
             return
         }
         val sup = NgrokSupervisor(
             localPort = mcpServer?.boundPort ?: cfg.bindPort,
             ngrokApiPort = cfg.ngrokApiPort,
-            binaryResolver = { NgrokSupervisor.findNgrokBinary(applicationContext, store.load().ngrokBinaryPath) },
+            binaryResolver = { NgrokBinaryManager.resolveBinary(applicationContext, store.load().ngrokBinaryPath) },
             authTokenProvider = { store.getNgrokAuthToken() },
+            domainProvider = { store.getNgrokDomain() },
+            configFileDir = NgrokBinaryManager.bridgeDir(applicationContext),
         )
         ngrokSupervisor = sup
         serviceScope.launch {

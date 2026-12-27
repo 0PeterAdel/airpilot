@@ -1,14 +1,15 @@
-# AirPilot Root MCP + ngrok Bridge Plugin (`v1.6.0-beta.2`)
+# AirPilot Root MCP + ngrok Bridge Plugin (`v1.6.0-beta.3`)
 
-AirPilot's built-in **Root MCP + ngrok Bridge** plugin exposes a secure, local-first Model Context Protocol (MCP) server on rooted Android 11–16 devices (`minSdk = 30`, `compileSdk = 37`, `targetSdk = 36`, `io.airpilot.android`) with an optional `ngrok` tunnel supervisor.
+AirPilot's built-in **Root MCP + ngrok Bridge** plugin exposes a secure, local-first Model Context Protocol (MCP) server on rooted Android 11–16 devices (`minSdk = 30`, `compileSdk = 37`, `targetSdk = 36`, `io.airpilot.android`) with an optional `ngrok` tunnel supervisor and guided WakeWord-style setup.
 
 ## Architecture
 
 1. **Manifest & Encrypted Config (`RootBridgeConfigStore`)**
    - Plugin descriptor: `app/src/main/assets/plugins/root_mcp_bridge.json` (loaded by `PluginRegistry`).
-   - All secrets — a cryptographically random 32-byte (256-bit) **Bearer token** and optional **ngrok authtoken** — are encrypted at rest with AES-256-GCM inside `AndroidKeyStore` (`KeyVault`). No secrets are ever written to plaintext preferences, logs, or Git.
+   - All secrets — a cryptographically random 32-byte (256-bit) **Bearer token** and **ngrok authtoken** — are encrypted at rest with AES-256-GCM inside `AndroidKeyStore` (`KeyVault`), alongside an optional static `ngrok` domain (`--url https://<domain>`). No secrets are ever written to plaintext preferences, logs, or Git.
 2. **Isolated Root Broker (`RootBroker`)**
-   - The HTTP server runs as the normal unprivileged app UID; privileged commands execute in isolated `su -c` subprocesses with strict timeouts (`1..120s`).
+   - The HTTP server runs as the normal unprivileged app UID; privileged commands execute in isolated `su` subprocesses with multi-path discovery (`/debug_ramdisk/su`, `/sbin/su`, `/system/xbin/su`, `/system/bin/su`, KernelSU/APatch/Magisk paths), interactive `su` fallback, and strict timeouts (`1..120s`).
+   - Distinguishes `PERMISSION_DENIED` (`error=13` — Superuser not yet enabled in Magisk / KernelSU / APatch) from `NOT_ROOTED` and offers a 1-tap button to open the installed Root Manager.
    - **Instant Kill-Switch**: Toggling Root Broker OFF in `McpBridgeActivity` or from the persistent notification immediately enforces HTTP `403 Forbidden` on all `device.*` tools.
    - **Destructive Command Guardrails**: Blocks `rm -rf /` (and system/data/boot wipes), `mkfs*`, `dd if=` / `of=/dev/`, `reboot`, `fastboot`, and `flash*` unless `confirm_destructive=true` is explicitly provided.
    - **Audit Log**: Every tool invocation is appended as JSONL to `files/root_mcp_audit.jsonl` (`timestamp`, `tool`, `cmd_hash`, `exit_code`, `duration_ms`, `allowed`).
@@ -17,10 +18,11 @@ AirPilot's built-in **Root MCP + ngrok Bridge** plugin exposes a secure, local-f
    - Binds strictly to loopback `127.0.0.1:8765` (refuses `0.0.0.0` or external interfaces).
    - Enforces `Authorization: Bearer <token>` on **every** endpoint (`/health`, `/tools`, `/tools/call`, `/mcp`, `/sse`) using constant-time comparison and **rejects tokens in URL query parameters** with `401 Unauthorized`.
    - Enforces `max_payload_bytes` (default `4 MiB`, returns `413 Payload Too Large` on overflow).
-4. **ngrok Tunnel Supervisor (`NgrokSupervisor`)**
-   - Runs `ngrok http 127.0.0.1:8765 --log=stdout` passing `NGROK_AUTHTOKEN` via process environment (never CLI arguments).
-   - Auto-discovers `ngrok` across app `nativeLibraryDir`, `files/bin/ngrok`, Termux (`/data/data/com.termux/files/usr/bin/ngrok`), and `/data/local/tmp/ngrok`.
-   - Polls `http://127.0.0.1:4040/api/tunnels` to extract the public HTTPS URL and reconnects automatically with exponential backoff (`2s -> 60s`).
+4. **1-Tap ngrok Engine (`NgrokBinaryManager`) & Tunnel Supervisor (`NgrokSupervisor`)**
+   - Downloads the official statically-linked `ngrok` v3 ARM64/ARM binary automatically into `filesDir/bridge/ngrok` with 1 tap and ELF header verification (zero manual binary paths).
+   - Generates a private `ngrok.yml` (`chmod 600`) with explicit `dns_resolver_ips` (`8.8.8.8`, `1.1.1.1`) so Go DNS resolution works reliably on Android without `/etc/resolv.conf`.
+   - Automatically handles Android 10–15 W^X (`error=13`) by staging & launching via `su` when direct `execve` from `app_data_file` is blocked.
+   - Supports optional static domain (`--url https://<domain>`), polls `http://127.0.0.1:4040/api/tunnels` (plus stdout `url=https://...`), and reconnects automatically with exponential backoff (`2s -> 60s`).
 5. **Android 15 Foreground Service (`RootMcpBridgeService`)**
    - Declared with `android:exported="false"`, `android:stopWithTask="false"`, and `android:foregroundServiceType="specialUse|dataSync"`.
    - Holds `PARTIAL_WAKE_LOCK` and `WifiLock` while active and survives UI `finish()`.

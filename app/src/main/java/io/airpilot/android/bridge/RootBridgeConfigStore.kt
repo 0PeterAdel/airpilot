@@ -25,11 +25,12 @@ enum class RootBrokerMode(val id: String, val label: String) {
 data class RootBridgeConfig(
     val bridgeEnabled: Boolean = false,
     val rootEnabled: Boolean = false,
-    val autoStartNgrok: Boolean = false,
+    val autoStartNgrok: Boolean = true,
     val brokerMode: RootBrokerMode = RootBrokerMode.SU_C,
     val bindHost: String = DEFAULT_BIND_HOST,
     val bindPort: Int = DEFAULT_BIND_PORT,
     val ngrokApiPort: Int = DEFAULT_NGROK_PORT,
+    val ngrokDomain: String = "",
     val ngrokBinaryPath: String = "",
     val maxPayloadBytes: Int = DEFAULT_MAX_PAYLOAD_BYTES,
     val auditLogPath: String = DEFAULT_AUDIT_LOG_PATH,
@@ -66,6 +67,7 @@ class RootBridgeConfigStore(
         private const val KEY_BROKER_MODE = "root_broker_mode"
         private const val KEY_BIND_PORT = "bind_port"
         private const val KEY_NGROK_PORT = "ngrok_port"
+        private const val KEY_NGROK_DOMAIN = "ngrok_domain"
         private const val KEY_NGROK_BIN_PATH = "ngrok_binary_path"
         private const val KEY_MAX_PAYLOAD_BYTES = "max_payload_bytes"
         private const val KEY_AUDIT_LOG_PATH = "audit_log_path"
@@ -76,6 +78,7 @@ class RootBridgeConfigStore(
         const val BEARER_TOKEN_BYTES = 32
 
         private val HEX_CHARS = "0123456789abcdef".toCharArray()
+        private val VALID_DOMAIN_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
         /** Generates a cryptographically strong 32-byte (256-bit) random token encoded as 64 lowercase hex chars. */
         fun generateBearerToken(random: SecureRandom = SecureRandom()): String {
@@ -106,6 +109,23 @@ class RootBridgeConfigStore(
             if (trimmed.length <= 10) return "••••" + trimmed.takeLast(2)
             return trimmed.take(6) + "••••••••" + trimmed.takeLast(4)
         }
+
+        /**
+         * Normalizes a user-supplied ngrok static domain (e.g. `https://my-app.ngrok-free.app/mcp`
+         * -> `my-app.ngrok-free.app`). Returns empty string if blank or invalid.
+         */
+        fun normalizeNgrokDomain(raw: String): String {
+            val cleaned = raw.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .trim()
+                .lowercase()
+            if (cleaned.isEmpty() || !cleaned.contains('.')) return ""
+            return if (VALID_DOMAIN_REGEX.matches(cleaned)) cleaned else ""
+        }
     }
 
     @Synchronized
@@ -130,11 +150,12 @@ class RootBridgeConfigStore(
         return RootBridgeConfig(
             bridgeEnabled = prefs.getBoolean(KEY_BRIDGE_ENABLED, false),
             rootEnabled = prefs.getBoolean(KEY_ROOT_ENABLED, false),
-            autoStartNgrok = prefs.getBoolean(KEY_AUTO_START_NGROK, false),
+            autoStartNgrok = prefs.getBoolean(KEY_AUTO_START_NGROK, true),
             brokerMode = RootBrokerMode.fromId(prefs.getString(KEY_BROKER_MODE, RootBrokerMode.SU_C.id)),
             bindHost = RootBridgeConfig.DEFAULT_BIND_HOST,
             bindPort = prefs.getInt(KEY_BIND_PORT, RootBridgeConfig.DEFAULT_BIND_PORT).coerceIn(1024, 65535),
             ngrokApiPort = prefs.getInt(KEY_NGROK_PORT, RootBridgeConfig.DEFAULT_NGROK_PORT).coerceIn(1024, 65535),
+            ngrokDomain = normalizeNgrokDomain(prefs.getString(KEY_NGROK_DOMAIN, "").orEmpty()),
             ngrokBinaryPath = prefs.getString(KEY_NGROK_BIN_PATH, "").orEmpty().trim(),
             maxPayloadBytes = prefs.getInt(KEY_MAX_PAYLOAD_BYTES, RootBridgeConfig.DEFAULT_MAX_PAYLOAD_BYTES)
                 .coerceIn(64 * 1024, 16 * 1024 * 1024),
@@ -154,6 +175,7 @@ class RootBridgeConfigStore(
             .putString(KEY_BROKER_MODE, config.brokerMode.id)
             .putInt(KEY_BIND_PORT, config.bindPort.coerceIn(1024, 65535))
             .putInt(KEY_NGROK_PORT, config.ngrokApiPort.coerceIn(1024, 65535))
+            .putString(KEY_NGROK_DOMAIN, normalizeNgrokDomain(config.ngrokDomain))
             .putString(KEY_NGROK_BIN_PATH, config.ngrokBinaryPath.trim())
             .putInt(KEY_MAX_PAYLOAD_BYTES, config.maxPayloadBytes.coerceIn(64 * 1024, 16 * 1024 * 1024))
             .putString(KEY_AUDIT_LOG_PATH, config.auditLogPath.ifBlank { RootBridgeConfig.DEFAULT_AUDIT_LOG_PATH })
@@ -176,7 +198,7 @@ class RootBridgeConfigStore(
         prefs.edit().putBoolean(KEY_ROOT_ENABLED, enabled).apply()
     }
 
-    fun isAutoStartNgrok(): Boolean = prefs.getBoolean(KEY_AUTO_START_NGROK, false)
+    fun isAutoStartNgrok(): Boolean = prefs.getBoolean(KEY_AUTO_START_NGROK, true)
 
     fun setAutoStartNgrok(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_START_NGROK, enabled).apply()
@@ -191,6 +213,14 @@ class RootBridgeConfigStore(
     }
 
     fun getNgrokAuthToken(): String = secretRead(SECRET_NGROK_AUTHTOKEN).trim()
+
+    fun hasNgrokAuthToken(): Boolean = getNgrokAuthToken().isNotBlank()
+
+    fun setNgrokDomain(domain: String) {
+        prefs.edit().putString(KEY_NGROK_DOMAIN, normalizeNgrokDomain(domain)).apply()
+    }
+
+    fun getNgrokDomain(): String = normalizeNgrokDomain(prefs.getString(KEY_NGROK_DOMAIN, "").orEmpty())
 
     fun setNgrokBinaryPath(path: String) {
         prefs.edit().putString(KEY_NGROK_BIN_PATH, path.trim()).apply()

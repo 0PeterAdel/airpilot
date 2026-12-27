@@ -123,4 +123,62 @@ class NgrokSupervisorTest {
         assertTrue(masked.contains("••••"))
         assertFalse(masked == t1)
     }
+
+    @Test
+    fun domainNormalization_configYaml_argsAndStdoutParsing() {
+        assertEquals("my-phone.ngrok-free.app", RootBridgeConfigStore.normalizeNgrokDomain("https://my-phone.ngrok-free.app/mcp"))
+        assertEquals("demo.ngrok.dev", RootBridgeConfigStore.normalizeNgrokDomain("  DEMO.NGROK.DEV  "))
+        assertEquals("", RootBridgeConfigStore.normalizeNgrokDomain("not a domain"))
+        assertEquals("", RootBridgeConfigStore.normalizeNgrokDomain("localhost"))
+
+        val yaml = NgrokSupervisor.buildAndroidConfigYaml("2abc_token", 4040)
+        assertTrue(yaml.contains("dns_resolver_ips:"))
+        assertTrue(yaml.contains("\"8.8.8.8\""))
+        assertTrue(yaml.contains("\"1.1.1.1\""))
+        assertTrue(yaml.contains("authtoken: \"2abc_token\""))
+        assertTrue(yaml.contains("web_addr: \"127.0.0.1:4040\""))
+
+        val argsWithDomain = NgrokSupervisor.buildNgrokArgs(8765, "/tmp/ngrok.yml", "https://my-phone.ngrok-free.app")
+        assertTrue(argsWithDomain.contains("--config"))
+        assertTrue(argsWithDomain.contains("--url"))
+        assertTrue(argsWithDomain.contains("https://my-phone.ngrok-free.app"))
+
+        val logLine = """t=2026-12-27T18:30:00+0000 lvl=info msg="started tunnel" obj=tunnels name=command_line addr=http://127.0.0.1:8765 url=https://my-phone.ngrok-free.app"""
+        assertEquals("https://my-phone.ngrok-free.app", NgrokSupervisor.parsePublicUrlFromLogLine(logLine))
+    }
+
+    @Test
+    fun ngrokBinaryManager_validatesUrlsAndExtractsElfFromTgz() {
+        assertTrue(io.airpilot.android.bridge.NgrokBinaryManager.isTrustedNgrokUrl(io.airpilot.android.bridge.NgrokBinaryManager.ARM64_TARBALL_URL))
+        assertFalse(io.airpilot.android.bridge.NgrokBinaryManager.isTrustedNgrokUrl("http://bin.equinox.io/ngrok.tgz"))
+        assertFalse(io.airpilot.android.bridge.NgrokBinaryManager.isTrustedNgrokUrl("https://evil.example.com/ngrok.tgz"))
+        assertEquals(
+            io.airpilot.android.bridge.NgrokBinaryManager.ARM64_TARBALL_URL,
+            io.airpilot.android.bridge.NgrokBinaryManager.downloadUrlForAbis(arrayOf("arm64-v8a", "armeabi-v7a")),
+        )
+        assertEquals(
+            io.airpilot.android.bridge.NgrokBinaryManager.ARM32_TARBALL_URL,
+            io.airpilot.android.bridge.NgrokBinaryManager.downloadUrlForAbis(arrayOf("armeabi-v7a")),
+        )
+
+        // Build a synthetic .tar.gz containing a dummy ELF "ngrok" entry and verify extraction.
+        val elfPayload = byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1, 1, 0)
+        val tgzFile = java.io.File.createTempFile("airpilot-ngrok-test-", ".tgz").apply { deleteOnExit() }
+        val outFile = java.io.File.createTempFile("airpilot-ngrok-bin-", ".bin").apply { deleteOnExit() }
+        java.util.zip.GZIPOutputStream(java.io.FileOutputStream(tgzFile)).use { gz ->
+            val header = ByteArray(512)
+            "ngrok".toByteArray(Charsets.US_ASCII).copyInto(header, 0)
+            "0000755\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 100)
+            String.format("%011o\u0000", elfPayload.size).toByteArray(Charsets.US_ASCII).copyInto(header, 124)
+            header[156] = '0'.code.toByte()
+            gz.write(header)
+            gz.write(elfPayload)
+            gz.write(ByteArray(512 - elfPayload.size))
+            gz.write(ByteArray(1024))
+        }
+
+        assertTrue(io.airpilot.android.bridge.NgrokBinaryManager.extractNgrokFromTgz(tgzFile, outFile))
+        assertTrue(io.airpilot.android.bridge.NgrokBinaryManager.hasElfHeader(outFile))
+        assertEquals(elfPayload.size.toLong(), outFile.length())
+    }
 }

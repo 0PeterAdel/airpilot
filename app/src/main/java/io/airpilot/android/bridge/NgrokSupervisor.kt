@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.pow
@@ -127,15 +128,22 @@ class NgrokBackoffStateMachine(
 }
 
 /**
- * Supervises an `ngrok http 127.0.0.1:<port> --log=stdout` child process, polls
- * `http://127.0.0.1:<ngrokApiPort>/api/tunnels` to discover the public HTTPS URL,
- * and automatically restarts with exponential backoff on crashes or disconnects.
+ * Supervises an `ngrok http 127.0.0.1:<port> --log=stdout` child process:
+ * - Generates an Android-safe `ngrok.yml` with explicit `dns_resolver_ips` (8.8.8.8, 1.1.1.1)
+ *   so Go's static DNS resolver never fails on Android's missing `/etc/resolv.conf`.
+ * - Applies optional static domain (`--url https://<domain>`).
+ * - Automatically falls back to staging + launching via `su` when Android 10-15 W^X blocks
+ *   direct `execve` from `app_data_file` (`error=13`).
+ * - Polls `http://127.0.0.1:<ngrokApiPort>/api/tunnels` (plus stdout `url=https://...`)
+ *   and reconnects automatically with exponential backoff.
  */
 class NgrokSupervisor(
     private val localPort: Int = RootBridgeConfig.DEFAULT_BIND_PORT,
     private val ngrokApiPort: Int = RootBridgeConfig.DEFAULT_NGROK_PORT,
     private val binaryResolver: () -> String?,
     private val authTokenProvider: () -> String,
+    private val domainProvider: () -> String = { "" },
+    private val configFileDir: File? = null,
     private val backoffPolicy: NgrokBackoffPolicy = NgrokBackoffPolicy(),
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(2, TimeUnit.SECONDS)
@@ -145,6 +153,10 @@ class NgrokSupervisor(
     companion object {
         const val TERMUX_NGROK_PATH = "/data/data/com.termux/files/usr/bin/ngrok"
         const val LOCAL_TMP_NGROK_PATH = "/data/local/tmp/ngrok"
+        private const val ROOT_STAGED_BIN = "/data/local/tmp/airpilot_ngrok"
+        private const val ROOT_STAGED_CFG = "/data/local/tmp/airpilot_ngrok.yml"
+
+        private val STDOUT_URL_REGEX = Regex("""\burl=(https://[^\s"']+)""")
 
         /**
          * Parses ngrok's `/api/tunnels` JSON response and extracts the best public URL
@@ -169,25 +181,48 @@ class NgrokSupervisor(
             return fallbackHttp
         }
 
-        /** Searches standard Android / app / Termux paths for an executable `ngrok` binary. */
-        fun findNgrokBinary(context: Context, configuredPath: String = ""): String? {
-            val candidates = buildList {
-                if (configuredPath.isNotBlank()) add(configuredPath.trim())
-                add(File(context.applicationInfo.nativeLibraryDir, "libngrok.so").absolutePath)
-                add(File(context.filesDir, "bin/ngrok").absolutePath)
-                add(TERMUX_NGROK_PATH)
-                add(LOCAL_TMP_NGROK_PATH)
-                add("/system/bin/ngrok")
-                add("/system/xbin/ngrok")
+        /** Extracts `url=https://...` from ngrok `--log=stdout` output lines. */
+        fun parsePublicUrlFromLogLine(line: String): String? =
+            STDOUT_URL_REGEX.find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("https://") }
+
+        /**
+         * Generates a minimal ngrok v2 YAML config with explicit `dns_resolver_ips`
+         * so ngrok works reliably on Android (which has no `/etc/resolv.conf`).
+         */
+        fun buildAndroidConfigYaml(authToken: String, apiPort: Int): String = buildString {
+            append("version: \"2\"\n")
+            val safeToken = authToken.trim().replace("\"", "\\\"").replace("\n", "")
+            if (safeToken.isNotEmpty()) {
+                append("authtoken: \"").append(safeToken).append("\"\n")
             }
-            for (candidate in candidates) {
-                val f = File(candidate)
-                if (f.exists() && f.isFile && f.canExecute()) {
-                    return f.absolutePath
-                }
-            }
-            return null
+            append("web_addr: \"127.0.0.1:").append(apiPort).append("\"\n")
+            append("update_check: false\n")
+            append("dns_resolver_ips:\n")
+            append("  - \"8.8.8.8\"\n")
+            append("  - \"1.1.1.1\"\n")
+            append("  - \"8.8.4.4\"\n")
+            append("  - \"1.0.0.1\"\n")
         }
+
+        /** Builds the ngrok CLI argument list (excluding the binary path). */
+        fun buildNgrokArgs(localPort: Int, configPath: String?, domain: String): List<String> = buildList {
+            add("http")
+            add("${RootBridgeConfig.DEFAULT_BIND_HOST}:$localPort")
+            if (!configPath.isNullOrBlank()) {
+                add("--config")
+                add(configPath)
+            }
+            val cleanDomain = RootBridgeConfigStore.normalizeNgrokDomain(domain)
+            if (cleanDomain.isNotEmpty()) {
+                add("--url")
+                add("https://$cleanDomain")
+            }
+            add("--log=stdout")
+        }
+
+        /** Searches standard Android / app / Termux paths for an executable `ngrok` binary. */
+        fun findNgrokBinary(context: Context, configuredPath: String = ""): String? =
+            NgrokBinaryManager.resolveBinary(context, configuredPath)
     }
 
     private val stateMachine = NgrokBackoffStateMachine(backoffPolicy)
@@ -199,6 +234,9 @@ class NgrokSupervisor(
 
     @Volatile
     private var activeProcess: Process? = null
+
+    @Volatile
+    private var launchedViaRoot: Boolean = false
 
     @Synchronized
     fun start() {
@@ -213,6 +251,7 @@ class NgrokSupervisor(
         supervisorJob?.cancel()
         supervisorJob = null
         destroyActiveProcess()
+        cleanupConfigFile()
         _status.value = stateMachine.onStopped()
     }
 
@@ -226,41 +265,46 @@ class NgrokSupervisor(
             val binary = binaryResolver()?.trim().orEmpty()
             if (binary.isEmpty()) {
                 _status.value = stateMachine.onBinaryMissing(
-                    "ngrok binary not found. Place ngrok in app files/bin/ngrok or Termux ($TERMUX_NGROK_PATH).",
+                    "ngrok engine not downloaded yet. Tap Download ngrok in Step 2.",
                 )
                 return
             }
 
+            val token = authTokenProvider().trim()
+            if (token.isEmpty()) {
+                _status.value = stateMachine.onBinaryMissing(
+                    "Add your ngrok authtoken in Step 1 first.",
+                )
+                return
+            }
+
+            val domain = domainProvider().trim()
+            val configFile = writeLocalConfigFile(token)
             _status.value = stateMachine.onStarting()
+
             val proc = try {
-                val pb = ProcessBuilder(
-                    binary,
-                    "http",
-                    "${RootBridgeConfig.DEFAULT_BIND_HOST}:$localPort",
-                    "--log=stdout",
-                ).redirectErrorStream(true)
-                val token = authTokenProvider().trim()
-                if (token.isNotEmpty()) {
-                    pb.environment()["NGROK_AUTHTOKEN"] = token
-                }
-                pb.start()
+                startDirectOrViaRoot(binary, configFile, token, domain)
             } catch (t: Throwable) {
-                val s = stateMachine.onFailure("Failed to start ngrok: ${t.message ?: t.javaClass.simpleName}")
+                val msg = t.message ?: t.javaClass.simpleName
+                val s = stateMachine.onFailure(msg)
                 _status.value = s
                 delay(s.nextRetryDelayMs)
                 continue
             }
 
             activeProcess = proc
-            // Drain stdout on a daemon thread so the child process never blocks on a full pipe.
             val lastLogLine = StringBuilder()
+            val stdoutDiscoveredUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
             val drainThread = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { line ->
+                            parsePublicUrlFromLogLine(line)?.let { discovered ->
+                                stdoutDiscoveredUrl.set(discovered)
+                            }
                             synchronized(lastLogLine) {
                                 lastLogLine.setLength(0)
-                                lastLogLine.append(line.take(220))
+                                lastLogLine.append(line.take(240))
                             }
                         }
                     }
@@ -272,7 +316,7 @@ class NgrokSupervisor(
 
             var consecutivePollMisses = 0
             while (scope.isActive && proc.isAlive) {
-                val url = pollTunnelsApi()
+                val url = pollTunnelsApi() ?: stdoutDiscoveredUrl.get()
                 if (!url.isNullOrBlank()) {
                     consecutivePollMisses = 0
                     if (_status.value.state != NgrokState.ONLINE || _status.value.publicUrl != url) {
@@ -281,7 +325,7 @@ class NgrokSupervisor(
                     delay(5_000L)
                 } else {
                     consecutivePollMisses++
-                    if (consecutivePollMisses >= 15) {
+                    if (consecutivePollMisses >= 20) {
                         break
                     }
                     delay(1_500L)
@@ -304,6 +348,95 @@ class NgrokSupervisor(
         }
     }
 
+    private fun startDirectOrViaRoot(
+        binary: String,
+        configFile: File?,
+        token: String,
+        domain: String,
+    ): Process {
+        val args = buildNgrokArgs(localPort, configFile?.absolutePath, domain)
+        val cmd = listOf(binary) + args
+        try {
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["NGROK_AUTHTOKEN"] = token
+            if (configFileDir != null) {
+                pb.environment()["HOME"] = configFileDir.absolutePath
+            }
+            launchedViaRoot = false
+            return pb.start()
+        } catch (io: IOException) {
+            val msg = io.message.orEmpty().lowercase()
+            val isWxBlocked = msg.contains("error=13") || msg.contains("permission denied")
+            if (!isWxBlocked) throw io
+
+            // Android 10-15 W^X blocks execve() inside app filesDir; stage to /data/local/tmp and launch via su.
+            val suBin = ProcessSuCommandRunner.findWorkingSuBinary()
+                ?: throw IOException(
+                    "Android 15 W^X blocked executing ngrok directly (error=13). Grant Root (Superuser) to AirPilot in your Root Manager so ngrok can launch.",
+                )
+
+            val stageCmd = buildString {
+                append("cp ").append(RootBroker.shellQuote(binary)).append(' ').append(ROOT_STAGED_BIN)
+                append(" && chmod 755 ").append(ROOT_STAGED_BIN)
+                if (configFile != null) {
+                    append(" && cp ").append(RootBroker.shellQuote(configFile.absolutePath)).append(' ').append(ROOT_STAGED_CFG)
+                    append(" && chmod 600 ").append(ROOT_STAGED_CFG)
+                }
+            }
+            val stageOut = ProcessSuCommandRunner.run(stageCmd, timeoutSec = 10, maxOutputBytes = 4096, stdin = null)
+            if (stageOut.exitCode != 0) {
+                throw IOException("Failed to stage ngrok via su: ${String(stageOut.stderr, Charsets.UTF_8).trim()}")
+            }
+
+            val rootArgs = buildNgrokArgs(
+                localPort = localPort,
+                configPath = if (configFile != null) ROOT_STAGED_CFG else null,
+                domain = domain,
+            )
+            val execLine = buildString {
+                append("exec ").append(ROOT_STAGED_BIN)
+                rootArgs.forEach { arg ->
+                    append(' ').append(RootBroker.shellQuote(arg))
+                }
+            }
+            val pb = ProcessBuilder(suBin, "-c", execLine).redirectErrorStream(true)
+            pb.environment()["NGROK_AUTHTOKEN"] = token
+            launchedViaRoot = true
+            return pb.start()
+        }
+    }
+
+    private fun writeLocalConfigFile(token: String): File? {
+        val dir = configFileDir ?: return null
+        return runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            val cfg = File(dir, "ngrok.yml")
+            cfg.writeText(buildAndroidConfigYaml(token, ngrokApiPort), Charsets.UTF_8)
+            cfg.setReadable(false, false)
+            cfg.setReadable(true, true)
+            cfg.setWritable(false, false)
+            cfg.setWritable(true, true)
+            cfg
+        }.getOrNull()
+    }
+
+    private fun cleanupConfigFile() {
+        configFileDir?.let { dir ->
+            runCatching { File(dir, "ngrok.yml").delete() }
+        }
+        if (launchedViaRoot) {
+            runCatching {
+                ProcessSuCommandRunner.run(
+                    "pkill -f $ROOT_STAGED_BIN 2>/dev/null || true; rm -f $ROOT_STAGED_CFG",
+                    timeoutSec = 5,
+                    maxOutputBytes = 1024,
+                    stdin = null,
+                )
+            }
+            launchedViaRoot = false
+        }
+    }
+
     internal fun pollTunnelsApi(url: String = "http://127.0.0.1:$ngrokApiPort/api/tunnels"): String? {
         val req = Request.Builder().url(url).get().build()
         return runCatching {
@@ -323,6 +456,16 @@ class NgrokSupervisor(
                 if (!proc.waitFor(1_500L, TimeUnit.MILLISECONDS)) {
                     proc.destroyForcibly()
                 }
+            }
+        }
+        if (launchedViaRoot) {
+            runCatching {
+                ProcessSuCommandRunner.run(
+                    "pkill -f $ROOT_STAGED_BIN 2>/dev/null || true",
+                    timeoutSec = 4,
+                    maxOutputBytes = 1024,
+                    stdin = null,
+                )
             }
         }
     }

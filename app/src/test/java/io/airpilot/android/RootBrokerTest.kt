@@ -203,4 +203,20 @@ class RootBrokerTest {
         assertEquals(400, broker.dispatchInput("tap", x = -1, y = 10).httpStatus)
         assertEquals(400, broker.dispatchInput("unknown").httpStatus)
     }
+
+    @Test
+    fun classifyRootFailure_distinguishesPermissionDeniedFromNotRooted() {
+        assertEquals(
+            io.airpilot.android.bridge.RootStatusKind.PERMISSION_DENIED,
+            RootBroker.classifyRootFailure(-1, false, "Cannot run program \"su\": error=13, Permission denied"),
+        )
+        assertEquals(
+            io.airpilot.android.bridge.RootStatusKind.NOT_ROOTED,
+            RootBroker.classifyRootFailure(-1, false, "Cannot run program \"su\": error=2, No such file or directory"),
+        )
+        assertEquals(
+            io.airpilot.android.bridge.RootStatusKind.TIMEOUT,
+            RootBroker.classifyRootFailure(-124, true, ""),
+        )
+    }
 }

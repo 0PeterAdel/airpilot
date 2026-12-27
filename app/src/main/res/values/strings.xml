@@ -458,4 +458,40 @@
     <string name="mcp_settings_card_title">Plugins &amp; MCP Bridge</string>
     <string name="mcp_settings_card_sub">Local 127.0.0.1:8765 MCP server, isolated su -c Root Broker, and ngrok tunnel supervisor.</string>
     <string name="mcp_settings_open_btn">Configure Root MCP Bridge</string>
+
+    <string name="mcp_step1_title">1. ngrok Account</string>
+    <string name="mcp_step1_sub">Enter your ngrok Authtoken first to unlock the bridge and tunnel. Add your free static domain if you have one.</string>
+    <string name="mcp_badge_required">REQUIRED</string>
+    <string name="mcp_ngrok_connected_label">ngrok Connected</string>
+    <string name="mcp_ngrok_domain_auto">Random HTTPS URL</string>
+    <string name="mcp_edit_btn">Edit</string>
+    <string name="mcp_clear_btn">Clear</string>
+    <string name="mcp_ngrok_domain_label">Static Domain (optional)</string>
+    <string name="mcp_ngrok_domain_hint">e.g. my-phone.ngrok-free.app</string>
+    <string name="mcp_save_ngrok_btn">Save ngrok Account</string>
+    <string name="mcp_paste_token_btn">Paste Token</string>
+    <string name="mcp_get_ngrok_token_btn">Get Free Token</string>
+    <string name="mcp_token_required_toast">Enter your ngrok Authtoken first</string>
+    <string name="mcp_invalid_domain_toast">Enter a valid domain like my-phone.ngrok-free.app</string>
+    <string name="mcp_step2_title">2. ngrok Tunnel Engine</string>
+    <string name="mcp_step2_sub">One-tap download (%1$s) of the official ngrok binary. Saved automatically inside AirPilot — no manual path needed.</string>
+    <string name="mcp_step2_ready">Official ngrok engine installed and ready.</string>
+    <string name="mcp_download_ngrok_btn">Download ngrok (%1$s)</string>
+    <string name="mcp_downloading_ngrok">Downloading ngrok… %1$d%%</string>
+    <string name="mcp_ngrok_ready_toast">ngrok tunnel engine is ready</string>
+    <string name="mcp_step3_title">3. Root Access (su -c)</string>
+    <string name="mcp_root_badge_checking">CHECKING</string>
+    <string name="mcp_root_badge_ready">UID 0 READY</string>
+    <string name="mcp_root_badge_grant">GRANT NEEDED</string>
+    <string name="mcp_root_badge_missing">NO ROOT</string>
+    <string name="mcp_root_denied_with_mgr">Root binary found, but Superuser access is blocked (error=13). Open %1$s and enable Superuser for AirPilot, then return here.</string>
+    <string name="mcp_root_denied_generic">Root binary found, but Superuser access is blocked (error=13). Grant Superuser to AirPilot in Magisk, KernelSU, or APatch, then tap Check Root.</string>
+    <string name="mcp_open_root_mgr_btn">Open %1$s</string>
+    <string name="mcp_step4_title">4. Bridge &amp; Tunnel Controls</string>
+    <string name="mcp_toggle_bridge_sub">Runs persistent local MCP server on 127.0.0.1:8765</string>
+    <string name="mcp_toggle_root_sub">Allows isolated su -c tools (OFF returns 403 immediately)</string>
+    <string name="mcp_toggle_ngrok_sub">Publishes your bridge over HTTPS with auto-reconnect</string>
+    <string name="mcp_guide_token_first">Step 1 first — paste and save your ngrok Authtoken to unlock controls.</string>
+    <string name="mcp_guide_download_engine">Step 2 — tap Download ngrok so AirPilot can start your tunnel automatically.</string>
+    <string name="mcp_guide_root_first">Step 3 — grant Superuser access to AirPilot first to enable Root Broker.</string>
 </resources>
