@@ -1,7 +1,7 @@
 {
   "name": "airpilot-root-mcp-bridge",
   "display_name": "Root MCP + ngrok Bridge",
-  "version": "1.6.0-beta.3",
+  "version": "1.6.0-beta.4",
   "enabled": false,
   "root_broker_mode": "su_c",
   "supported_broker_modes": [
@@ -14,7 +14,7 @@
   "transport": {
     "bind": "127.0.0.1",
     "port": 8765,
-    "auth": "bearer",
+    "auth": "bearer_and_oauth2_pkce",
     "reject_query_token": true,
     "tunnel": "ngrok",
     "endpoints": {
@@ -22,7 +22,12 @@
       "mcp": "/mcp",
       "sse": "/sse",
       "tools": "/tools",
-      "tools_call": "/tools/call"
+      "tools_call": "/tools/call",
+      "oauth_protected_resource": "/.well-known/oauth-protected-resource",
+      "oauth_authorization_server": "/.well-known/oauth-authorization-server",
+      "oauth_register": "/oauth/register",
+      "oauth_authorize": "/oauth/authorize",
+      "oauth_token": "/oauth/token"
     }
   },
   "root": {

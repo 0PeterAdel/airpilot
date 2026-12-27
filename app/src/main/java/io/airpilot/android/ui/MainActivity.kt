@@ -320,6 +320,7 @@ class MainActivity : ComponentActivity() {
             isHomeStage = currentStage == Stage.HOME,
             alwaysReadyKeepAlive = store.load().alwaysReadyKeepAlive,
             leavingForExternalFlow = leavingForExternalFlow,
+            hideFromRecentsOptIn = false,
         )
         runCatching {
             getSystemService(ActivityManager::class.java)?.appTasks?.forEach { task ->

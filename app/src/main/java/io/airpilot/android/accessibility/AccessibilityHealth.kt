@@ -103,16 +103,17 @@ object AccessibilityHealth {
     }
 
     /**
-     * Returns true when AirPilot should hide its main task card from Recents while idle on Home
-     * so OEM "Clear All (X)" cleaners (e.g., Xiaomi HyperOS) do not hard-kill Accessibility.
-     * Stays false during onboarding, when standby is off, or while switching out to copy API keys.
+     * Returns true only when the user explicitly opts into hiding AirPilot's task card from
+     * Recents. Defaults to false so AirPilot always remains visible in the Android Recents /
+     * background app switcher when switching to other apps (e.g., Chrome / ChatGPT).
      */
     fun shouldExcludeFromRecents(
         setupComplete: Boolean,
         isHomeStage: Boolean,
         alwaysReadyKeepAlive: Boolean,
         leavingForExternalFlow: Boolean = false,
-    ): Boolean = setupComplete && isHomeStage && alwaysReadyKeepAlive && !leavingForExternalFlow
+        hideFromRecentsOptIn: Boolean = false,
+    ): Boolean = hideFromRecentsOptIn && setupComplete && isHomeStage && alwaysReadyKeepAlive && !leavingForExternalFlow
 
     /**
      * Best-effort shortcut to OEM Autostart / Battery unrestricted settings so users can
