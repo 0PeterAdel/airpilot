@@ -1,0 +1,24 @@
+{
+  "name": "airpilot-root-mcp-bridge",
+  "version": "1.6.0-beta.1",
+  "transport": {
+    "bind": "127.0.0.1",
+    "port": 8765,
+    "auth": "bearer",
+    "tunnel": "ngrok"
+  },
+  "root": {
+    "requires_toggle": true,
+    "broker": "su -c",
+    "audit_log": true
+  },
+  "tools": [
+    "device.shell_su",
+    "device.fs_list",
+    "device.fs_read",
+    "device.fs_write",
+    "device.screen_capture",
+    "device.screen_stream",
+    "device.input_control"
+  ]
+}
