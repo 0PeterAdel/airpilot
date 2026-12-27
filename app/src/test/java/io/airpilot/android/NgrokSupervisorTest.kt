@@ -181,4 +181,14 @@ class NgrokSupervisorTest {
         assertTrue(io.airpilot.android.bridge.NgrokBinaryManager.hasElfHeader(outFile))
         assertEquals(elfPayload.size.toLong(), outFile.length())
     }
+
+    @Test
+    fun rootStageCommand_killsStaleProcessAndReplacesAtomicallyToAvoidTextFileBusy() {
+        val cmd = NgrokSupervisor.buildRootStageCommand("/data/user/0/io.airpilot.android/files/bridge/ngrok", "/data/user/0/io.airpilot.android/files/bridge/ngrok.yml")
+        assertTrue(cmd.contains("pkill -9 -f /data/local/tmp/airpilot_ngrok"))
+        assertTrue(cmd.contains("/data/local/tmp/airpilot_ngrok.tmp"))
+        assertTrue(cmd.contains("mv -f /data/local/tmp/airpilot_ngrok.tmp /data/local/tmp/airpilot_ngrok"))
+        assertTrue(cmd.contains("mv -f /data/local/tmp/airpilot_ngrok.yml.tmp /data/local/tmp/airpilot_ngrok.yml"))
+        assertFalse("Must never cp directly onto live executable", cmd.contains("cp '/data/user/0/io.airpilot.android/files/bridge/ngrok' /data/local/tmp/airpilot_ngrok "))
+    }
 }

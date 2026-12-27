@@ -220,6 +220,26 @@ class NgrokSupervisor(
             add("--log=stdout")
         }
 
+        /**
+         * Builds the `su -c` staging command that kills any leftover `airpilot_ngrok` instance
+         * and replaces the staged binary + config atomically via `mv -f` so Linux never raises
+         * `ETXTBSY` (`Text file busy`) across app upgrades or service restarts.
+         */
+        fun buildRootStageCommand(binaryPath: String, configPath: String?): String = buildString {
+            append("(pkill -9 -f ").append(ROOT_STAGED_BIN)
+            append(" 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true); ")
+            append("rm -f ").append(ROOT_STAGED_BIN).append(".tmp && ")
+            append("cp ").append(RootBroker.shellQuote(binaryPath)).append(' ').append(ROOT_STAGED_BIN).append(".tmp && ")
+            append("chmod 755 ").append(ROOT_STAGED_BIN).append(".tmp && ")
+            append("mv -f ").append(ROOT_STAGED_BIN).append(".tmp ").append(ROOT_STAGED_BIN)
+            if (!configPath.isNullOrBlank()) {
+                append(" && rm -f ").append(ROOT_STAGED_CFG).append(".tmp && ")
+                append("cp ").append(RootBroker.shellQuote(configPath)).append(' ').append(ROOT_STAGED_CFG).append(".tmp && ")
+                append("chmod 600 ").append(ROOT_STAGED_CFG).append(".tmp && ")
+                append("mv -f ").append(ROOT_STAGED_CFG).append(".tmp ").append(ROOT_STAGED_CFG)
+            }
+        }
+
         /** Searches standard Android / app / Termux paths for an executable `ngrok` binary. */
         fun findNgrokBinary(context: Context, configuredPath: String = ""): String? =
             NgrokBinaryManager.resolveBinary(context, configuredPath)
@@ -375,14 +395,7 @@ class NgrokSupervisor(
                     "Android 15 W^X blocked executing ngrok directly (error=13). Grant Root (Superuser) to AirPilot in your Root Manager so ngrok can launch.",
                 )
 
-            val stageCmd = buildString {
-                append("cp ").append(RootBroker.shellQuote(binary)).append(' ').append(ROOT_STAGED_BIN)
-                append(" && chmod 755 ").append(ROOT_STAGED_BIN)
-                if (configFile != null) {
-                    append(" && cp ").append(RootBroker.shellQuote(configFile.absolutePath)).append(' ').append(ROOT_STAGED_CFG)
-                    append(" && chmod 600 ").append(ROOT_STAGED_CFG)
-                }
-            }
+            val stageCmd = buildRootStageCommand(binary, configFile?.absolutePath)
             val stageOut = ProcessSuCommandRunner.run(stageCmd, timeoutSec = 10, maxOutputBytes = 4096, stdin = null)
             if (stageOut.exitCode != 0) {
                 throw IOException("Failed to stage ngrok via su: ${String(stageOut.stderr, Charsets.UTF_8).trim()}")
@@ -427,7 +440,7 @@ class NgrokSupervisor(
         if (launchedViaRoot) {
             runCatching {
                 ProcessSuCommandRunner.run(
-                    "pkill -f $ROOT_STAGED_BIN 2>/dev/null || true; rm -f $ROOT_STAGED_CFG",
+                    "(pkill -9 -f $ROOT_STAGED_BIN 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true); rm -f $ROOT_STAGED_CFG ${ROOT_STAGED_CFG}.tmp ${ROOT_STAGED_BIN}.tmp",
                     timeoutSec = 5,
                     maxOutputBytes = 1024,
                     stdin = null,
@@ -461,7 +474,7 @@ class NgrokSupervisor(
         if (launchedViaRoot) {
             runCatching {
                 ProcessSuCommandRunner.run(
-                    "pkill -f $ROOT_STAGED_BIN 2>/dev/null || true",
+                    "(pkill -9 -f $ROOT_STAGED_BIN 2>/dev/null || killall -9 airpilot_ngrok 2>/dev/null || true)",
                     timeoutSec = 4,
                     maxOutputBytes = 1024,
                     stdin = null,
