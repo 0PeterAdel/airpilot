@@ -190,14 +190,15 @@ class McpOAuth2Manager(
         return verifySignedToken(provided, ACCESS_TOKEN_PREFIX, "at", master, clockMs()) != null
     }
 
-    /** RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource`). */
+    /** RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource/mcp`). */
     fun protectedResourceMetadata(origin: String): JSONObject {
         val cleanOrigin = origin.trimEnd('/')
         return JSONObject()
             .put("resource", "$cleanOrigin/mcp")
+            .put("resource_name", "AirPilot Root MCP Bridge")
             .put("authorization_servers", JSONArray().put(cleanOrigin))
             .put("bearer_methods_supported", JSONArray().put("header"))
-            .put("scopes_supported", JSONArray().put(DEFAULT_SCOPE))
+            .put("scopes_supported", JSONArray().put(DEFAULT_SCOPE).put("offline_access"))
     }
 
     /** RFC 8414 Authorization Server Metadata (`/.well-known/oauth-authorization-server`). */
@@ -212,11 +213,8 @@ class McpOAuth2Manager(
             .put("response_modes_supported", JSONArray().put("query"))
             .put("grant_types_supported", JSONArray().put("authorization_code").put("refresh_token"))
             .put("code_challenge_methods_supported", JSONArray().put("S256"))
-            .put(
-                "token_endpoint_auth_methods_supported",
-                JSONArray().put("none").put("client_secret_post").put("client_secret_basic"),
-            )
-            .put("scopes_supported", JSONArray().put(DEFAULT_SCOPE))
+            .put("token_endpoint_auth_methods_supported", JSONArray().put("none"))
+            .put("scopes_supported", JSONArray().put(DEFAULT_SCOPE).put("offline_access"))
             .put("client_id_metadata_document_supported", true)
             .put("authorization_response_iss_parameter_supported", true)
     }
@@ -303,6 +301,7 @@ class McpOAuth2Manager(
                 errorMessage = null,
                 disableForm = false,
             ),
+            headers = mapOf("Referrer-Policy" to "same-origin"),
         )
     }
 
@@ -542,6 +541,7 @@ class McpOAuth2Manager(
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <meta name="referrer" content="same-origin" />
               <title>Authorize AirPilot Root MCP Bridge</title>
               <style>
                 body{margin:0;background:#000;color:#f4f6fa;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box}

@@ -283,7 +283,7 @@ class LocalMcpHttpServerTest {
         assertTrue("Expected root_mcp_bridge.json asset", assetFile.exists())
         val desc = PluginRegistry.parseManifest(assetFile.readText(Charsets.UTF_8))
         assertEquals("airpilot-root-mcp-bridge", desc.name)
-        assertEquals("1.6.0-beta.8", desc.version)
+        assertEquals("1.6.0-beta.9", desc.version)
         assertFalse(desc.enabledByDefault)
         assertEquals(RootBrokerMode.SU_C, desc.rootBrokerMode)
         assertEquals("127.0.0.1", desc.bindHost)
@@ -317,7 +317,7 @@ class LocalMcpHttpServerTest {
             val base = "http://127.0.0.1:${server.boundPort}"
             val forwardedHost = "demo-airpilot.ngrok-free.dev"
 
-            // 1. Unauthenticated POST /mcp returns 401 with RFC 9728 WWW-Authenticate resource_metadata & scope
+            // 1. Unauthenticated POST /mcp returns 401 with RFC 9728 §3.1 WWW-Authenticate resource_metadata (/mcp) & scope
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/mcp")
@@ -328,14 +328,14 @@ class LocalMcpHttpServerTest {
             ).execute().use { resp ->
                 assertEquals(401, resp.code)
                 val wwwAuth = resp.header("WWW-Authenticate").orEmpty()
-                assertTrue(wwwAuth.contains("resource_metadata=\"https://$forwardedHost/.well-known/oauth-protected-resource\""))
+                assertTrue(wwwAuth.contains("resource_metadata=\"https://$forwardedHost/.well-known/oauth-protected-resource/mcp\""))
                 assertTrue(wwwAuth.contains("scope=\"mcp:tools\""))
             }
 
-            // 2. Protected resource metadata (RFC 9728) works unauthenticated
+            // 2. Protected resource metadata (RFC 9728) works unauthenticated on both root and /mcp suffix
             noRedirectClient.newCall(
                 Request.Builder()
-                    .url("$base/.well-known/oauth-protected-resource")
+                    .url("$base/.well-known/oauth-protected-resource/mcp")
                     .header("Host", forwardedHost)
                     .header("X-Forwarded-Proto", "https")
                     .get()
@@ -345,9 +345,10 @@ class LocalMcpHttpServerTest {
                 val prm = JSONObject(resp.body!!.string())
                 assertEquals("https://$forwardedHost/mcp", prm.getString("resource"))
                 assertEquals("https://$forwardedHost", prm.getJSONArray("authorization_servers").getString(0))
+                assertTrue(prm.getJSONArray("scopes_supported").toString().contains("offline_access"))
             }
 
-            // 3. Authorization server metadata (RFC 8414 + RFC 9207) advertises PKCE S256, DCR & iss
+            // 3. Authorization server metadata (RFC 8414 + RFC 9207) advertises PKCE S256, public 'none' auth, CIMD, DCR & iss
             noRedirectClient.newCall(
                 Request.Builder()
                     .url("$base/.well-known/oauth-authorization-server")
@@ -363,6 +364,10 @@ class LocalMcpHttpServerTest {
                 assertEquals("https://$forwardedHost/oauth/token", asm.getString("token_endpoint"))
                 assertEquals("https://$forwardedHost/oauth/register", asm.getString("registration_endpoint"))
                 assertEquals("S256", asm.getJSONArray("code_challenge_methods_supported").getString(0))
+                val authMethods = asm.getJSONArray("token_endpoint_auth_methods_supported")
+                assertEquals(1, authMethods.length())
+                assertEquals("none", authMethods.getString(0))
+                assertTrue(asm.getBoolean("client_id_metadata_document_supported"))
                 assertTrue(asm.getBoolean("authorization_response_iss_parameter_supported"))
             }
 
@@ -644,6 +649,74 @@ class LocalMcpHttpServerTest {
                 val rawResp = sock.getInputStream().bufferedReader(Charsets.UTF_8).readText()
                 assertTrue("Expected 200 OK for chunked request, got: $rawResp", rawResp.startsWith("HTTP/1.1 200 OK"))
                 assertTrue(rawResp.contains("\"id\":42"))
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun chatGptServerCardHeadProbeProtocol20251125TrailingSlashAndToolAnnotationsWork() {
+        val token = RootBridgeConfigStore.generateBearerToken()
+        val broker = RootBroker(isRootEnabled = { true })
+        val server = LocalMcpHttpServer(
+            bindHost = "127.0.0.1",
+            requestedPort = 0,
+            tokenProvider = { token },
+            rootBroker = broker,
+            isRootEnabled = { true },
+        )
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.boundPort}"
+
+            // 1. Unauthenticated HEAD /mcp returns 204 No Content with Allow header
+            client.newCall(Request.Builder().url("$base/mcp").head().build()).execute().use { resp ->
+                assertEquals(204, resp.code)
+                assertTrue(resp.header("Allow").orEmpty().contains("POST"))
+            }
+
+            // 2. Public MCP Server Card endpoints work unauthenticated
+            listOf("/.well-known/mcp/server-card.json", "/.well-known/mcp.json").forEach { cardPath ->
+                client.newCall(Request.Builder().url("$base$cardPath").get().build()).execute().use { resp ->
+                    assertEquals(200, resp.code)
+                    val card = JSONObject(resp.body!!.string())
+                    assertEquals("streamable-http", card.getJSONObject("transport").getString("type"))
+                    assertEquals("/mcp", card.getJSONObject("transport").getString("endpoint"))
+                    assertTrue(card.getJSONObject("authentication").getBoolean("required"))
+                }
+            }
+
+            // 3. Path-suffix OIDC/AS metadata routes work unauthenticated
+            client.newCall(Request.Builder().url("$base/mcp/.well-known/openid-configuration").get().build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+
+            // 4. Trailing slash POST /mcp/ negotiates 2025-11-25 and returns tool annotations
+            client.newCall(
+                Request.Builder()
+                    .url("$base/mcp/")
+                    .header("Authorization", "Bearer $token")
+                    .post("""{"jsonrpc":"2.0","id":11,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}""".toRequestBody(jsonType))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals("2025-11-25", JSONObject(resp.body!!.string()).getJSONObject("result").getString("protocolVersion"))
+            }
+
+            client.newCall(
+                Request.Builder()
+                    .url("$base/mcp/")
+                    .header("Authorization", "Bearer $token")
+                    .post("""{"jsonrpc":"2.0","id":12,"method":"tools/list"}""".toRequestBody(jsonType))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val tools = JSONObject(resp.body!!.string()).getJSONObject("result").getJSONArray("tools")
+                val health = tools.getJSONObject(0)
+                assertTrue(health.getJSONObject("annotations").getBoolean("readOnlyHint"))
+                val shell = tools.getJSONObject(1)
+                assertTrue(shell.getJSONObject("annotations").getBoolean("destructiveHint"))
             }
         } finally {
             server.stop()

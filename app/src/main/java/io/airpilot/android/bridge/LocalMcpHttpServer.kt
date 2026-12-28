@@ -76,13 +76,13 @@ class LocalMcpHttpServer(
     private val brokerModeProvider: () -> RootBrokerMode = { RootBrokerMode.SU_C },
     private val ngrokStatusProvider: () -> NgrokStatus = { NgrokStatus() },
     private val maxPayloadBytes: Int = RootBridgeConfig.DEFAULT_MAX_PAYLOAD_BYTES,
-    private val serverVersion: String = "1.6.0-beta.7",
+    private val serverVersion: String = "1.6.0-beta.9",
     internal val oauthManager: McpOAuth2Manager = McpOAuth2Manager(masterTokenProvider = tokenProvider),
     private val onRequestLogged: (BridgeRequestLogEntry) -> Unit = {},
 ) {
     companion object {
         private const val MAX_HEADER_BYTES = 32 * 1024
-        private val SUPPORTED_MCP_VERSIONS = setOf("2025-06-18", "2025-03-26", "2024-11-05")
+        private val SUPPORTED_MCP_VERSIONS = setOf("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
         private val FORBIDDEN_QUERY_TOKEN_KEYS = setOf(
             "token",
             "access_token",
@@ -294,6 +294,7 @@ class LocalMcpHttpServer(
             } ?: return
 
             val headOnly = parsed.method == "HEAD"
+            val normalizedPath = parsed.path.trimEnd('/').ifEmpty { "/" }
 
             if (parsed.method == "OPTIONS") {
                 writeRawResponse(output, 204, "text/plain; charset=utf-8", ByteArray(0), CORS_HEADERS)
@@ -301,10 +302,20 @@ class LocalMcpHttpServer(
                 return
             }
 
+            // Unauthenticated HEAD probe on /mcp (or /) lets ChatGPT verify Streamable HTTP reachability before OAuth.
+            if (headOnly && (normalizedPath == "/mcp" || normalizedPath == "/")) {
+                val headers = LinkedHashMap<String, String>(CORS_HEADERS).apply {
+                    put("Allow", "GET, POST, DELETE, HEAD, OPTIONS")
+                }
+                writeRawResponse(output, 204, "application/json; charset=utf-8", ByteArray(0), headers, headOnly = true)
+                logRequest(parsed.method, parsed.path, 204)
+                return
+            }
+
             val origin = resolvePublicOrigin(parsed.headers)
 
-            // Public RFC 9728 / RFC 8414 / RFC 7591 / OAuth 2.1 endpoints (unauthenticated per MCP spec).
-            val oauthStatus = handlePublicOAuthRoutes(parsed, origin, output, headOnly)
+            // Public RFC 9728 / RFC 8414 / RFC 7591 / OAuth 2.1 / MCP Server Card endpoints (unauthenticated per MCP spec).
+            val oauthStatus = handlePublicOAuthRoutes(parsed, normalizedPath, origin, output, headOnly)
             if (oauthStatus != null) {
                 logRequest(parsed.method, parsed.path, oauthStatus)
                 return
@@ -314,7 +325,7 @@ class LocalMcpHttpServer(
                 oauthManager.isValidAccessToken(provided)
             }
             if (!auth.authorized) {
-                val wwwAuth = "Bearer realm=\"airpilot-mcp\", resource_metadata=\"$origin/.well-known/oauth-protected-resource\", scope=\"mcp:tools\""
+                val wwwAuth = "Bearer realm=\"airpilot-mcp\", resource_metadata=\"$origin/.well-known/oauth-protected-resource/mcp\", scope=\"mcp:tools\""
                 writeJsonResponse(
                     output = output,
                     statusCode = auth.statusCode,
@@ -329,11 +340,11 @@ class LocalMcpHttpServer(
             }
 
             when {
-                parsed.method == "GET" && parsed.path == "/sse" -> {
+                parsed.method == "GET" && normalizedPath == "/sse" -> {
                     logRequest(parsed.method, parsed.path, 200)
                     handleSseStream(sock, output)
                 }
-                parsed.method == "GET" && parsed.path == "/mcp" -> {
+                parsed.method == "GET" && normalizedPath == "/mcp" -> {
                     val accept = parsed.headers["accept"].orEmpty().lowercase()
                     if (accept.contains("text/event-stream")) {
                         logRequest(parsed.method, parsed.path, 200)
@@ -348,28 +359,28 @@ class LocalMcpHttpServer(
                         logRequest(parsed.method, parsed.path, 405)
                     }
                 }
-                headOnly && (parsed.path == "/mcp" || parsed.path == "/health" || parsed.path == "/tools") -> {
+                headOnly && (normalizedPath == "/health" || normalizedPath == "/tools") -> {
                     writeRawResponse(output, 200, "application/json; charset=utf-8", ByteArray(0), CORS_HEADERS, headOnly = true)
                     logRequest(parsed.method, parsed.path, 200)
                 }
-                parsed.method == "DELETE" && parsed.path == "/mcp" -> {
+                parsed.method == "DELETE" && normalizedPath == "/mcp" -> {
                     writeJsonResponse(output, 200, JSONObject().put("ok", true))
                     logRequest(parsed.method, parsed.path, 200)
                 }
-                parsed.method == "GET" && parsed.path == "/health" -> {
+                parsed.method == "GET" && normalizedPath == "/health" -> {
                     val res = executeTool("health", JSONObject())
                     writeJsonResponse(output, res.httpStatus, res.payload)
                     logRequest(parsed.method, parsed.path, res.httpStatus)
                 }
-                parsed.method == "GET" && parsed.path == "/tools" -> {
+                parsed.method == "GET" && normalizedPath == "/tools" -> {
                     writeJsonResponse(output, 200, JSONObject().put("tools", buildToolsManifest()))
                     logRequest(parsed.method, parsed.path, 200)
                 }
-                parsed.method == "POST" && parsed.path == "/tools/call" -> {
+                parsed.method == "POST" && normalizedPath == "/tools/call" -> {
                     val status = handleRestToolCall(parsed, output)
                     logRequest(parsed.method, parsed.path, status)
                 }
-                parsed.method == "POST" && (parsed.path == "/mcp" || parsed.path == "/") -> {
+                parsed.method == "POST" && (normalizedPath == "/mcp" || normalizedPath == "/") -> {
                     val status = handleMcpJsonRpc(parsed, output)
                     logRequest(parsed.method, parsed.path, status)
                 }
@@ -399,15 +410,50 @@ class LocalMcpHttpServer(
         }
     }
 
+    private fun buildServerCard(): JSONObject = JSONObject()
+        .put("\$schema", "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json")
+        .put("protocolVersion", "2025-11-25")
+        .put(
+            "serverInfo",
+            JSONObject()
+                .put("name", "airpilot-root-mcp-bridge")
+                .put("title", "AirPilot Root MCP Bridge")
+                .put("version", serverVersion),
+        )
+        .put("description", "Local Android Root MCP + ngrok Bridge for shell, filesystem, screen capture, and input control.")
+        .put(
+            "transport",
+            JSONObject()
+                .put("type", "streamable-http")
+                .put("endpoint", "/mcp"),
+        )
+        .put(
+            "capabilities",
+            JSONObject().put("tools", JSONObject().put("listChanged", false)),
+        )
+        .put(
+            "authentication",
+            JSONObject()
+                .put("required", true)
+                .put("schemes", JSONArray().put("oauth2").put("bearer")),
+        )
+
     private fun handlePublicOAuthRoutes(
         req: HttpRequest,
+        path: String,
         origin: String,
         output: OutputStream,
         headOnly: Boolean,
     ): Int? {
-        val path = req.path.trimEnd('/').ifEmpty { "/" }
         val isGetOrHead = req.method == "GET" || headOnly
         when {
+            isGetOrHead && (
+                path == "/.well-known/mcp.json" ||
+                    path == "/.well-known/mcp/server-card.json"
+                ) -> {
+                writeJsonResponse(output, 200, buildServerCard(), headOnly = headOnly)
+                return 200
+            }
             isGetOrHead && (
                 path == "/.well-known/oauth-protected-resource" ||
                     path == "/.well-known/oauth-protected-resource/mcp"
@@ -418,8 +464,10 @@ class LocalMcpHttpServer(
             isGetOrHead && (
                 path == "/.well-known/oauth-authorization-server" ||
                     path == "/.well-known/oauth-authorization-server/mcp" ||
+                    path == "/mcp/.well-known/oauth-authorization-server" ||
                     path == "/.well-known/openid-configuration" ||
-                    path == "/.well-known/openid-configuration/mcp"
+                    path == "/.well-known/openid-configuration/mcp" ||
+                    path == "/mcp/.well-known/openid-configuration"
                 ) -> {
                 writeJsonResponse(output, 200, oauthManager.authorizationServerMetadata(origin), headOnly = headOnly)
                 return 200
@@ -891,7 +939,16 @@ class LocalMcpHttpServer(
     }
 
     private fun buildToolsManifest(): JSONArray = JSONArray().apply {
-        put(toolDef("health", "Return bridge health, root status, ngrok public URL, and uptime.", emptyMap()))
+        put(
+            toolDef(
+                "health",
+                "Return bridge health, root status, ngrok public URL, and uptime.",
+                emptyMap(),
+                readOnly = true,
+                destructive = false,
+                idempotent = true,
+            ),
+        )
         put(
             toolDef(
                 "device.shell_su",
@@ -902,6 +959,9 @@ class LocalMcpHttpServer(
                     "confirm_destructive" to "boolean",
                 ),
                 required = listOf("cmd"),
+                readOnly = false,
+                destructive = true,
+                idempotent = false,
             ),
         )
         put(
@@ -910,6 +970,9 @@ class LocalMcpHttpServer(
                 "List directory entries via RootBroker.",
                 mapOf("path" to "string", "max_entries" to "integer"),
                 required = listOf("path"),
+                readOnly = true,
+                destructive = false,
+                idempotent = true,
             ),
         )
         put(
@@ -918,6 +981,9 @@ class LocalMcpHttpServer(
                 "Read a file slice with offset, limit, and SHA-256 checksum.",
                 mapOf("path" to "string", "offset" to "integer", "limit" to "integer", "encoding" to "string"),
                 required = listOf("path"),
+                readOnly = true,
+                destructive = false,
+                idempotent = true,
             ),
         )
         put(
@@ -926,6 +992,9 @@ class LocalMcpHttpServer(
                 "Write file content via RootBroker with pre/post SHA-256 verification.",
                 mapOf("path" to "string", "content" to "string", "encoding" to "string", "append" to "boolean", "confirm_destructive" to "boolean"),
                 required = listOf("path", "content"),
+                readOnly = false,
+                destructive = true,
+                idempotent = false,
             ),
         )
         put(
@@ -933,6 +1002,9 @@ class LocalMcpHttpServer(
                 "device.screen_capture",
                 "Capture device screen as PNG via su -c screencap -p with SHA-256 and optional chunking.",
                 mapOf("chunk_size" to "integer", "chunk_index" to "integer"),
+                readOnly = true,
+                destructive = false,
+                idempotent = true,
             ),
         )
         put(
@@ -940,6 +1012,9 @@ class LocalMcpHttpServer(
                 "device.screen_stream",
                 "Manage a TTL-bounded temporary screen streaming session (start, status, frame, stop).",
                 mapOf("action" to "string", "ttl_sec" to "integer", "fps" to "integer", "session_id" to "string"),
+                readOnly = false,
+                destructive = false,
+                idempotent = false,
             ),
         )
         put(
@@ -948,6 +1023,9 @@ class LocalMcpHttpServer(
                 "Inject tap, swipe, text, or keyevent input via su -c input.",
                 mapOf("action" to "string", "x" to "integer", "y" to "integer", "x2" to "integer", "y2" to "integer", "duration_ms" to "integer", "text" to "string", "keycode" to "string"),
                 required = listOf("action"),
+                readOnly = false,
+                destructive = true,
+                idempotent = false,
             ),
         )
     }
@@ -957,6 +1035,9 @@ class LocalMcpHttpServer(
         description: String,
         properties: Map<String, String>,
         required: List<String> = emptyList(),
+        readOnly: Boolean = false,
+        destructive: Boolean = false,
+        idempotent: Boolean = false,
     ): JSONObject {
         val propsObj = JSONObject()
         properties.forEach { (k, type) ->
@@ -968,10 +1049,16 @@ class LocalMcpHttpServer(
             .apply {
                 if (required.isNotEmpty()) put("required", JSONArray(required))
             }
+        val annotations = JSONObject()
+            .put("readOnlyHint", readOnly)
+            .put("destructiveHint", destructive)
+            .put("idempotentHint", idempotent)
+            .put("openWorldHint", false)
         return JSONObject()
             .put("name", name)
             .put("description", description)
             .put("inputSchema", schema)
+            .put("annotations", annotations)
     }
 
     private fun jsonRpcResult(id: Any?, result: JSONObject): JSONObject = JSONObject()
