@@ -649,7 +649,8 @@
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
-      const val = t(key);
+      const val = (I18N[currentLang] && I18N[currentLang][key]) ?? I18N.en[key];
+      if (val == null) return;
       if (val.includes("<")) {
         el.innerHTML = val;
       } else {
