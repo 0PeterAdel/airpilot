@@ -396,6 +396,105 @@ html[lang="ar"] .hero-title {
   margin-top: var(--space-6);
 }
 
+/* Google-Play-style Store Download Badges (tokens only, zero raw hex) */
+.store-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-store-badges {
+  margin-top: 12px;
+}
+
+.install-store-badges {
+  margin-top: 2px;
+}
+
+.closing-store-badges {
+  margin-top: 14px;
+}
+
+.store-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding-block: 8px;
+  padding-inline: 13px 16px;
+  border-radius: 12px;
+  background: var(--bg-oled);
+  color: var(--ink-on-dark);
+  border: 1px solid var(--border-on-dark);
+  box-shadow: var(--shadow-ctrl);
+  text-decoration: none;
+  transition: transform var(--dur-fast) var(--ease-smooth-out), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.store-badge-on-dark {
+  background: var(--bg-oled-surface);
+  border-color: var(--border-on-dark);
+}
+
+.store-badge:active {
+  transform: scale(0.98);
+}
+
+.store-badge:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.store-badge-on-dark:focus-visible {
+  outline-color: var(--focus-ring-dark);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .store-badge:hover {
+    transform: translateY(-1px);
+    background: var(--cta-dark-hover);
+    border-color: var(--border-cyan);
+  }
+}
+
+.store-badge-icon {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.store-badge-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.08;
+}
+
+.store-badge-eyebrow {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-on-dark-muted);
+}
+
+html[lang="ar"] .store-badge-eyebrow {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.7rem;
+}
+
+.store-badge-name {
+  font-family: var(--font-display-latin);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-on-dark);
+  margin-top: 2px;
+}
+
 .hero-facts {
   display: flex;
   flex-wrap: wrap;
@@ -2567,6 +2666,18 @@ html[dir="rtl"] .closing-phone {
 
   .hero-ctas .btn {
     width: 100%;
+  }
+
+  .hero-store-badges,
+  .install-store-badges,
+  .closing-store-badges {
+    width: 100%;
+  }
+
+  .store-badge {
+    flex: 1 1 150px;
+    justify-content: center;
+    padding-inline: 12px;
   }
 
   .hero-facts {

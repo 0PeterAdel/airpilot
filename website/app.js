@@ -34,6 +34,7 @@
         "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 12.5 MB total (incl. offline ONNX Wake Word).",
       hero_cta_download: "Download APK · 12.5 MB",
       hero_cta_adb: "Install via ADB",
+      store_get_on: "Get it on",
       spec_size: "12.5 MB APK",
       spec_live: "Free Gemini Live",
       spec_vt: "0/59 VirusTotal (v1.5.0)",
@@ -205,7 +206,7 @@
       install_sub:
         "One signed universal APK for Android 11 through 16. Verify its SHA-256 checksum or install directly via ADB.",
       inst_apk_title: "Install directly on Android",
-      inst_apk_desc: "Download the signed release binary (12.54 MB, incl. offline ONNX Wake Word) directly from GitHub Releases.",
+      inst_apk_desc: "Download the signed release APK (12.54 MB, incl. offline ONNX Wake Word) from GitHub Releases, Uptodown, or Obtainium.",
       inst_apk_btn: "Download AirPilot v1.5.0",
       copy_sha: "Copy SHA-256",
       copy_cmd: "Copy command",
@@ -267,6 +268,7 @@
         "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 12.5\u00a0MB فقط (شامل محرك Wake Word الأوفلاين).",
       hero_cta_download: "تحميل APK · 12.5 MB",
       hero_cta_adb: "التثبيت عبر ADB",
+      store_get_on: "احصل عليه من",
       spec_size: "حجم 12.5 MB",
       spec_live: "Gemini Live مجاني",
       spec_vt: "0/59 VirusTotal (v1.5.0)",
@@ -438,7 +440,7 @@
       install_sub:
         "ملف APK واحد موقّع يدعم أندرويد 11 حتى 16 — تحقّق من بصمة SHA-256 أو ثبّته فورًا عبر ADB.",
       inst_apk_title: "التثبيت المباشر على أندرويد",
-      inst_apk_desc: "حمّل النسخة الموقّعة (12.54 MB، شاملة محرك Wake Word الأوفلاين) مباشرة من صفحة GitHub Releases.",
+      inst_apk_desc: "حمّل النسخة الموقّعة (12.54 MB، شاملة محرك Wake Word الأوفلاين) من GitHub Releases أو متجر Uptodown أو عبر Obtainium.",
       inst_apk_btn: "تحميل AirPilot v1.5.0",
       copy_sha: "نسخ SHA-256",
       copy_cmd: "نسخ الأمر",
