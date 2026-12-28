@@ -326,9 +326,10 @@ class RootMcpBridgeService : Service() {
         val existing = ngrokSupervisor
         if (existing != null) {
             if (forceRestart) {
-                existing.stop()
+                existing.restart()
+            } else {
+                existing.start()
             }
-            existing.start()
             return
         }
         val sup = NgrokSupervisor(

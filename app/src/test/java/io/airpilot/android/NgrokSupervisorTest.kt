@@ -193,4 +193,31 @@ class NgrokSupervisorTest {
         assertTrue(cmd.contains("mv -f /data/local/tmp/airpilot_ngrok.yml.tmp /data/local/tmp/airpilot_ngrok.yml"))
         assertFalse("Must never cp directly onto live executable", cmd.contains("cp '/data/user/0/io.airpilot.android/files/bridge/ngrok' /data/local/tmp/airpilot_ngrok "))
     }
+
+    @Test
+    fun endpointsApiJson_quotedStdoutUrl_andErrorSummaryExtraction() {
+        val endpointsJson = """
+            {"endpoints":[{"id":"ep_1","url":"https://viably-postmeiotic-ethyl.ngrok-free.dev"}]}
+        """.trimIndent()
+        assertEquals(
+            "https://viably-postmeiotic-ethyl.ngrok-free.dev",
+            NgrokSupervisor.parsePublicUrlFromTunnelsJson(endpointsJson),
+        )
+
+        val quotedLog = """t=2026-12-27T22:15:00Z lvl=info msg="started tunnel" url="https://viably-postmeiotic-ethyl.ngrok-free.dev""""
+        assertEquals(
+            "https://viably-postmeiotic-ethyl.ngrok-free.dev",
+            NgrokSupervisor.parsePublicUrlFromLogLine(quotedLog),
+        )
+
+        val multiLineErr = listOf(
+            "ERROR: failed to start tunnel: The endpoint 'https://viably-postmeiotic-ethyl.ngrok-free.dev' is already online.",
+            "ERROR: ERR_NGROK_334",
+            "ERROR: https://ngrok.com/docs/errors/err_ngrok_334",
+            "",
+        )
+        val summary = NgrokSupervisor.extractBestErrorSummary(multiLineErr)
+        assertTrue("Expected ERR_NGROK_334 in summary, got: $summary", summary.contains("ERR_NGROK_334"))
+        assertTrue("Expected failure detail in summary, got: $summary", summary.contains("already online"))
+    }
 }

@@ -157,34 +157,77 @@ class NgrokSupervisor(
         private const val ROOT_STAGED_CFG = "/data/local/tmp/airpilot_ngrok.yml"
         private const val ROOT_STAGED_PID = "/data/local/tmp/airpilot_ngrok.pid"
 
-        private val STDOUT_URL_REGEX = Regex("""\burl=(https://[^\s"']+)""")
+        private val STDOUT_URL_REGEX = Regex("""\burl=["']?(https://[^\s"']+)""")
 
         /**
-         * Parses ngrok's `/api/tunnels` JSON response and extracts the best public URL
-         * (prefers HTTPS over HTTP).
+         * Parses ngrok's local agent API JSON response (`/api/tunnels` or `/api/endpoints`)
+         * and extracts the best public URL (prefers HTTPS over HTTP).
          */
         fun parsePublicUrlFromTunnelsJson(rawJson: String): String? {
             if (rawJson.isBlank()) return null
             val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
-            val tunnels = root.optJSONArray("tunnels") ?: return null
             var fallbackHttp: String? = null
-            for (i in 0 until tunnels.length()) {
-                val obj = tunnels.optJSONObject(i) ?: continue
-                val url = obj.optString("public_url").trim()
-                val proto = obj.optString("proto").trim().lowercase()
-                if (url.startsWith("https://") || (proto == "https" && url.isNotEmpty())) {
-                    return url
-                }
-                if (fallbackHttp == null && url.startsWith("http://")) {
-                    fallbackHttp = url
+
+            val tunnels = root.optJSONArray("tunnels")
+            if (tunnels != null) {
+                for (i in 0 until tunnels.length()) {
+                    val obj = tunnels.optJSONObject(i) ?: continue
+                    val url = obj.optString("public_url").trim()
+                    val proto = obj.optString("proto").trim().lowercase()
+                    if (url.startsWith("https://") || (proto == "https" && url.isNotEmpty())) {
+                        return url
+                    }
+                    if (fallbackHttp == null && url.startsWith("http://")) {
+                        fallbackHttp = url
+                    }
                 }
             }
+
+            val endpoints = root.optJSONArray("endpoints")
+            if (endpoints != null) {
+                for (i in 0 until endpoints.length()) {
+                    val obj = endpoints.optJSONObject(i) ?: continue
+                    val url = obj.optString("url").ifBlank { obj.optString("public_url") }.trim()
+                    if (url.startsWith("https://")) {
+                        return url
+                    }
+                    if (fallbackHttp == null && url.startsWith("http://")) {
+                        fallbackHttp = url
+                    }
+                }
+            }
+
             return fallbackHttp
         }
 
-        /** Extracts `url=https://...` from ngrok `--log=stdout` output lines. */
+        /** Extracts `url=https://...` or `url="https://..."` from ngrok `--log=stdout` output lines. */
         fun parsePublicUrlFromLogLine(line: String): String? =
             STDOUT_URL_REGEX.find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("https://") }
+
+        /**
+         * Extracts the most informative error summary from ngrok's recent stdout/stderr lines
+         * (prioritizing `ERR_NGROK_*`, `ERROR:`, and `lvl=eror`/`err=` over trailing blank/exit lines).
+         */
+        fun extractBestErrorSummary(lines: List<String>): String {
+            val nonBlank = lines.map { it.trim() }.filter { it.isNotEmpty() }
+            if (nonBlank.isEmpty()) return ""
+            val errCode = nonBlank.firstOrNull { it.contains("ERR_NGROK_", ignoreCase = true) }
+            val errDetail = nonBlank.firstOrNull { line ->
+                val low = line.lowercase()
+                (low.startsWith("error:") && line.length > 7 && !low.contains("https://ngrok.com/docs/errors")) ||
+                    low.contains("lvl=eror") ||
+                    low.contains("lvl=crit") ||
+                    low.contains("err=\"") ||
+                    low.contains("failed to start")
+            }
+            return when {
+                errDetail != null && errCode != null && errDetail != errCode ->
+                    "$errDetail ($errCode)".take(280)
+                errDetail != null -> errDetail.take(280)
+                errCode != null -> errCode.take(280)
+                else -> nonBlank.last().take(280)
+            }
+        }
 
         /**
          * Generates a minimal ngrok v2 YAML config with explicit `dns_resolver_ips`
@@ -258,6 +301,7 @@ class NgrokSupervisor(
     val status: StateFlow<NgrokStatus> = _status.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private var supervisorJob: Job? = null
 
     @Volatile
@@ -269,27 +313,55 @@ class NgrokSupervisor(
     @Synchronized
     fun start() {
         if (supervisorJob?.isActive == true) return
+        val myGen = generation.incrementAndGet()
         supervisorJob = scope.launch {
-            runLoop()
+            runLoop(myGen, initialDelayMs = 0L)
+        }
+    }
+
+    /**
+     * Cleanly restarts ngrok off the main thread with a short grace pause so ngrok's edge
+     * releases any previously bound static domain before reconnecting (avoids `ERR_NGROK_334`
+     * and prevents an exiting coroutine from killing the newly launched process).
+     */
+    @Synchronized
+    fun restart() {
+        val myGen = generation.incrementAndGet()
+        supervisorJob?.cancel()
+        supervisorJob = scope.launch {
+            destroyActiveProcess()
+            _status.value = stateMachine.onStarting()
+            runLoop(myGen, initialDelayMs = 800L)
         }
     }
 
     @Synchronized
     fun stop() {
+        generation.incrementAndGet()
+        supervisorJob?.cancel()
+        supervisorJob = null
+        scope.launch {
+            destroyActiveProcess()
+            cleanupConfigFile()
+        }
+        _status.value = stateMachine.onStopped()
+    }
+
+    fun shutdown() {
+        generation.incrementAndGet()
         supervisorJob?.cancel()
         supervisorJob = null
         destroyActiveProcess()
         cleanupConfigFile()
         _status.value = stateMachine.onStopped()
-    }
-
-    fun shutdown() {
-        stop()
         scope.cancel()
     }
 
-    private suspend fun runLoop() {
-        while (scope.isActive) {
+    private suspend fun runLoop(myGen: Long, initialDelayMs: Long) {
+        if (initialDelayMs > 0L) {
+            delay(initialDelayMs)
+        }
+        while (scope.isActive && generation.get() == myGen) {
             val binary = binaryResolver()?.trim().orEmpty()
             if (binary.isEmpty()) {
                 _status.value = stateMachine.onBinaryMissing(
@@ -313,6 +385,7 @@ class NgrokSupervisor(
             val proc = try {
                 startDirectOrViaRoot(binary, configFile, token, domain)
             } catch (t: Throwable) {
+                if (generation.get() != myGen) return
                 val msg = t.message ?: t.javaClass.simpleName
                 val s = stateMachine.onFailure(msg)
                 _status.value = s
@@ -320,8 +393,12 @@ class NgrokSupervisor(
                 continue
             }
 
+            if (generation.get() != myGen) {
+                runCatching { proc.destroyForcibly() }
+                return
+            }
             activeProcess = proc
-            val lastLogLine = StringBuilder()
+            val recentLines = ArrayDeque<String>(32)
             val stdoutDiscoveredUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
             val drainThread = Thread {
                 runCatching {
@@ -330,9 +407,12 @@ class NgrokSupervisor(
                             parsePublicUrlFromLogLine(line)?.let { discovered ->
                                 stdoutDiscoveredUrl.set(discovered)
                             }
-                            synchronized(lastLogLine) {
-                                lastLogLine.setLength(0)
-                                lastLogLine.append(line.take(240))
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty()) {
+                                synchronized(recentLines) {
+                                    if (recentLines.size >= 30) recentLines.removeFirst()
+                                    recentLines.addLast(trimmed.take(260))
+                                }
                             }
                         }
                     }
@@ -343,7 +423,7 @@ class NgrokSupervisor(
             }
 
             var consecutivePollMisses = 0
-            while (scope.isActive && proc.isAlive) {
+            while (scope.isActive && generation.get() == myGen && proc.isAlive) {
                 val url = pollTunnelsApi() ?: stdoutDiscoveredUrl.get()
                 if (!url.isNullOrBlank()) {
                     consecutivePollMisses = 0
@@ -360,11 +440,15 @@ class NgrokSupervisor(
                 }
             }
 
+            if (generation.get() != myGen) {
+                runCatching { proc.destroyForcibly() }
+                return
+            }
             destroyActiveProcess()
-            drainThread.join(500L)
-            if (!scope.isActive) break
+            drainThread.join(700L)
+            if (!scope.isActive || generation.get() != myGen) break
 
-            val detail = synchronized(lastLogLine) { lastLogLine.toString().trim() }
+            val detail = synchronized(recentLines) { extractBestErrorSummary(recentLines.toList()) }
             val reason = if (detail.isNotEmpty()) {
                 "ngrok exited: $detail"
             } else {
@@ -462,6 +546,16 @@ class NgrokSupervisor(
     }
 
     internal fun pollTunnelsApi(url: String = "http://127.0.0.1:$ngrokApiPort/api/tunnels"): String? {
+        val primary = queryAgentApiForUrl(url)
+        if (!primary.isNullOrBlank()) return primary
+        if (url.endsWith("/api/tunnels")) {
+            val endpointsUrl = url.removeSuffix("/api/tunnels") + "/api/endpoints"
+            return queryAgentApiForUrl(endpointsUrl)
+        }
+        return null
+    }
+
+    private fun queryAgentApiForUrl(url: String): String? {
         val req = Request.Builder().url(url).get().build()
         return runCatching {
             httpClient.newCall(req).execute().use { resp ->

@@ -14,8 +14,8 @@ android {
         applicationId = "io.airpilot.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.6.0-beta.7"
+        versionCode = 19
+        versionName = "1.6.0-beta.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
