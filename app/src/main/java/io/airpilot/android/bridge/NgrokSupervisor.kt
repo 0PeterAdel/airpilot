@@ -45,7 +45,7 @@ data class NgrokStatus(
 
 data class NgrokBackoffPolicy(
     val initialDelayMs: Long = 2_000L,
-    val maxDelayMs: Long = 60_000L,
+    val maxDelayMs: Long = 20_000L,
     val multiplier: Double = 2.0,
 ) {
     fun delayForAttempt(attempt: Int): Long {
@@ -88,15 +88,24 @@ class NgrokBackoffStateMachine(
         return current
     }
 
-    fun onFailure(error: String): NgrokStatus {
+    fun onFailure(error: String, minDelayMs: Long = 0L): NgrokStatus {
         val nextAttempt = current.attempt + 1
-        val delayMs = policy.delayForAttempt(nextAttempt)
+        val delayMs = maxOf(policy.delayForAttempt(nextAttempt), minDelayMs)
         current = NgrokStatus(
             state = NgrokState.BACKOFF,
             publicUrl = null,
             attempt = nextAttempt,
             nextRetryDelayMs = delayMs,
             lastError = error,
+            updatedAtMs = clockMs(),
+        )
+        return current
+    }
+
+    fun resetBackoff(): NgrokStatus {
+        current = current.copy(
+            attempt = 0,
+            nextRetryDelayMs = 0L,
             updatedAtMs = clockMs(),
         )
         return current
@@ -143,6 +152,7 @@ class NgrokSupervisor(
     private val binaryResolver: () -> String?,
     private val authTokenProvider: () -> String,
     private val domainProvider: () -> String = { "" },
+    private val dnsServersProvider: () -> List<String> = { emptyList() },
     private val configFileDir: File? = null,
     private val backoffPolicy: NgrokBackoffPolicy = NgrokBackoffPolicy(),
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -156,8 +166,10 @@ class NgrokSupervisor(
         private const val ROOT_STAGED_BIN = "/data/local/tmp/airpilot_ngrok"
         private const val ROOT_STAGED_CFG = "/data/local/tmp/airpilot_ngrok.yml"
         private const val ROOT_STAGED_PID = "/data/local/tmp/airpilot_ngrok.pid"
+        private const val MAX_CONSECUTIVE_POLL_MISSES = 30 // 60s at 2s intervals so ngrok's own reconnect finishes on 5G/Wi-Fi handoffs
 
         private val STDOUT_URL_REGEX = Regex("""\burl=["']?(https://[^\s"']+)""")
+        private val VALID_IP_REGEX = Regex("""^[0-9a-fA-F.:]+$""")
 
         /**
          * Parses ngrok's local agent API JSON response (`/api/tunnels` or `/api/endpoints`)
@@ -204,36 +216,86 @@ class NgrokSupervisor(
         fun parsePublicUrlFromLogLine(line: String): String? =
             STDOUT_URL_REGEX.find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("https://") }
 
+        /** Returns true for noisy local 127.0.0.1:4040 web-inspector access log lines (`pg=/api/...`). */
+        fun isNoisyLocalApiLogLine(line: String): Boolean {
+            val low = line.lowercase()
+            return low.contains("pg=/api/") ||
+                low.contains("pg=/status") ||
+                (low.contains("lvl=info") && (low.contains("msg=start pg=") || low.contains("msg=end pg=")))
+        }
+
+        /** Returns true when ngrok logs that its cloud session disconnected and is reconnecting. */
+        fun isDisconnectLogLine(line: String): Boolean {
+            val low = line.lowercase()
+            return low.contains("session closed") ||
+                low.contains("starting reconnect") ||
+                low.contains("heartbeat timeout") ||
+                low.contains("failed to reconnect") ||
+                low.contains("err_ngrok_108") ||
+                low.contains("err_ngrok_334")
+        }
+
+        /** Returns true if the line carries an actionable ngrok error or warning. */
+        fun isSignificantErrorLine(line: String): Boolean {
+            if (isNoisyLocalApiLogLine(line)) return false
+            val low = line.lowercase()
+            return low.contains("err_ngrok_") ||
+                (low.startsWith("error:") && line.length > 7 && !low.contains("https://ngrok.com/docs/errors")) ||
+                low.contains("lvl=eror") ||
+                low.contains("lvl=crit") ||
+                low.contains("err=\"") ||
+                (low.contains("lvl=warn") && (low.contains("err=") || low.contains("reconnect") || low.contains("timeout"))) ||
+                low.contains("failed to start")
+        }
+
+        private val ERR_NGROK_CODE_REGEX = Regex("""\bERR_NGROK_\d+\b""", RegexOption.IGNORE_CASE)
+
         /**
          * Extracts the most informative error summary from ngrok's recent stdout/stderr lines
-         * (prioritizing `ERR_NGROK_*`, `ERROR:`, and `lvl=eror`/`err=` over trailing blank/exit lines).
+         * (filtering out noisy `pg=/api/` polling logs, docs-URL lines, and bare code-only lines,
+         * and prioritizing `ERR_NGROK_*` / `ERROR:` / `lvl=eror`).
          */
         fun extractBestErrorSummary(lines: List<String>): String {
-            val nonBlank = lines.map { it.trim() }.filter { it.isNotEmpty() }
-            if (nonBlank.isEmpty()) return ""
-            val errCode = nonBlank.firstOrNull { it.contains("ERR_NGROK_", ignoreCase = true) }
-            val errDetail = nonBlank.firstOrNull { line ->
+            val useful = lines.map { it.trim() }.filter { it.isNotEmpty() && !isNoisyLocalApiLogLine(it) }
+            if (useful.isEmpty()) return ""
+            val errCode = useful.asReversed().firstNotNullOfOrNull { line ->
+                ERR_NGROK_CODE_REGEX.find(line)?.value?.uppercase()
+            }
+            val errDetail = useful.lastOrNull { line ->
                 val low = line.lowercase()
-                (low.startsWith("error:") && line.length > 7 && !low.contains("https://ngrok.com/docs/errors")) ||
-                    low.contains("lvl=eror") ||
-                    low.contains("lvl=crit") ||
-                    low.contains("err=\"") ||
-                    low.contains("failed to start")
+                val isDocsUrl = low.contains("https://ngrok.com/docs/errors")
+                val isBareErrorCode = low.removePrefix("error:").trim().matches(Regex("""err_ngrok_\d+"""))
+                !isDocsUrl && !isBareErrorCode && (
+                    (low.startsWith("error:") && line.length > 7) ||
+                        low.contains("lvl=eror") ||
+                        low.contains("lvl=crit") ||
+                        low.contains("err=\"") ||
+                        (low.contains("lvl=warn") && (low.contains("err=") || low.contains("reconnect") || low.contains("timeout"))) ||
+                        low.contains("failed to start")
+                    )
             }
             return when {
-                errDetail != null && errCode != null && errDetail != errCode ->
+                errDetail != null && errCode != null && !errDetail.contains(errCode, ignoreCase = true) ->
                     "$errDetail ($errCode)".take(280)
                 errDetail != null -> errDetail.take(280)
                 errCode != null -> errCode.take(280)
-                else -> nonBlank.last().take(280)
+                else -> useful.last().take(280)
             }
         }
 
         /**
-         * Generates a minimal ngrok v2 YAML config with explicit `dns_resolver_ips`
-         * so ngrok works reliably on Android (which has no `/etc/resolv.conf`).
+         * Generates an Android & mobile-5G resilient ngrok v2 YAML config:
+         * - Explicit `dns_resolver_ips` (active carrier/Wi-Fi DNS first, then public IPv4 fallbacks)
+         *   because Android has no `/etc/resolv.conf`.
+         * - Tolerant mobile heartbeats (`15s` / `20s`) & `connect_timeout: 20s`.
+         * - `crl_noverify: true` to avoid plaintext HTTP port-80 CRL stalls on mobile carriers
+         *   while still validating ngrok's TLS certificate chain against bundled root CAs.
          */
-        fun buildAndroidConfigYaml(authToken: String, apiPort: Int): String = buildString {
+        fun buildAndroidConfigYaml(
+            authToken: String,
+            apiPort: Int,
+            systemDnsServers: List<String> = emptyList(),
+        ): String = buildString {
             append("version: \"2\"\n")
             val safeToken = authToken.trim().replace("\"", "\\\"").replace("\n", "")
             if (safeToken.isNotEmpty()) {
@@ -241,11 +303,27 @@ class NgrokSupervisor(
             }
             append("web_addr: \"127.0.0.1:").append(apiPort).append("\"\n")
             append("update_check: false\n")
+            append("connect_timeout: \"20s\"\n")
+            append("heartbeat_interval: \"15s\"\n")
+            append("heartbeat_tolerance: \"20s\"\n")
+            append("crl_noverify: true\n")
+
+            val resolvers = LinkedHashSet<String>()
+            systemDnsServers.forEach { raw ->
+                val clean = raw.trim().substringBefore('%')
+                if (clean.isNotEmpty() && VALID_IP_REGEX.matches(clean) && !clean.startsWith("127.") && clean != "::1") {
+                    resolvers.add(clean)
+                }
+            }
+            resolvers.add("8.8.8.8")
+            resolvers.add("1.1.1.1")
+            resolvers.add("8.8.4.4")
+            resolvers.add("1.0.0.1")
+
             append("dns_resolver_ips:\n")
-            append("  - \"8.8.8.8\"\n")
-            append("  - \"1.1.1.1\"\n")
-            append("  - \"8.8.4.4\"\n")
-            append("  - \"1.0.0.1\"\n")
+            resolvers.forEach { ip ->
+                append("  - \"").append(ip).append("\"\n")
+            }
         }
 
         /** Builds the ngrok CLI argument list (excluding the binary path). */
@@ -265,15 +343,23 @@ class NgrokSupervisor(
         }
 
         /**
-         * Safely terminates any leftover `airpilot_ngrok` process using its PID file and `killall`
-         * (by exact binary comm name — never `pkill -f`, which can self-kill the enclosing `sh -c`).
+         * Gracefully terminates any running `airpilot_ngrok` process with `SIGTERM` first so ngrok
+         * sends its cloud session-close frame (preventing `ERR_NGROK_108` / `ERR_NGROK_334` zombie
+         * sessions on the Free plan), then falls back to `kill -9` / `killall -9` if still alive.
+         * Never uses `pkill -f`, which can self-kill the enclosing `sh -c`.
          */
         fun buildKillStaleCommand(): String =
-            "if [ -f $ROOT_STAGED_PID ]; then kill -9 \"$(cat $ROOT_STAGED_PID)\" 2>/dev/null || true; rm -f $ROOT_STAGED_PID; fi; " +
+            "if [ -f $ROOT_STAGED_PID ]; then " +
+                "PID=\"$(cat $ROOT_STAGED_PID 2>/dev/null)\"; " +
+                "if [ -n \"\$PID\" ]; then kill -TERM \"\$PID\" 2>/dev/null || true; fi; " +
+                "fi; " +
+                "killall -TERM airpilot_ngrok 2>/dev/null || true; " +
+                "sleep 1; " +
+                "if [ -f $ROOT_STAGED_PID ]; then kill -9 \"$(cat $ROOT_STAGED_PID)\" 2>/dev/null || true; rm -f $ROOT_STAGED_PID; fi; " +
                 "killall -9 airpilot_ngrok 2>/dev/null || true"
 
         /**
-         * Builds the `su -c` staging command that kills any leftover `airpilot_ngrok` instance
+         * Builds the `su -c` staging command that cleanly stops any leftover `airpilot_ngrok` instance
          * and replaces the staged binary + config atomically via `mv -f` so Linux never raises
          * `ETXTBSY` (`Text file busy`) across app upgrades or service restarts.
          */
@@ -325,13 +411,33 @@ class NgrokSupervisor(
      * and prevents an exiting coroutine from killing the newly launched process).
      */
     @Synchronized
-    fun restart() {
+    fun restart(initialDelayMs: Long = 800L) {
         val myGen = generation.incrementAndGet()
         supervisorJob?.cancel()
         supervisorJob = scope.launch {
             destroyActiveProcess()
+            stateMachine.resetBackoff()
             _status.value = stateMachine.onStarting()
-            runLoop(myGen, initialDelayMs = 800L)
+            runLoop(myGen, initialDelayMs = initialDelayMs)
+        }
+    }
+
+    /**
+     * Called when Android's default network becomes available or switches (e.g., Wi-Fi <-> 5G).
+     * Immediately wakes up a sleeping backoff retry, or cleanly restarts on an interface switch
+     * so ngrok refreshes DNS resolvers and doesn't hang on a half-open socket.
+     */
+    @Synchronized
+    fun onNetworkChanged(networkSwitched: Boolean) {
+        if (supervisorJob?.isActive != true) return
+        val curState = _status.value.state
+        when {
+            curState == NgrokState.BACKOFF -> {
+                restart(initialDelayMs = 400L)
+            }
+            networkSwitched && (curState == NgrokState.ONLINE || curState == NgrokState.STARTING) -> {
+                restart(initialDelayMs = 800L)
+            }
         }
     }
 
@@ -400,6 +506,7 @@ class NgrokSupervisor(
             activeProcess = proc
             val recentLines = ArrayDeque<String>(32)
             val stdoutDiscoveredUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val lastSignificantError = java.util.concurrent.atomic.AtomicReference<String?>(null)
             val drainThread = Thread {
                 runCatching {
                     proc.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -407,8 +514,14 @@ class NgrokSupervisor(
                             parsePublicUrlFromLogLine(line)?.let { discovered ->
                                 stdoutDiscoveredUrl.set(discovered)
                             }
+                            if (isDisconnectLogLine(line)) {
+                                stdoutDiscoveredUrl.set(null)
+                            }
                             val trimmed = line.trim()
-                            if (trimmed.isNotEmpty()) {
+                            if (trimmed.isNotEmpty() && !isNoisyLocalApiLogLine(trimmed)) {
+                                if (isSignificantErrorLine(trimmed)) {
+                                    lastSignificantError.set(trimmed.take(260))
+                                }
                                 synchronized(recentLines) {
                                     if (recentLines.size >= 30) recentLines.removeFirst()
                                     recentLines.addLast(trimmed.take(260))
@@ -424,19 +537,24 @@ class NgrokSupervisor(
 
             var consecutivePollMisses = 0
             while (scope.isActive && generation.get() == myGen && proc.isAlive) {
-                val url = pollTunnelsApi() ?: stdoutDiscoveredUrl.get()
+                val apiUrl = pollTunnelsApi()
+                val url = apiUrl ?: stdoutDiscoveredUrl.get()
                 if (!url.isNullOrBlank()) {
                     consecutivePollMisses = 0
+                    lastSignificantError.set(null)
                     if (_status.value.state != NgrokState.ONLINE || _status.value.publicUrl != url) {
                         _status.value = stateMachine.onTunnelOnline(url)
                     }
-                    delay(5_000L)
+                    delay(8_000L)
                 } else {
                     consecutivePollMisses++
-                    if (consecutivePollMisses >= 20) {
+                    if (consecutivePollMisses == 2 && _status.value.state == NgrokState.ONLINE) {
+                        _status.value = stateMachine.onStarting()
+                    }
+                    if (consecutivePollMisses >= MAX_CONSECUTIVE_POLL_MISSES) {
                         break
                     }
-                    delay(1_500L)
+                    delay(2_000L)
                 }
             }
 
@@ -448,13 +566,24 @@ class NgrokSupervisor(
             drainThread.join(700L)
             if (!scope.isActive || generation.get() != myGen) break
 
-            val detail = synchronized(recentLines) { extractBestErrorSummary(recentLines.toList()) }
-            val reason = if (detail.isNotEmpty()) {
-                "ngrok exited: $detail"
-            } else {
-                "ngrok tunnel disconnected"
+            val detail = synchronized(recentLines) {
+                extractBestErrorSummary(recentLines.toList())
+            }.ifEmpty { lastSignificantError.get().orEmpty() }
+            val reason = when {
+                detail.isNotEmpty() -> "ngrok exited: $detail"
+                consecutivePollMisses >= MAX_CONSECUTIVE_POLL_MISSES ->
+                    "ngrok could not reach cloud edge (check internet / 5G signal)"
+                else -> "ngrok tunnel disconnected"
             }
-            val next = stateMachine.onFailure(reason)
+            val minCooldownMs = if (
+                reason.contains("ERR_NGROK_108", ignoreCase = true) ||
+                reason.contains("ERR_NGROK_334", ignoreCase = true)
+            ) {
+                5_000L
+            } else {
+                0L
+            }
+            val next = stateMachine.onFailure(reason, minDelayMs = minCooldownMs)
             _status.value = next
             delay(next.nextRetryDelayMs)
         }
@@ -519,7 +648,8 @@ class NgrokSupervisor(
         return runCatching {
             if (!dir.exists()) dir.mkdirs()
             val cfg = File(dir, "ngrok.yml")
-            cfg.writeText(buildAndroidConfigYaml(token, ngrokApiPort), Charsets.UTF_8)
+            val activeDns = runCatching { dnsServersProvider() }.getOrDefault(emptyList())
+            cfg.writeText(buildAndroidConfigYaml(token, ngrokApiPort, activeDns), Charsets.UTF_8)
             cfg.setReadable(false, false)
             cfg.setReadable(true, true)
             cfg.setWritable(false, false)
@@ -568,22 +698,22 @@ class NgrokSupervisor(
     private fun destroyActiveProcess() {
         val proc = activeProcess
         activeProcess = null
+        if (launchedViaRoot) {
+            runCatching {
+                ProcessSuCommandRunner.run(
+                    buildKillStaleCommand(),
+                    timeoutSec = 6,
+                    maxOutputBytes = 1024,
+                    stdin = null,
+                )
+            }
+        }
         if (proc != null) {
             runCatching { proc.destroy() }
             runCatching {
                 if (!proc.waitFor(1_500L, TimeUnit.MILLISECONDS)) {
                     proc.destroyForcibly()
                 }
-            }
-        }
-        if (launchedViaRoot) {
-            runCatching {
-                ProcessSuCommandRunner.run(
-                    buildKillStaleCommand(),
-                    timeoutSec = 4,
-                    maxOutputBytes = 1024,
-                    stdin = null,
-                )
             }
         }
     }

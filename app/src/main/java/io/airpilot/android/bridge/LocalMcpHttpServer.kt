@@ -76,7 +76,7 @@ class LocalMcpHttpServer(
     private val brokerModeProvider: () -> RootBrokerMode = { RootBrokerMode.SU_C },
     private val ngrokStatusProvider: () -> NgrokStatus = { NgrokStatus() },
     private val maxPayloadBytes: Int = RootBridgeConfig.DEFAULT_MAX_PAYLOAD_BYTES,
-    private val serverVersion: String = "1.6.0-beta.9",
+    private val serverVersion: String = "1.6.0-beta.10",
     internal val oauthManager: McpOAuth2Manager = McpOAuth2Manager(masterTokenProvider = tokenProvider),
     private val onRequestLogged: (BridgeRequestLogEntry) -> Unit = {},
 ) {

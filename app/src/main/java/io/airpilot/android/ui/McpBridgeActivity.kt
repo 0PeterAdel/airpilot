@@ -487,7 +487,14 @@ class McpBridgeActivity : ComponentActivity() {
         }
         serviceBadge = UiKit.badge(this, "STOPPED", 0x1affffff, UiKit.MUTED)
         rootLiveBadge = UiKit.badge(this, "ROOT OFF", 0x1affffff, UiKit.MUTED)
-        ngrokLiveBadge = UiKit.badge(this, "OFFLINE", 0x1affffff, UiKit.MUTED)
+        ngrokLiveBadge = UiKit.badge(this, "OFFLINE", 0x1affffff, UiKit.MUTED).apply {
+            setOnClickListener {
+                if (RootMcpBridgeService.isRunning && store.isAutoStartNgrok() && store.hasNgrokAuthToken()) {
+                    RootMcpBridgeService.reloadConfig(this@McpBridgeActivity, restartNgrok = true)
+                    Toast.makeText(this@McpBridgeActivity, "Reconnecting ngrok…", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         badgeRow.addView(serviceBadge)
         badgeRow.addView(
             rootLiveBadge,

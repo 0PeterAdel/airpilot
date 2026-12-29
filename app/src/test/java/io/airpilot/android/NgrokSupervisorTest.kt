@@ -220,4 +220,49 @@ class NgrokSupervisorTest {
         assertTrue("Expected ERR_NGROK_334 in summary, got: $summary", summary.contains("ERR_NGROK_334"))
         assertTrue("Expected failure detail in summary, got: $summary", summary.contains("already online"))
     }
+
+    @Test
+    fun noisyApiLogsFiltered_gracefulSigtermFirst_andMobileResilientConfigYaml() {
+        val noisyLine = "t=2026-12-29T06:17:50+0000 lvl=info msg=end pg=/api/endpoints id=a433decdc44222a2 status=200 dur=75.729µs"
+        assertTrue(NgrokSupervisor.isNoisyLocalApiLogLine(noisyLine))
+        assertEquals("", NgrokSupervisor.extractBestErrorSummary(listOf(noisyLine)))
+
+        val mixedWithRealError = listOf(
+            "t=2026-12-29T06:17:20+0000 lvl=warn msg=\"failed to reconnect session\" err=\"ERR_NGROK_108: limited to 1 simultaneous session\"",
+            noisyLine,
+        )
+        val extracted = NgrokSupervisor.extractBestErrorSummary(mixedWithRealError)
+        assertTrue("Expected ERR_NGROK_108 instead of noisy pg=/api/ line, got: $extracted", extracted.contains("ERR_NGROK_108"))
+        assertFalse(extracted.contains("pg=/api/endpoints"))
+        assertTrue(NgrokSupervisor.isDisconnectLogLine(mixedWithRealError.first()))
+
+        val killCmd = NgrokSupervisor.buildKillStaleCommand()
+        assertTrue("Must send graceful SIGTERM first", killCmd.contains("kill -TERM"))
+        assertTrue("Must send graceful killall -TERM first", killCmd.contains("killall -TERM airpilot_ngrok"))
+        assertTrue(
+            "SIGTERM must appear before SIGKILL fallback",
+            killCmd.indexOf("killall -TERM") < killCmd.indexOf("killall -9"),
+        )
+
+        val yaml = NgrokSupervisor.buildAndroidConfigYaml(
+            authToken = "2abc_token",
+            apiPort = 4040,
+            systemDnsServers = listOf("41.33.1.1", "127.0.0.1", "2001:4860:4860::8888%wlan0", "bad dns"),
+        )
+        assertTrue(yaml.contains("connect_timeout: \"20s\""))
+        assertTrue(yaml.contains("heartbeat_interval: \"15s\""))
+        assertTrue(yaml.contains("heartbeat_tolerance: \"20s\""))
+        assertTrue(yaml.contains("crl_noverify: true"))
+        assertTrue(yaml.contains("\"41.33.1.1\""))
+        assertTrue(yaml.contains("\"2001:4860:4860::8888\""))
+        assertFalse(yaml.contains("\"127.0.0.1\""))
+        assertFalse(yaml.contains("bad dns"))
+        assertTrue("System DNS should appear before fallback 8.8.8.8", yaml.indexOf("\"41.33.1.1\"") < yaml.indexOf("\"8.8.8.8\""))
+
+        val sm = NgrokBackoffStateMachine(clockMs = { 1000L })
+        val f1 = sm.onFailure("ERR_NGROK_108", minDelayMs = 5_000L)
+        assertEquals(5_000L, f1.nextRetryDelayMs)
+        val reset = sm.resetBackoff()
+        assertEquals(0, reset.attempt)
+    }
 }

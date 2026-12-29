@@ -14,6 +14,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
@@ -139,6 +141,13 @@ class RootMcpBridgeService : Service() {
     private var ngrokSupervisor: NgrokSupervisor? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var lastActiveNetworkHandle: Long? = null
+
+    @Volatile
+    private var networkLost: Boolean = false
 
     @Volatile
     private var rootEnabledFlag: Boolean = false
@@ -279,7 +288,7 @@ class RootMcpBridgeService : Service() {
         )
         rootBroker = broker
 
-        val pluginVersion = PluginRegistry.loadRootMcpPlugin(applicationContext)?.version ?: "1.6.0-beta.7"
+        val pluginVersion = PluginRegistry.loadRootMcpPlugin(applicationContext)?.version ?: "1.6.0-beta.10"
         val server = LocalMcpHttpServer(
             bindHost = RootBridgeConfig.DEFAULT_BIND_HOST,
             requestedPort = cfg.bindPort,
@@ -319,10 +328,12 @@ class RootMcpBridgeService : Service() {
 
     private fun syncNgrok(cfg: RootBridgeConfig, forceRestart: Boolean = false) {
         if (!cfg.autoStartNgrok) {
+            unregisterNetworkCallback()
             ngrokSupervisor?.stop()
             _state.value = _state.value.copy(ngrokStatus = NgrokStatus(state = NgrokState.STOPPED))
             return
         }
+        registerNetworkCallback()
         val existing = ngrokSupervisor
         if (existing != null) {
             if (forceRestart) {
@@ -338,6 +349,7 @@ class RootMcpBridgeService : Service() {
             binaryResolver = { NgrokBinaryManager.resolveBinary(applicationContext, store.load().ngrokBinaryPath) },
             authTokenProvider = { store.getNgrokAuthToken() },
             domainProvider = { store.getNgrokDomain() },
+            dnsServersProvider = { resolveActiveDnsServers() },
             configFileDir = NgrokBinaryManager.bridgeDir(applicationContext),
         )
         ngrokSupervisor = sup
@@ -350,7 +362,52 @@ class RootMcpBridgeService : Service() {
         sup.start()
     }
 
+    private fun resolveActiveDnsServers(): List<String> = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return@runCatching emptyList()
+        val lp = cm.getLinkProperties(cm.activeNetwork) ?: return@runCatching emptyList()
+        lp.dnsServers.mapNotNull { it.hostAddress }
+    }.getOrDefault(emptyList())
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        lastActiveNetworkHandle = runCatching { cm.activeNetwork?.networkHandle }.getOrNull()
+        networkLost = false
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val handle = runCatching { network.networkHandle }.getOrNull()
+                val prev = lastActiveNetworkHandle
+                val switched = (prev != null && handle != null && prev != handle) || networkLost
+                lastActiveNetworkHandle = handle
+                networkLost = false
+                ngrokSupervisor?.onNetworkChanged(networkSwitched = switched)
+            }
+
+            override fun onLost(network: Network) {
+                val handle = runCatching { network.networkHandle }.getOrNull()
+                if (handle == null || handle == lastActiveNetworkHandle) {
+                    networkLost = true
+                }
+            }
+        }
+        val registered = runCatching {
+            cm.registerDefaultNetworkCallback(cb)
+            true
+        }.getOrDefault(false)
+        if (registered) {
+            networkCallback = cb
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching { cm.unregisterNetworkCallback(cb) }
+    }
+
     private fun shutdownBridge() {
+        unregisterNetworkCallback()
         runCatching { ngrokSupervisor?.shutdown() }
         ngrokSupervisor = null
         runCatching { mcpServer?.stop() }
