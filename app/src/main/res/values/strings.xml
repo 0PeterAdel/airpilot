@@ -419,7 +419,7 @@
     <string name="permission_mic_title">Microphone access</string>
     <string name="permission_mic_disclosure">AirPilot uses microphone audio for voice requests and live conversations. Audio may be sent directly to your selected voice AI provider. You can decline or revoke microphone access in Android Settings.</string>
     <string name="permission_wake_title">Wake Word microphone access</string>
-    <string name="permission_wake_disclosure">If you enable Wake Word, AirPilot listens for your phrase using local audio processing, including while the app is not open. Training data and voice recognition stay on-device. Voice sessions started after detection may send audio to your chosen AI provider. Disable Wake Word or revoke microphone access to stop listening.</string>
+    <string name="permission_wake_disclosure">Completing enrollment or enabling Wake Word starts background listening for your phrase using local audio processing, including while the app is not open. Training data and voice recognition stay on-device. Voice sessions started after detection may send audio to your chosen AI provider. Disable Wake Word or revoke microphone access to stop listening.</string>
     <string name="permission_screen_title">Screen capture</string>
     <string name="permission_screen_disclosure">AirPilot captures screen images for visual assistance. Relevant images may be sent directly to your selected AI provider. Review what is visible, and stop sharing at any time. You can decline the Android screen-sharing request.</string>
     <string name="permission_continue">I agree, continue</string>
