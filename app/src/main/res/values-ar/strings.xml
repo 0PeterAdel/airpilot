@@ -412,4 +412,17 @@
     <string name="routines_imported_toast">تم استيراد «%1$s»</string>
     <string name="copilot_offline_ran">تم التنفيذ أوفلاين (0 توكن)</string>
     <string name="copilot_no_key_offline_hint">لا يوجد مفتاح API بعد — الأوامر الفورية والروتينات تعمل أوفلاين الآن! أضف مفتاح Gemini مجاني لتحليل الشاشة.</string>
+    <string name="permission_access_title">الوصول عبر إمكانية الوصول</string>
+    <string name="permission_access_disclosure">يمكن لـ AirPilot قراءة نص الشاشة وعناصرها والتقاط صورها وتنفيذ النقر والسحب والكتابة. تُستخدم هذه البيانات للتحكم الصوتي والبصري والتسجيل والمهام التي تضبطها، بما فيها الجداول في الخلفية. أثناء جلسات الذكاء الاصطناعي قد تُرسل بيانات الشاشة والعناصر اللازمة للمزوّد الذي تختاره. يمكنك الرفض أو إلغاء الصلاحية من إعدادات أندرويد.</string>
+    <string name="permission_notification_title">الوصول للإشعارات</string>
+    <string name="permission_notification_disclosure">يمكن لـ AirPilot قراءة أسماء التطبيقات وعناوين الإشعارات ورسائلها حتى عند إغلاق التطبيق، للتلخيص والرد والإخفاء ومحفّزات الإشعارات. تُحفظ الإشعارات المؤهلة مؤقتًا في الذاكرة. قد تصل البيانات اللازمة للمزوّد الذي تختاره عند طلب الذكاء الاصطناعي أو ضبط محفّز إشعارات يعمل به. يمكنك الرفض أو إلغاء الوصول من إعدادات أندرويد.</string>
+    <string name="permission_mic_title">الوصول للميكروفون</string>
+    <string name="permission_mic_disclosure">يستخدم AirPilot صوت الميكروفون للأوامر والمحادثات الصوتية. قد يُرسل الصوت مباشرة إلى مزوّد الذكاء الاصطناعي الصوتي الذي تختاره. يمكنك الرفض أو إلغاء الصلاحية من إعدادات أندرويد.</string>
+    <string name="permission_wake_title">ميكروفون كلمة التنبيه</string>
+    <string name="permission_wake_disclosure">عند تفعيل كلمة التنبيه يستمع AirPilot للعبارة بمعالجة صوتية محلية حتى عند إغلاق التطبيق. تبقى بيانات التدريب والتعرّف على الجهاز. قد تُرسل الجلسات الصوتية التي تبدأ بعد التنبيه الصوت للمزوّد المختار. أوقف كلمة التنبيه أو ألغِ صلاحية الميكروفون لإيقاف الاستماع.</string>
+    <string name="permission_screen_title">التقاط الشاشة</string>
+    <string name="permission_screen_disclosure">يلتقط AirPilot صور الشاشة للمساعدة البصرية. قد تُرسل الصور اللازمة مباشرة إلى مزوّد الذكاء الاصطناعي الذي تختاره. راجع المحتوى الظاهر وأوقف المشاركة في أي وقت. يمكنك رفض طلب مشاركة الشاشة في أندرويد.</string>
+    <string name="permission_continue">أوافق، متابعة</string>
+    <string name="permission_decline">ليس الآن</string>
+    <string name="privacy_policy_link">سياسة الخصوصية</string>
 </resources>

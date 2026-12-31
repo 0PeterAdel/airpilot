@@ -1116,8 +1116,16 @@ class WakeWordSetupActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             action()
         } else {
-            pendingActionAfterMic = action
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            DarkSheets.showConfirmSheet(
+                context = this,
+                title = getString(R.string.permission_wake_title),
+                message = getString(R.string.permission_wake_disclosure),
+                confirmLabel = getString(R.string.permission_continue),
+                cancelLabel = getString(R.string.permission_decline),
+            ) {
+                pendingActionAfterMic = action
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 }

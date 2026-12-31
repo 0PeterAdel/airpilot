@@ -1009,7 +1009,15 @@ class ScheduledTasksActivity : ComponentActivity() {
                 UiKit.dp(this@ScheduledTasksActivity, 14),
                 UiKit.dp(this@ScheduledTasksActivity, 4),
             )
-            setOnClickListener { AirPilotNotificationListener.openAccessSettings(this@ScheduledTasksActivity) }
+            setOnClickListener {
+                DarkSheets.showConfirmSheet(
+                    context = this@ScheduledTasksActivity,
+                    title = getString(R.string.permission_notification_title),
+                    message = getString(R.string.permission_notification_disclosure),
+                    confirmLabel = getString(R.string.permission_continue),
+                    cancelLabel = getString(R.string.permission_decline),
+                ) { AirPilotNotificationListener.openAccessSettings(this@ScheduledTasksActivity) }
+            }
         }
         bannerRow.addView(
             allowNotifBtn,

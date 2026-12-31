@@ -412,4 +412,17 @@
     <string name="routines_imported_toast">Imported “%1$s”</string>
     <string name="copilot_offline_ran">Ran offline (0 tokens)</string>
     <string name="copilot_no_key_offline_hint">No API key yet — instant commands &amp; saved routines still work offline. Add a free Gemini key for AI screen actions.</string>
+    <string name="permission_access_title">Accessibility access</string>
+    <string name="permission_access_disclosure">AirPilot can read screen text, UI controls and screenshots, and perform taps, swipes and typing. This powers voice and screen control, recording and routines you configure, including background schedules. For AI sessions, relevant screen and UI data may be sent to your selected AI provider. You can decline or revoke Accessibility access at any time in Android Settings.</string>
+    <string name="permission_notification_title">Notification access</string>
+    <string name="permission_notification_disclosure">AirPilot can read notification app names, titles and messages even when closed. This enables summaries, replies, dismissal and notification triggers. Recent eligible notifications are buffered in memory. Your chosen AI provider may receive relevant content when you use AI or configure an AI notification trigger. You can decline or revoke access in Android Settings.</string>
+    <string name="permission_mic_title">Microphone access</string>
+    <string name="permission_mic_disclosure">AirPilot uses microphone audio for voice requests and live conversations. Audio may be sent directly to your selected voice AI provider. You can decline or revoke microphone access in Android Settings.</string>
+    <string name="permission_wake_title">Wake Word microphone access</string>
+    <string name="permission_wake_disclosure">If you enable Wake Word, AirPilot listens for your phrase using local audio processing, including while the app is not open. Training data and voice recognition stay on-device. Voice sessions started after detection may send audio to your chosen AI provider. Disable Wake Word or revoke microphone access to stop listening.</string>
+    <string name="permission_screen_title">Screen capture</string>
+    <string name="permission_screen_disclosure">AirPilot captures screen images for visual assistance. Relevant images may be sent directly to your selected AI provider. Review what is visible, and stop sharing at any time. You can decline the Android screen-sharing request.</string>
+    <string name="permission_continue">I agree, continue</string>
+    <string name="permission_decline">Not now</string>
+    <string name="privacy_policy_link">Privacy policy</string>
 </resources>
