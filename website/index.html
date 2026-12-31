@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="styles.css?v=20261231">
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js" defer></script>
-  <script src="app.js?v=20261231b" defer></script>
+  <script src="app.js?v=20261231c" defer></script>
   <!-- __AIRPILOT_ANALYTICS__ -->
   <!-- __AIRPILOT_GSC__ -->
   <script type="application/ld+json">
@@ -127,7 +127,7 @@
             "name": "Why does Play Protect warn about sideloaded APKs?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Google Play Protect Enhanced Fraud Protection inspects any browser-downloaded APK that requests BIND_ACCESSIBILITY_SERVICE. You can verify the release checksum above, review the full source code, or install cleanly via ADB. A Play Protect appeal has also been submitted for AirPilot."
+              "text": "Google Play Protect may block apps requesting sensitive permissions, including Accessibility and Notification Listener. Keep Play Protect enabled. A Play Protect appeal has also been submitted for AirPilot."
             }
           },
           {
@@ -330,9 +330,9 @@
             </p>
 
             <div class="hero-ctas">
-              <a class="btn btn-dark hero-btn-primary" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="hero">
+              <a class="btn btn-dark hero-btn-primary" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="hero">
                 <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
-                <span data-i18n="hero_cta_download">Download APK · 12.5 MB</span>
+                <span data-i18n="hero_cta_download">Get AirPilot on Uptodown</span>
               </a>
               <a class="btn btn-ghost" href="#install" data-track-cta="hero_adb">
                 <svg class="icon" aria-hidden="true"><use href="#ic-terminal"/></svg>
@@ -341,11 +341,11 @@
             </div>
 
             <div class="store-badges hero-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="hero">
-                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
+              <a class="store-badge" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="hero">
+                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-download"/></svg>
                 <span class="store-badge-text">
-                  <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
-                  <span class="store-badge-name" translate="no">Uptodown</span>
+                  <span class="store-badge-eyebrow" data-i18n="store_github_download">Download APK</span>
+                  <span class="store-badge-name" translate="no">GitHub</span>
                 </span>
               </a>
               <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="hero">
@@ -739,21 +739,21 @@
           <div class="install-col">
             <h3 data-i18n="inst_apk_title">Install directly on Android</h3>
             <p class="install-desc" data-i18n="inst_apk_desc">
-              Download the signed release binary (12.54&nbsp;MB, incl. offline ONNX Wake Word) directly from GitHub Releases.
+              Find AirPilot on Uptodown, or download the signed release APK from GitHub. Play Protect may still block installation.
             </p>
             <div class="install-actions">
-              <a class="btn btn-dark" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="install">
+              <a class="btn btn-dark" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="install">
                 <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
-                <span data-i18n="inst_apk_btn">Download AirPilot v1.5.0</span>
+                <span data-i18n="inst_apk_btn">Get AirPilot on Uptodown</span>
               </a>
             </div>
 
             <div class="store-badges install-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="install">
-                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
+              <a class="store-badge" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="install">
+                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-download"/></svg>
                 <span class="store-badge-text">
-                  <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
-                  <span class="store-badge-name" translate="no">Uptodown</span>
+                  <span class="store-badge-eyebrow" data-i18n="store_github_download">Download APK</span>
+                  <span class="store-badge-name" translate="no">GitHub</span>
                 </span>
               </a>
               <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="install">
@@ -774,8 +774,8 @@
             </div>
 
             <ol class="install-steps">
-              <li data-i18n="inst_step_1">If Google Play Protect pauses a browser download, open <strong>Play Store → Profile → Play Protect → Settings</strong> and turn off scanning temporarily.</li>
-              <li data-i18n="inst_step_2">Install <strong>AirPilot.apk</strong>, then turn Play Protect right back on.</li>
+              <li data-i18n="inst_step_1">If Google Play Protect blocks installation, keep protection enabled and report the warning via GitHub Discussions.</li>
+              <li data-i18n="inst_step_2">For GitHub downloads, verify the release SHA-256 checksum before installing.</li>
               <li data-i18n="inst_step_3">On Android 13–16: open <strong>App info → ⋮ → Allow restricted settings</strong>, then enable <strong>AirPilot Controls</strong> in Accessibility.</li>
             </ol>
 
@@ -788,7 +788,7 @@
           <div class="install-col install-col-end">
             <h3 data-i18n="inst_adb_title">One-line ADB install</h3>
             <p class="install-desc" data-i18n="inst_adb_desc">
-              Bypasses the browser Play Protect prompt. Connect your phone with USB debugging enabled and run the command for your computer.
+              For Android developers using ADB on their own test devices. Follow normal device security and installation checks.
             </p>
 
             <div class="os-tabs" role="tablist" aria-label="Operating system">
@@ -843,7 +843,7 @@
                 <svg class="faq-plus" aria-hidden="true"><use href="#ic-plus"/></svg>
               </summary>
               <div class="faq-body" data-i18n="faq_2_a">
-                Google Play Protect Enhanced Fraud Protection inspects any browser-downloaded APK that requests <code>BIND_ACCESSIBILITY_SERVICE</code>. You can verify the release checksum above, review the full source code, or install cleanly via ADB. A Play Protect appeal has also been submitted for AirPilot.
+                Google Play Protect may block apps requesting sensitive permissions, including Accessibility and Notification Listener. Keep Play Protect enabled. A Play Protect appeal has also been submitted for AirPilot.
               </div>
             </details>
 
@@ -898,16 +898,16 @@
       <section id="get-app" class="closing-card" aria-labelledby="closing-title">
         <div class="closing-copy">
           <h2 id="closing-title" class="closing-title" data-i18n="closing_title">Your phone, on voice.</h2>
-          <a class="btn btn-light closing-cta" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="closing">
+          <a class="btn btn-light closing-cta" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="closing">
             <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
-            <span data-i18n="hero_cta_download">Download APK · 12.5 MB</span>
+            <span data-i18n="hero_cta_download">Get AirPilot on Uptodown</span>
           </a>
           <div class="store-badges closing-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge store-badge-on-dark" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="closing">
-                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
+              <a class="store-badge store-badge-on-dark" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="closing">
+                <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-download"/></svg>
                 <span class="store-badge-text">
-                  <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
-                  <span class="store-badge-name" translate="no">Uptodown</span>
+                  <span class="store-badge-eyebrow" data-i18n="store_github_download">Download APK</span>
+                  <span class="store-badge-name" translate="no">GitHub</span>
                 </span>
               </a>
               <a class="store-badge store-badge-on-dark" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="closing">
