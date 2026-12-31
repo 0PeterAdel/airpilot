@@ -7,7 +7,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy Policy — AirPilot</title>
-  <meta name="description" content="AirPilot Privacy Policy: zero backend servers, zero trackers, BYOK direct connections, and strict on-device protection for banking and OTP screens.">
+  <meta name="description" content="AirPilot Privacy Policy: Android permissions, app data, AI provider sharing, retention, and website analytics.">
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <style>
@@ -119,64 +119,68 @@
       <a href="./">← Back to home</a>
     </header>
 
-    <span class="badge">Apache 2.0 · 0 Trackers</span>
+    <span class="badge">Apache 2.0 · Open source</span>
     <h1>Privacy Policy</h1>
-    <p class="updated">Package: <code>io.airpilot.android</code> · Last updated: December 24, 2026 · Version 1.5.0</p>
+    <p class="updated">Package: <code>io.airpilot.android</code> · Last updated: December 31, 2026 · Applies to Android app v1.5.0 and website</p>
 
     <section class="card summary">
-      <h2>Short version</h2>
-      <p>
-        AirPilot is an open-source, Bring-Your-Own-Key (BYOK) Android AI agent.
-        There is <strong>no AirPilot backend server</strong>, <strong>no user account</strong>,
-        <strong>no analytics</strong>, <strong>no advertising SDKs</strong>, and <strong>zero trackers</strong>.
-        Everything stays on your device except requests you explicitly send directly to the AI provider you choose.
-      </p>
+      <h2>Scope and control</h2>
+      <p>AirPilot is an open-source Android voice, vision and automation agent maintained by Peter Adel. No AirPilot AI proxy or mandatory AirPilot account is required. The app processes data on-device and, for AI features, connects directly to the provider you configure. Sensitive Android access is optional to grant; declining access may prevent the corresponding feature from working. You can stop sessions, disable routines, revoke permissions in Android Settings and delete local data.</p>
     </section>
 
     <section class="card">
-      <h2>1. Data Collection &amp; Third-Party Sharing</h2>
+      <h2>1. Information accessed and shared</h2>
       <ul>
-        <li>AirPilot does not collect, sell, rent, or transmit telemetry, crash reports, usage analytics, or personal profiles to the developer or any third party.</li>
-        <li>API keys and OAuth tokens you configure are stored locally on your device using Android Encrypted/Private app storage and are sent only to the corresponding AI provider endpoint you select.</li>
-        <li>If you connect a cloud AI provider (such as Google Gemini, OpenRouter, Groq, or a custom OpenAI-compatible server), audio, text prompts, or screen captures needed to fulfill your active request travel directly from your device to that provider under that provider's own privacy policy.</li>
-        <li>If you use a local server (such as Ollama on your LAN) or offline routines, no data leaves your network or device.</li>
+        <li><strong>Voice and vision:</strong> during a voice or screen session, microphone audio, screen images, UI text, app context and prompts may be sent directly to the configured AI provider to answer requests and perform actions. This also applies when a previously configured schedule or event trigger initiates an AI session. Local providers may receive this information over your local network.</li>
+        <li><strong>Credentials:</strong> API keys and OAuth tokens are stored locally with Android private storage and credential protection. Authentication requests and credentials are sent to their corresponding provider endpoints. AirPilot does not require a developer-operated AI proxy.</li>
+        <li><strong>Providers:</strong> Google Gemini, OpenRouter, Groq, Ollama and custom compatible endpoints are selected by the user. Their processing and retention follow their own policies (for example, <a href="https://policies.google.com/privacy">Google</a>, <a href="https://openrouter.ai/privacy">OpenRouter</a>, and <a href="https://groq.com/privacy-policy/">Groq</a>). Review the selected provider before sending personal information; custom endpoints may have different safeguards.</li>
+        <li><strong>Device and app context:</strong> AirPilot queries compatible installed or launchable apps to identify and open the app you request, show contextual choices and support routines.</li>
+        <li>The Android app has no declared advertising SDK or developer analytics feature. This statement does not apply to website analytics, provider processing or third-party download services.</li>
       </ul>
     </section>
 
     <section class="card">
-      <h2>2. AccessibilityService Usage</h2>
+      <h2>2. Sensitive permissions and special access</h2>
       <ul>
-        <li>AirPilot uses Android's <code>AccessibilityService</code> solely to perform user-initiated screen reading, screen capture via <code>takeScreenshot()</code>, UI-tree inspection, text input, and gestures while you actively run AirPilot, Screen AirPilot, or a routine/schedule you explicitly created.</li>
-        <li>Built-in <strong>OnDeviceSafetyGate</strong> automatically excludes password fields, OTP codes, and banking/sensitive screens from capture, memory storage, and automated entry.</li>
-        <li>AirPilot never runs hidden surveillance or sends screen contents when inactive.</li>
+        <li><strong>Accessibility — <code>BIND_ACCESSIBILITY_SERVICE</code>:</strong> reads interactive UI elements, visible text, window events and screenshots; can perform taps, swipes, typing and navigation. Used for voice/vision control, Screen AirPilot, recording demonstrations and user-configured routine/scheduled automation. Screen content and UI context needed for an AI session may be sent to the selected provider. The service can remain connected in the background, and configured automation can run when the app is not open. Enable or revoke it in Android Accessibility settings. Safety filters and confirmation controls reduce exposure of sensitive screens and risky actions, but cannot guarantee every sensitive item is detected.</li>
+        <li><strong>Notification access — <code>BIND_NOTIFICATION_LISTENER_SERVICE</code>:</strong> optional special access reads notification app names, titles and message text, including when the main app is closed. It supports notification summaries, replies, dismissal and keyword/event triggers. Recent eligible notifications are buffered in RAM; privacy filters exclude recognized banking and OTP notifications. If you configure an AI notification trigger, matching event content can be included in the AI prompt automatically. A user-requested notification interaction may also share relevant content with the chosen provider. Revoke access in Android Notification access settings.</li>
+        <li><strong>Microphone — <code>RECORD_AUDIO</code>:</strong> captures speech for voice commands and live conversations, which can be sent to the selected voice provider. If enabled, offline Wake Word listens locally, including in standby; wake-word training samples/embeddings are used for local recognition. Disable Wake Word or revoke microphone access to stop this capability.</li>
+        <li><strong>Screen sharing — <code>FOREGROUND_SERVICE_MEDIA_PROJECTION</code>:</strong> supports screen capture for vision when the Android screen-sharing flow is used. Android presents its screen-sharing permission; accessibility-based capture is separately described above. Stop the session to end capture.</li>
+        <li><strong>Bluetooth — <code>BLUETOOTH_CONNECT</code>:</strong> detects connected device information for user-configured Bluetooth automation (for example, a car connection). A matching trigger may start a routine or AI prompt. Disable the trigger or revoke Nearby devices access where supported.</li>
+        <li><strong>App installation — <code>REQUEST_INSTALL_PACKAGES</code>:</strong> permits opening Android's installation workflow for downloaded AirPilot updates. Android controls the installer and user confirmation; users can revoke the install-unknown-apps setting. The app should not use this access to install unrelated applications.</li>
+        <li><strong>Secure settings — <code>WRITE_SECURE_SETTINGS</code>:</strong> declared for optional advanced accessibility recovery, not an ordinary runtime permission. It requires a separately authorized privileged grant. AirPilot also includes an optional Shizuku integration for recovery. These are advanced settings, not required to initialize ordinary voice sessions, and should only be enabled by informed users.</li>
       </ul>
     </section>
 
     <section class="card">
-      <h2>3. Microphone &amp; Optional Notification Access</h2>
+      <h2>3. Supporting Android permissions</h2>
       <ul>
-        <li><strong>Microphone:</strong> Used only during active voice sessions or when you explicitly enable the on-device offline Wake Word feature (processed locally using Silero VAD v5 and 96-D speech embeddings). Voiceprint samples remain strictly on your device.</li>
-        <li><strong>NotificationListenerService (optional):</strong> Disabled by default. When enabled by you, recent notifications are held only in a RAM-only ring buffer so you can ask AirPilot to read or reply via <code>RemoteInput</code>. Banking and OTP notifications are automatically excluded, and notification contents are never persisted to disk or uploaded unless you explicitly ask AirPilot to process them.</li>
+        <li><code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>: connect to selected AI endpoints, authentication, update services and check connectivity.</li>
+        <li><code>POST_NOTIFICATIONS</code>: display session, wake-word, scheduled-task and other app status notifications; this is distinct from reading other apps' notifications.</li>
+        <li><code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_MICROPHONE</code> and <code>FOREGROUND_SERVICE_SPECIAL_USE</code>: maintain visible ongoing voice, control and optional standby services.</li>
+        <li><code>RECEIVE_BOOT_COMPLETED</code>: restore saved schedule/standby operation after reboot, according to configured settings.</li>
+        <li><code>SCHEDULE_EXACT_ALARM</code> and <code>com.android.alarm.permission.SET_ALARM</code>: support precisely scheduled automation, timers and alarms.</li>
+        <li><code>WAKE_LOCK</code> and <code>REQUEST_IGNORE_BATTERY_OPTIMIZATIONS</code>: support reliability during active sessions and optional standby/scheduling. Users may manage battery restrictions through Android settings.</li>
+        <li><code>BIND_QUICK_SETTINGS_TILE</code>: protects the system integration for AirPilot Start and Copilot tiles. Android controls these tiles.</li>
+        <li><code>INTERACT_ACROSS_USERS_FULL</code>: required as a protection permission on the Shizuku provider declaration; it does not by itself grant AirPilot this privileged access.</li>
       </ul>
+      <p>Permission declarations can be inspected in the public <a href="https://github.com/0PeterAdel/airpilot/blob/main/app/src/main/AndroidManifest.xml">Android manifest</a>. Not every declared permission is granted by default.</p>
     </section>
 
     <section class="card">
-      <h2>4. Local Storage &amp; Deletion</h2>
-      <p>
-        Saved routines, scheduled tasks, local SQLite memory/playbooks, and voiceprint embeddings are stored exclusively in AirPilot's private app storage on your device.
-        You can clear memories, routines, schedules, or keys at any time inside the app. Uninstalling AirPilot deletes all local app data permanently.
-      </p>
+      <h2>4. Storage, retention, deletion and safety</h2>
+      <p>AirPilot stores selected local settings, routines, schedules, automation events, memory/playbooks and wake-word recognition data in its private app storage. Notification access uses a bounded in-memory buffer; notification information included in an AI prompt or saved by a user-configured feature may be processed under that feature's rules. Android backups are disabled in the manifest. You can remove saved items, clear credentials, disable features, or use Android's Clear storage or uninstall to delete app-private data. Data already shared with a third-party AI provider must be managed under that provider's own retention and deletion procedures.</p>
+      <p>Safety measures include sensitive-content filtering and controls for risky actions. Review generated actions, select providers carefully, and avoid sharing passwords, OTPs, banking data or private information. These measures are not a guarantee of perfect filtering. Report suspected security problems privately.</p>
     </section>
 
     <section class="card">
-      <h2>5. Open Source &amp; Contact</h2>
-      <p>
-        You can audit the complete source code at
-        <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer">github.com/0PeterAdel/airpilot</a>.
-        For privacy or security questions, contact <strong>Peter Adel</strong> at
-        <a href="mailto:1peteradel@gmail.com">1peteradel@gmail.com</a> or open a private advisory via
-        <a href="https://github.com/0PeterAdel/airpilot/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Security Advisories</a>.
-      </p>
+      <h2>5. Website and distribution services</h2>
+      <p>The AirPilot website may use Umami website analytics to measure page visits, approximate country/region, browser/device information, referrals and download button interactions. This is separate from the Android app and does not receive the app's microphone, accessibility or notification data. Website hosting, analytics, external CDNs, GitHub, Uptodown, Obtainium and other linked services may process their own connection and usage data under their respective policies. Visit their privacy policies for further details.</p>
+    </section>
+
+    <section class="card">
+      <h2>6. Developer contact and policy updates</h2>
+      <p>AirPilot is maintained by Peter Adel. For privacy questions, access or deletion requests relating to developer-controlled data, contact <a href="mailto:1peteradel@gmail.com">1peteradel@gmail.com</a>. For security reports use <a href="https://github.com/0PeterAdel/airpilot/security/advisories/new">GitHub Security Advisories</a>. Source code: <a href="https://github.com/0PeterAdel/airpilot">github.com/0PeterAdel/airpilot</a>. We will update this policy when data practices or permissions change.</p>
     </section>
 
     <footer>
