@@ -22,11 +22,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="tokens.css?v=20261228">
-  <link rel="stylesheet" href="styles.css?v=20261228">
+  <link rel="stylesheet" href="tokens.css?v=20261231">
+  <link rel="stylesheet" href="styles.css?v=20261231">
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js" defer></script>
-  <script src="app.js?v=20261228" defer></script>
+  <script src="app.js?v=20261231" defer></script>
+  <!-- __AIRPILOT_ANALYTICS__ -->
 </head>
 <body id="top">
   <a class="skip-link" href="#main" data-i18n="skip_link">Skip to content</a>
@@ -104,7 +105,7 @@
       </nav>
       <div class="nav-actions">
         <button class="lang-btn lang-btn-sync" type="button" tabindex="-1" data-lang-switch aria-label="Switch language to Arabic">العربية</button>
-        <a href="#install" class="btn btn-dark btn-compact" tabindex="-1" data-i18n="nav_download">Download</a>
+        <a href="#install" class="btn btn-dark btn-compact" tabindex="-1" data-i18n="nav_download" data-track-cta="sticky_bar">Download</a>
       </div>
     </div>
   </div>
@@ -129,7 +130,7 @@
             <a href="#compare" data-i18n="nav_compare">Compare</a>
             <a href="#install" data-i18n="nav_install">Install</a>
             <a href="#faq" data-i18n="nav_faq">FAQ</a>
-            <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer">
+            <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer" data-umami-event="github_repo" data-umami-event-source="nav">
               <span translate="no">GitHub</span>
               <svg class="icon-sm" aria-hidden="true"><use href="#ic-ext"/></svg>
             </a>
@@ -137,7 +138,7 @@
 
           <div class="nav-actions">
             <button id="lang-toggle" class="lang-btn" type="button" data-lang-switch aria-label="Switch language to Arabic">العربية</button>
-            <a href="#install" class="btn btn-dark btn-compact" data-i18n="nav_download">Download</a>
+            <a href="#install" class="btn btn-dark btn-compact" data-i18n="nav_download" data-track-cta="nav">Download</a>
           </div>
         </header>
 
@@ -149,25 +150,25 @@
             </p>
 
             <div class="hero-ctas">
-              <a class="btn btn-dark hero-btn-primary" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk">
+              <a class="btn btn-dark hero-btn-primary" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="hero">
                 <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
                 <span data-i18n="hero_cta_download">Download APK · 12.5 MB</span>
               </a>
-              <a class="btn btn-ghost" href="#install">
+              <a class="btn btn-ghost" href="#install" data-track-cta="hero_adb">
                 <svg class="icon" aria-hidden="true"><use href="#ic-terminal"/></svg>
                 <span data-i18n="hero_cta_adb">Install via ADB</span>
               </a>
             </div>
 
             <div class="store-badges hero-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="hero">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
                   <span class="store-badge-name" translate="no">Uptodown</span>
                 </span>
               </a>
-              <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="hero">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-obtainium"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
@@ -179,9 +180,9 @@
             <ul class="hero-facts" aria-label="Key facts">
               <li data-i18n="spec_size">12.5&nbsp;MB APK</li>
               <li data-i18n="spec_live">Free Gemini Live</li>
-              <li><a href="https://www.virustotal.com/gui/file/d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc" target="_blank" rel="noopener noreferrer" data-i18n="spec_vt">0/59 VirusTotal (v1.5.0)</a></li>
+              <li><a href="https://www.virustotal.com/gui/file/d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc" target="_blank" rel="noopener noreferrer" data-i18n="spec_vt" data-umami-event="virustotal_check" data-umami-event-source="hero">0/59 VirusTotal (v1.5.0)</a></li>
               <li data-i18n="spec_android">Android 11–16</li>
-              <li><a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no">Apache 2.0</a></li>
+              <li><a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no" data-umami-event="github_license" data-umami-event-source="hero">Apache 2.0</a></li>
             </ul>
           </div>
 
@@ -561,21 +562,21 @@
               Download the signed release binary (12.54&nbsp;MB, incl. offline ONNX Wake Word) directly from GitHub Releases.
             </p>
             <div class="install-actions">
-              <a class="btn btn-dark" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk">
+              <a class="btn btn-dark" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="install">
                 <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
                 <span data-i18n="inst_apk_btn">Download AirPilot v1.5.0</span>
               </a>
             </div>
 
             <div class="store-badges install-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="install">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
                   <span class="store-badge-name" translate="no">Uptodown</span>
                 </span>
               </a>
-              <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="install">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-obtainium"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
@@ -599,8 +600,8 @@
             </ol>
 
             <div class="util-links">
-              <a class="meta-link" href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.5.0" target="_blank" rel="noopener noreferrer" data-i18n="inst_release_link">Release notes &amp; SHA256SUMS</a>
-              <a class="meta-link" href="https://www.virustotal.com/gui/file/d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc" target="_blank" rel="noopener noreferrer" data-i18n="inst_vt_link">VirusTotal 0/59 (v1.5.0)</a>
+              <a class="meta-link" href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.5.0" target="_blank" rel="noopener noreferrer" data-i18n="inst_release_link" data-umami-event="github_releases" data-umami-event-source="install">Release notes &amp; SHA256SUMS</a>
+              <a class="meta-link" href="https://www.virustotal.com/gui/file/d27fe67b84cef37ddd347cc88f4dba83c7769929c49fcd3f52f2ddab347313dc" target="_blank" rel="noopener noreferrer" data-i18n="inst_vt_link" data-umami-event="virustotal_check" data-umami-event-source="install">VirusTotal 0/59 (v1.5.0)</a>
             </div>
           </div>
 
@@ -624,7 +625,7 @@
                 <svg class="icon-sm" aria-hidden="true"><use href="#ic-copy"/></svg>
                 <span data-i18n="copy_cmd">Copy command</span>
               </button>
-              <a class="meta-link" href="https://github.com/0PeterAdel/airpilot/blob/main/docs/providers-guide.md" target="_blank" rel="noopener noreferrer" data-i18n="inst_providers_link">Free provider setup guide</a>
+              <a class="meta-link" href="https://github.com/0PeterAdel/airpilot/blob/main/docs/providers-guide.md" target="_blank" rel="noopener noreferrer" data-i18n="inst_providers_link" data-umami-event="github_providers_guide" data-umami-event-source="install">Free provider setup guide</a>
             </div>
           </div>
         </div>
@@ -642,7 +643,7 @@
             <p class="section-sub faq-sub" data-i18n="faq_sub">
               Answers on free API keys, Play Protect, security, and device compatibility.
             </p>
-            <a class="meta-link faq-more-link" href="https://github.com/0PeterAdel/airpilot/discussions" target="_blank" rel="noopener noreferrer" data-i18n="faq_ask_link">Ask on GitHub Discussions</a>
+            <a class="meta-link faq-more-link" href="https://github.com/0PeterAdel/airpilot/discussions" target="_blank" rel="noopener noreferrer" data-i18n="faq_ask_link" data-umami-event="github_discussions" data-umami-event-source="faq">Ask on GitHub Discussions</a>
           </div>
 
           <div class="faq-list">
@@ -717,19 +718,19 @@
       <section id="get-app" class="closing-card" aria-labelledby="closing-title">
         <div class="closing-copy">
           <h2 id="closing-title" class="closing-title" data-i18n="closing_title">Your phone, on voice.</h2>
-          <a class="btn btn-light closing-cta" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk">
+          <a class="btn btn-light closing-cta" href="https://github.com/0PeterAdel/airpilot/releases/latest/download/AirPilot.apk" data-umami-event="download_apk" data-umami-event-source="closing">
             <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
             <span data-i18n="hero_cta_download">Download APK · 12.5 MB</span>
           </a>
           <div class="store-badges closing-store-badges" role="group" aria-label="Also available on Android stores">
-              <a class="store-badge store-badge-on-dark" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge store-badge-on-dark" href="https://airpilot.en.uptodown.com/android" target="_blank" rel="noopener noreferrer" data-umami-event="download_uptodown" data-umami-event-source="closing">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-uptodown"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
                   <span class="store-badge-name" translate="no">Uptodown</span>
                 </span>
               </a>
-              <a class="store-badge store-badge-on-dark" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer">
+              <a class="store-badge store-badge-on-dark" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.airpilot.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F0PeterAdel%2Fairpilot%22%2C%22author%22%3A%220PeterAdel%22%2C%22name%22%3A%22AirPilot%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22includeDrafts%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseTitlesFilter%5C%22%3Afalse%2C%5C%22filterReleaseNotesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertReleaseNotesFilter%5C%22%3Afalse%2C%5C%22verifyLatestTag%5C%22%3Afalse%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22useLatestAssetDateAsReleaseDate%5C%22%3Afalse%2C%5C%22versionSource%5C%22%3A%5C%22source%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22invertAPKFilter%5C%22%3Afalse%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22includeZips%5C%22%3Afalse%2C%5C%22zippedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22includeTarballs%5C%22%3Afalse%2C%5C%22tarballedApkFilterRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22minimumUpdateAgeDays%5C%22%3A%5C%22%5C%22%2C%5C%22exemptFromBackgroundUpdates%5C%22%3Afalse%2C%5C%22skipUpdateNotifications%5C%22%3Afalse%2C%5C%22refreshBeforeDownload%5C%22%3Afalse%2C%5C%22detectionDateAsReleaseDate%5C%22%3Afalse%2C%5C%22trackOnly%5C%22%3Afalse%2C%5C%22appName%5C%22%3A%5C%22AirPilot%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22Peter%20Adel%5C%22%2C%5C%22installerMode%5C%22%3A%5C%22%5C%22%2C%5C%22shizukuPretendToBeGooglePlay%5C%22%3Afalse%2C%5C%22allowInsecure%5C%22%3Afalse%2C%5C%22allowedSigningCertHashes%5C%22%3A%5C%2277%3AF0%3AD3%3A90%3A22%3A53%3AB1%3A33%3A36%3A29%3AF0%3A01%3A93%3A08%3A37%3ACD%3AEA%3AAF%3AD3%3AD4%3A83%3A64%3AA9%3AFD%3A75%3A4D%3AAD%3A7E%3AE3%3A30%3A3F%3A6C%5C%22%2C%5C%22about%5C%22%3A%5C%22Open-source%20voice%20%26%20vision%20AI%20agent%20for%20Android%20with%20free%20providers%5C%22%2C%5C%22updateHealthStaleRelease%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthStaleVersion%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFailedChecks%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthArchived%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthFilteredReleases%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMissingCertHash%5C%22%3A%5C%22%5C%22%2C%5C%22updateHealthMultipleApks%5C%22%3A%5C%22%5C%22%2C%5C%22github-creds%5C%22%3A%5C%22%5C%22%2C%5C%22GHReqPrefix%5C%22%3A%5C%22%5C%22%2C%5C%22checkRepoRename%5C%22%3Afalse%2C%5C%22releaseDateAsVersion%5C%22%3Afalse%2C%5C%22releaseTitleAsVersion%5C%22%3Afalse%2C%5C%22installedVersionMatch%5C%22%3A%5C%22name%5C%22%2C%5C%22versionDetection%5C%22%3Atrue%2C%5C%22useVersionCodeAsOSVersion%5C%22%3Afalse%7D%22%2C%22overrideSource%22%3A%22GitHub%22%7D" target="_blank" rel="noopener noreferrer" data-umami-event="download_obtainium" data-umami-event-source="closing">
                 <svg class="store-badge-icon" width="26" height="26" aria-hidden="true"><use href="#ic-obtainium"/></svg>
                 <span class="store-badge-text">
                   <span class="store-badge-eyebrow" data-i18n="store_get_on">Get it on</span>
@@ -740,9 +741,9 @@
           <p class="closing-meta">
             <span data-i18n="closing_meta">Android 11–16 · v1.5.0</span>
             <span aria-hidden="true">·</span>
-            <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.5.0" target="_blank" rel="noopener noreferrer" data-i18n="closing_notes">Release notes</a>
+            <a href="https://github.com/0PeterAdel/airpilot/releases/tag/v1.5.0" target="_blank" rel="noopener noreferrer" data-i18n="closing_notes" data-umami-event="github_releases" data-umami-event-source="closing">Release notes</a>
             <span aria-hidden="true">·</span>
-            <a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no">Apache 2.0</a>
+            <a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no" data-umami-event="github_license" data-umami-event-source="closing">Apache 2.0</a>
           </p>
         </div>
 
@@ -764,12 +765,12 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-links">
-        <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer" translate="no">GitHub</a>
-        <a href="https://github.com/0PeterAdel/airpilot/releases" target="_blank" rel="noopener noreferrer" data-i18n="foot_releases">Releases</a>
-        <a href="https://github.com/0PeterAdel/airpilot/discussions" target="_blank" rel="noopener noreferrer" data-i18n="foot_discussions">Discussions</a>
-        <a href="https://github.com/0PeterAdel/airpilot/security/advisories/new" target="_blank" rel="noopener noreferrer" data-i18n="foot_security">Security</a>
-        <a href="./privacy.html">Privacy</a>
-        <a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no">Apache 2.0</a>
+        <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer" translate="no" data-umami-event="github_repo" data-umami-event-source="footer">GitHub</a>
+        <a href="https://github.com/0PeterAdel/airpilot/releases" target="_blank" rel="noopener noreferrer" data-i18n="foot_releases" data-umami-event="github_releases" data-umami-event-source="footer">Releases</a>
+        <a href="https://github.com/0PeterAdel/airpilot/discussions" target="_blank" rel="noopener noreferrer" data-i18n="foot_discussions" data-umami-event="github_discussions" data-umami-event-source="footer">Discussions</a>
+        <a href="https://github.com/0PeterAdel/airpilot/security/advisories/new" target="_blank" rel="noopener noreferrer" data-i18n="foot_security" data-umami-event="github_security" data-umami-event-source="footer">Security</a>
+        <a href="./privacy.html" data-umami-event="privacy_policy" data-umami-event-source="footer">Privacy</a>
+        <a href="https://github.com/0PeterAdel/airpilot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" translate="no" data-umami-event="github_license" data-umami-event-source="footer">Apache 2.0</a>
       </div>
       <span class="footer-copy" translate="no">© 2026 AirPilot Contributors</span>
     </div>

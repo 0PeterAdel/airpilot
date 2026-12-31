@@ -685,10 +685,25 @@
     }
   }
 
+  /* Safe Umami Analytics Helper (no-op if script is absent or blocked) */
+  function trackEvent(name, data) {
+    try {
+      if (typeof window.umami !== "undefined" && typeof window.umami.track === "function") {
+        if (data && Object.keys(data).length > 0) {
+          window.umami.track(name, data);
+        } else {
+          window.umami.track(name);
+        }
+      }
+    } catch (_) {}
+  }
+
   /* Language Toggle (Hero nav + Scrolled sticky bar) */
   langToggleBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      applyLang(currentLang === "en" ? "ar" : "en");
+      const nextLang = currentLang === "en" ? "ar" : "en";
+      applyLang(nextLang);
+      trackEvent("lang_switch", { to: nextLang });
     });
   });
 
@@ -873,10 +888,12 @@
   updateShotFromScroll();
 
   /* ADB OS Tabs */
+  let activeOs = "unix";
   const osTabs = Array.from(document.querySelectorAll(".os-tab"));
   osTabs.forEach((tab) => {
     tab.addEventListener("click", () => {
-      const os = tab.getAttribute("data-os");
+      const os = tab.getAttribute("data-os") === "win" ? "win" : "unix";
+      activeOs = os;
       osTabs.forEach((b) => b.setAttribute("aria-selected", b === tab ? "true" : "false"));
       adbCmdEl.textContent = ADB_COMMANDS[os] || ADB_COMMANDS.unix;
     });
@@ -890,6 +907,11 @@
       const targetId = btn.getAttribute("data-copy-target");
       const target = document.getElementById(targetId);
       if (!target) return;
+      if (targetId === "adb-cmd") {
+        trackEvent("copy_adb_install", { os: activeOs });
+      } else if (targetId === "apk-hash") {
+        trackEvent("copy_sha256");
+      }
       const text = target.textContent.trim();
       const origKey = labelSpan ? labelSpan.getAttribute("data-i18n") : null;
       try {
@@ -907,6 +929,28 @@
       }
     });
   });
+
+  /* In-page Install Scroll CTAs (tracked via JS so smooth anchor scroll is untouched) */
+  document.querySelectorAll("[data-track-cta]").forEach((el) => {
+    el.addEventListener("click", () => {
+      trackEvent("cta_scroll_install", { source: el.getAttribute("data-track-cta") || "unknown" });
+    });
+  });
+
+  /* Dynamic FAQ Answer Links (issues / CONTRIBUTING.md) */
+  const faqSection = document.getElementById("faq");
+  if (faqSection) {
+    faqSection.addEventListener("click", (e) => {
+      const link = e.target && e.target.closest ? e.target.closest("a") : null;
+      if (!link || link.hasAttribute("data-umami-event")) return;
+      const href = link.getAttribute("href") || "";
+      if (href.includes("github.com/0PeterAdel/airpilot")) {
+        trackEvent("github_contribute", {
+          target: href.includes("CONTRIBUTING") ? "contributing" : "issues",
+        });
+      }
+    });
+  }
 
   /* Sculptural Rounded 3D Cursor — Damped Spring Physics & Interactive Click Pulse */
   const spring = {
