@@ -6,6 +6,7 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/pages.yml"
+      - ".github/scripts/prepare_pages.mjs"
   workflow_dispatch:
 
 permissions:
@@ -34,47 +35,12 @@ jobs:
       - name: Setup GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
 
-      - name: Inject optional Umami analytics snippet
+      - name: Build bilingual Arabic page and inject SEO/analytics tags
         env:
           UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
           UMAMI_SCRIPT_URL: ${{ vars.UMAMI_SCRIPT_URL }}
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, re, sys
-
-          placeholder = "<!-- __AIRPILOT_ANALYTICS__ -->"
-          targets = [pathlib.Path("website/index.html")]
-          website_id = os.environ.get("UMAMI_WEBSITE_ID", "").strip()
-          script_url = os.environ.get("UMAMI_SCRIPT_URL", "").strip() or "https://cloud.umami.is/script.js"
-
-          if not website_id:
-              snippet = ""
-              print("UMAMI_WEBSITE_ID is not set; stripping analytics placeholder.")
-          else:
-              uuid_re = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-              url_re = r"^https://[A-Za-z0-9._:/-]+$"
-              if not re.match(uuid_re, website_id):
-                  print(f"::error::UMAMI_WEBSITE_ID must be a valid UUID. Got: {website_id!r}")
-                  sys.exit(1)
-              if not re.match(url_re, script_url):
-                  print(f"::error::UMAMI_SCRIPT_URL must be a valid HTTPS URL. Got: {script_url!r}")
-                  sys.exit(1)
-              snippet = (
-                  f'<script defer src="{script_url}" '
-                  f'data-website-id="{website_id}" '
-                  f'data-domains="0peteradel.github.io"></script>'
-              )
-              print(f"Injecting Umami analytics script from {script_url}.")
-
-          for path in targets:
-              text = path.read_text(encoding="utf-8")
-              if placeholder not in text:
-                  print(f"::error file={path}::Missing analytics placeholder {placeholder!r}.")
-                  sys.exit(1)
-              updated = text.replace(placeholder, snippet, 1)
-              path.write_text(updated, encoding="utf-8")
-              print(f"Processed {path}.")
-          PY
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+        run: node .github/scripts/prepare_pages.mjs --dir website
 
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1

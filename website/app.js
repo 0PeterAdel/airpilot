@@ -19,7 +19,7 @@
 
   const I18N = {
     en: {
-      page_title: "AirPilot — Open-source Android voice & vision agent",
+      page_title: "AirPilot — Free Open-Source Android Voice & Vision AI Agent",
       skip_link: "Skip to content",
       nav_demo: "Demo",
       nav_screens: "Screens",
@@ -253,7 +253,7 @@
         "AirPilot is an independent open-source project and is not affiliated with Google, OpenAI, OpenRouter, or Groq.",
     },
     ar: {
-      page_title: "AirPilot — مساعد صوتي وبصري مفتوح المصدر لأندرويد",
+      page_title: "AirPilot — مساعد صوتي وبصري مجاني ومفتوح المصدر لأندرويد",
       skip_link: "انتقل إلى المحتوى",
       nav_demo: "التجربة",
       nav_screens: "اللقطات",
@@ -1202,13 +1202,29 @@
     });
   }
 
-  /* Initial state from URL / localStorage */
+  /* Initial state from URL / route / localStorage / browser locale */
   const params = new URLSearchParams(window.location.search);
+  const isArabicPath = /\/ar(?:\/(?:index\.html)?)?$/.test(window.location.pathname);
   let startLang = params.get("lang");
+  if (startLang !== "ar" && startLang !== "en") {
+    startLang = null;
+  }
+  if (!startLang && isArabicPath) {
+    startLang = "ar";
+  }
   if (!startLang) {
     try {
       startLang = localStorage.getItem("airpilot_lang");
     } catch (_) {}
+  }
+  if (!startLang) {
+    const langs =
+      Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || ""];
+    if (langs.some((l) => typeof l === "string" && l.toLowerCase().startsWith("ar"))) {
+      startLang = "ar";
+    }
   }
 
   const startState = params.get("state");
