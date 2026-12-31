@@ -32,7 +32,8 @@
       hero_title: "Speak to your phone.<br>Keep your keys.",
       hero_lead:
         "An open-source Android voice and vision agent that runs on your own free Gemini Live, OpenRouter, Groq, or local Ollama keys. No proxy server. 12.5 MB total (incl. offline ONNX Wake Word).",
-      hero_cta_download: "Download APK · 12.5 MB",
+      hero_cta_download: "Get AirPilot on Uptodown",
+      store_github_download: "Download APK",
       hero_cta_adb: "Install via ADB",
       store_get_on: "Get it on",
       spec_size: "12.5 MB APK",
@@ -206,21 +207,21 @@
       install_sub:
         "One signed universal APK for Android 11 through 16. Verify its SHA-256 checksum or install directly via ADB.",
       inst_apk_title: "Install directly on Android",
-      inst_apk_desc: "Download the signed release APK (12.54 MB, incl. offline ONNX Wake Word) from GitHub Releases, Uptodown, or Obtainium.",
-      inst_apk_btn: "Download AirPilot v1.5.0",
+      inst_apk_desc: "Find AirPilot on Uptodown, or download the signed release APK from GitHub. Play Protect may still block installation.",
+      inst_apk_btn: "Get AirPilot on Uptodown",
       copy_sha: "Copy SHA-256",
       copy_cmd: "Copy command",
       copied: "Copied",
       inst_step_1:
-        "If Google Play Protect pauses a browser download, open <strong>Play Store → Profile → Play Protect → Settings</strong> and turn off scanning temporarily.",
-      inst_step_2: "Install <strong>AirPilot.apk</strong>, then turn Play Protect right back on.",
+        "If Google Play Protect blocks installation, keep protection enabled and report the warning via GitHub Discussions.",
+      inst_step_2: "For GitHub downloads, verify the release SHA-256 checksum before installing.",
       inst_step_3:
         "On Android 13–16: open <strong>App info → ⋮ → Allow restricted settings</strong>, then enable <strong>AirPilot Controls</strong> in Accessibility.",
       inst_release_link: "Release notes & SHA256SUMS",
       inst_vt_link: "VirusTotal 0/59 (v1.5.0)",
       inst_obtainium_link: "Install via Obtainium",
       inst_adb_title: "One-line ADB install",
-      inst_adb_desc: "Bypasses the browser Play Protect prompt. Connect your phone with USB debugging enabled and run the command for your computer.",
+      inst_adb_desc: "For Android developers using ADB on their own test devices. Follow normal device security and installation checks.",
       inst_providers_link: "Free provider setup guide",
       faq_title: "Good to know.",
       faq_sub: "Answers on free API keys, Play Protect, security, and device compatibility.",
@@ -233,7 +234,7 @@
         "Yes. AirPilot is Apache 2.0 open source with no subscription or proxy server. Paste a free Google AI Studio key for Gemini Live voice + screen, sign in with OpenRouter for <code>:free</code> models, use Groq, or point it at a local Ollama server.",
       faq_2_q: "Why does Play Protect warn about sideloaded APKs?",
       faq_2_a:
-        "Google Play Protect Enhanced Fraud Protection inspects any browser-downloaded APK that requests <code>BIND_ACCESSIBILITY_SERVICE</code>. You can verify the release checksum above, review the full source code, or install cleanly via ADB. A Play Protect appeal has also been submitted for AirPilot.",
+        "Google Play Protect may block apps requesting sensitive permissions, including Accessibility and Notification Listener. Keep Play Protect enabled. A Play Protect appeal has also been submitted for AirPilot.",
       faq_3_q: "How are passwords, OTPs, and banking apps protected?",
       faq_3_a:
         "API keys are encrypted inside <code>AndroidKeyStore</code> (AES-256-GCM) with cloud backups disabled. Password inputs, permission dialogs, installers, and banking apps are blocked from automation, and risky taps (Send, Delete, Pay) ask for explicit on-screen confirmation.",
@@ -266,7 +267,8 @@
       hero_title: "تحدّث لهاتفك.<br>واحتفظ بمفاتيحك.",
       hero_lead:
         "مساعد صوتي وبصري مفتوح المصدر لأندرويد يعمل بمفاتيحك المجانية من Gemini Live أو OpenRouter أو Groq أو Ollama المحلي — بدون خادم وسيط، وبحجم 12.5\u00a0MB فقط (شامل محرك Wake Word الأوفلاين).",
-      hero_cta_download: "تحميل APK · 12.5 MB",
+      hero_cta_download: "حمّل AirPilot من Uptodown",
+      store_github_download: "تحميل APK",
       hero_cta_adb: "التثبيت عبر ADB",
       store_get_on: "احصل عليه من",
       spec_size: "حجم 12.5 MB",
@@ -440,21 +442,21 @@
       install_sub:
         "ملف APK واحد موقّع يدعم أندرويد 11 حتى 16 — تحقّق من بصمة SHA-256 أو ثبّته فورًا عبر ADB.",
       inst_apk_title: "التثبيت المباشر على أندرويد",
-      inst_apk_desc: "حمّل النسخة الموقّعة (12.54 MB، شاملة محرك Wake Word الأوفلاين) من GitHub Releases أو متجر Uptodown أو عبر Obtainium.",
-      inst_apk_btn: "تحميل AirPilot v1.5.0",
+      inst_apk_desc: "حمّل AirPilot من Uptodown أو النسخة الموقّعة من GitHub. قد يستمر Play Protect في حظر التثبيت.",
+      inst_apk_btn: "حمّل AirPilot من Uptodown",
       copy_sha: "نسخ SHA-256",
       copy_cmd: "نسخ الأمر",
       copied: "تم النسخ",
       inst_step_1:
-        "إذا أوقف Google Play Protect التحميل من المتصفح: افتح <strong>متجر Play ← صورتك ← Play Protect ← الإعدادات</strong> وأوقف الفحص مؤقتًا.",
-      inst_step_2: "ثبّت <strong>AirPilot.apk</strong> ثم أعد تشغيل Play Protect فورًا.",
+        "إذا حظر Play Protect التثبيت، أبقِ الحماية مفعّلة وأبلغنا عبر GitHub Discussions.",
+      inst_step_2: "عند التحميل من GitHub، تحقّق من بصمة SHA-256 للإصدار قبل التثبيت.",
       inst_step_3:
         "على أندرويد 13–16: افتح <strong>معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة</strong>، ثم فعّل <strong>تحكم AirPilot</strong> في إمكانية الوصول.",
       inst_release_link: "ملاحظات الإصدار وSHA256SUMS",
       inst_vt_link: "VirusTotal 0/59 (v1.5.0)",
       inst_obtainium_link: "تثبيت وتحديث عبر Obtainium",
       inst_adb_title: "التثبيت بسطر واحد عبر ADB",
-      inst_adb_desc: "يتجاوز تحذير Play Protect في المتصفح. وصّل الهاتف مع تفعيل USB debugging وشغّل الأمر المناسب لجهازك.",
+      inst_adb_desc: "لمطوّري أندرويد الذين يستخدمون ADB على أجهزة الاختبار الخاصة بهم. اتبع إجراءات الأمان والتثبيت المعتادة.",
       inst_providers_link: "دليل إعداد المزوّدين المجانيين",
       faq_title: "معلومات مهمة.",
       faq_sub: "إجابات حول المفاتيح المجانية وPlay Protect والأمان وتوافق الأجهزة.",
@@ -467,7 +469,7 @@
         "نعم. رخصته Apache 2.0 بدون اشتراك أو خادم وسيط. الصق مفتاح Google AI Studio المجاني لصوت وشاشة Gemini Live، أو سجّل بـ OpenRouter لموديلات <code>:free</code>، أو Groq، أو Ollama المحلي.",
       faq_2_q: "لماذا يظهر تحذير Play Protect عند التثبيت من المتصفح؟",
       faq_2_a:
-        "ميزة Enhanced Fraud Protection في Google Play Protect تفحص أي APK محمّل خارج المتجر يطلب <code>BIND_ACCESSIBILITY_SERVICE</code>. يمكنك التحقق من البصمة والكود أو التثبيت بـ ADB، كما تم إرسال طلب مراجعة رسمي لجوجل.",
+        "قد يحظر Play Protect التطبيقات التي تطلب أذونات حساسة، ومنها إمكانية الوصول والاستماع للإشعارات. أبقِ الحماية مفعّلة. تم إرسال طلب مراجعة رسمي لجوجل.",
       faq_3_q: "كيف تُحمى كلمات المرور ورموز OTP وتطبيقات البنوك؟",
       faq_3_a:
         "المفاتيح مشفّرة داخل <code>AndroidKeyStore</code> (AES-256-GCM) مع إيقاف النسخ الاحتياطي السحابي. كما تُحجب حقول كلمات المرور وصناديق الأذونات وتطبيقات البنوك تلقائيًا مع تأكيد يدوي قبل الإرسال أو الحذف أو الدفع.",
