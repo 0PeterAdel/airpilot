@@ -10,7 +10,6 @@
   <meta name="description" content="AirPilot Privacy Policy: zero backend servers, zero trackers, BYOK direct connections, and strict on-device protection for banking and OTP screens.">
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <!-- __AIRPILOT_ANALYTICS__ -->
   <style>
     :root {
       color-scheme: dark;
@@ -120,25 +119,24 @@
       <a href="./">← Back to home</a>
     </header>
 
-    <span class="badge">Apache 2.0 · App: 0 Trackers</span>
+    <span class="badge">Apache 2.0 · 0 Trackers</span>
     <h1>Privacy Policy</h1>
-    <p class="updated">Package: <code>io.airpilot.android</code> · Last updated: December 31, 2026 · Version 1.5.0</p>
+    <p class="updated">Package: <code>io.airpilot.android</code> · Last updated: December 24, 2026 · Version 1.5.0</p>
 
     <section class="card summary">
       <h2>Short version</h2>
       <p>
         AirPilot is an open-source, Bring-Your-Own-Key (BYOK) Android AI agent.
-        The <strong>Android app</strong> has <strong>no AirPilot backend server</strong>, <strong>no user account</strong>,
+        There is <strong>no AirPilot backend server</strong>, <strong>no user account</strong>,
         <strong>no analytics</strong>, <strong>no advertising SDKs</strong>, and <strong>zero trackers</strong>.
         Everything stays on your device except requests you explicitly send directly to the AI provider you choose.
-        Separately, this project website uses cookieless, privacy-friendly <strong>Umami Cloud</strong> aggregate analytics (see Section 5).
       </p>
     </section>
 
     <section class="card">
       <h2>1. Data Collection &amp; Third-Party Sharing</h2>
       <ul>
-        <li>The AirPilot Android app does not collect, sell, rent, or transmit telemetry, crash reports, usage analytics, or personal profiles to the developer or any third party.</li>
+        <li>AirPilot does not collect, sell, rent, or transmit telemetry, crash reports, usage analytics, or personal profiles to the developer or any third party.</li>
         <li>API keys and OAuth tokens you configure are stored locally on your device using Android Encrypted/Private app storage and are sent only to the corresponding AI provider endpoint you select.</li>
         <li>If you connect a cloud AI provider (such as Google Gemini, OpenRouter, Groq, or a custom OpenAI-compatible server), audio, text prompts, or screen captures needed to fulfill your active request travel directly from your device to that provider under that provider's own privacy policy.</li>
         <li>If you use a local server (such as Ollama on your LAN) or offline routines, no data leaves your network or device.</li>
@@ -171,21 +169,7 @@
     </section>
 
     <section class="card">
-      <h2>5. Project Website Analytics (0peteradel.github.io/airpilot)</h2>
-      <p>
-        The AirPilot Android app itself contains zero analytics or tracking code.
-        To understand how visitors discover and download the app, this static project website uses
-        <strong>Umami Cloud</strong> — an open-source, cookieless, GDPR-compliant web analytics service.
-      </p>
-      <ul>
-        <li><strong>No cookies, no cross-site tracking, no personal profiles, and no stored raw IP addresses.</strong></li>
-        <li>Only aggregate metrics are collected: page views, timestamps, country/region (derived and discarded without storing IP), referrer, device/browser/OS type, and clicks on download, copy-command, language, and GitHub links.</li>
-        <li>Tracking is optional at deploy time and automatically disabled if your browser blocks analytics scripts.</li>
-      </ul>
-    </section>
-
-    <section class="card">
-      <h2>6. Open Source &amp; Contact</h2>
+      <h2>5. Open Source &amp; Contact</h2>
       <p>
         You can audit the complete source code at
         <a href="https://github.com/0PeterAdel/airpilot" target="_blank" rel="noopener noreferrer">github.com/0PeterAdel/airpilot</a>.
