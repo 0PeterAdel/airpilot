@@ -90,7 +90,7 @@ class ProviderStore(context: Context) {
             geminiLiveModel = prefs.getString("gemini_live_model", null) ?: ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL,
             apiKey = activeKey,
             geminiApiKey = geminiKey,
-            confirmationsEnabled = prefs.getBoolean("confirmations_enabled", true),
+            confirmationsEnabled = prefs.getBoolean("confirmations_enabled", ProviderConfig.DEFAULT_CONFIRMATIONS_ENABLED),
             speakReplies = prefs.getBoolean("speak_replies", true),
             maxSteps = prefs.getInt("max_steps", 15).coerceIn(3, 40),
             memoryEnabled = prefs.getBoolean("memory_enabled", true),

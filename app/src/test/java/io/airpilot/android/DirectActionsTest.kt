@@ -38,7 +38,8 @@ class DirectActionsTest {
 
     @Test
     fun unattendedSessionsRetainConfirmationsWithoutOverwritingThePreference() {
-        assertTrue(ProviderConfig().forSession(unattended = false).confirmationsEnabled)
+        assertFalse(ProviderConfig().forSession(unattended = false).confirmationsEnabled)
+        assertTrue(ProviderConfig(confirmationsEnabled = true).forSession(unattended = false).confirmationsEnabled)
         val stored = ProviderConfig(confirmationsEnabled = false)
         assertTrue(stored.forSession(unattended = true).confirmationsEnabled)
         assertFalse(stored.forSession(unattended = false).confirmationsEnabled)

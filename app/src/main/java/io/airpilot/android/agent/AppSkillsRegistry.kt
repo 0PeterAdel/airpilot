@@ -26,12 +26,20 @@ object AppSkillsRegistry {
                 "Settings: Prefer open_settings(section) first. Inside Settings use top search (\"Search settings\"/\"البحث في الإعدادات\") via tap_and_type instead of long scrolling."
             pkg == "org.telegram.messenger" || pkg == "org.telegram.messenger.web" ->
                 "Telegram: Use search_in_app(\"Telegram\", query) or the Search icon to jump straight to chats/channels. Check the chat header. Send only when requested."
+            pkg == "com.twitter.android" || pkg == "com.twitter.android.lite" ->
+                "X: timeline_post opens a feed item. Match author and text, distinguish a quoted post from its parent. Expand Show more if needed. For a reply use Reply on that item, verify the handle and submit once only if asked. Post starts a new thread."
+            pkg == "com.google.android.gm" ->
+                "Gmail: Search by sender and subject. Check the account and latest message. Reply to the sender unless Reply all was requested. Verify recipients and attachments before a requested send."
+            pkg == "com.google.android.calendar" ->
+                "Calendar: Resolve relative dates in the device time zone. Check the account, date, time and recurrence. Look for an existing event before creating one. Add guests only if requested."
             pkg == "com.instagram.android" ->
                 "Instagram: Use the Search tab (\"Search\"/\"بحث\") or scroll_to_text instead of long feed scrolling. Verify the account. Post or send a DM only when requested."
             pkg == "com.zhiliaoapp.musically" || pkg == "com.ss.android.ugc.trill" ->
                 "TikTok: Use top-right Search icon (\"Search\"/\"بحث\") via tap_and_type. Swipe up for the next video."
-            pkg == "com.facebook.katana" || pkg == "com.facebook.orca" ->
-                "Facebook/Messenger: Use Search (\"Search\"/\"بحث\") instead of scrolling feeds. Verify the post or chat. Only publish or send when requested."
+            pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ->
+                "Facebook: Match the post author and first line. Open Comment/تعليق on that post or Reply/رد on the exact comment. Recheck the parent after the sheet opens. Post only when requested."
+            pkg == "com.facebook.orca" ->
+                "Messenger: Search by name. Distinguish groups from personal chats and verify the header. Draft without Enter. Send once only if requested."
             pkg == "com.android.vending" ->
                 "Play Store: Prefer search_in_app(\"Play Store\", query) deep-link. Tap \"Install\"/\"تثبيت\" only when explicitly requested."
             pkg.contains("clock") || pkg.contains("deskclock") || pkg.contains("alarm") ->

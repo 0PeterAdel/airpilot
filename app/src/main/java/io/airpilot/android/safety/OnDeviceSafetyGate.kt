@@ -81,7 +81,12 @@ object OnDeviceSafetyGate {
             return Verdict(Decision.CONFIRM, "Sending a direct notification reply")
         }
 
-        if (!targetLabel.isNullOrBlank() && isRiskyText(targetLabel)) {
+        // X exposes its feed card as timeline_post. Only that exact navigation target is
+        // exempt in confirmation mode. A composer button or a destructive suffix still counts.
+        val feedCard = (targetPackage == "com.twitter.android" || targetPackage == "com.twitter.android.lite") &&
+            (targetLabel == "timeline_post" || targetLabel == "$targetPackage:id/timeline_post") &&
+            actionType in setOf("tap", "tap_element", "find_and_tap")
+        if (!feedCard && !targetLabel.isNullOrBlank() && isRiskyText(targetLabel)) {
             return Verdict(Decision.CONFIRM, "Target control \"$targetLabel\" may trigger an irreversible action")
         }
 
