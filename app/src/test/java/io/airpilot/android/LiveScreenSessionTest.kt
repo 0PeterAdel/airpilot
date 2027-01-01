@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Peter Adel / AirPilot Contributors
+// https://github.com/0PeterAdel/airpilot
+
+package io.airpilot.android
+
+import io.airpilot.android.capture.FrameCapturer
+import io.airpilot.android.capture.ScreenCapturer.CapturedFrame
+import io.airpilot.android.service.LiveScreenSession
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveScreenSessionTest {
+    private class Camera(var timestamp: Long, val latency: Long = 0L) : FrameCapturer {
+        override fun setLowBandwidth(enabled: Boolean) = Unit
+        override fun start(minIntervalMs: Long) = Unit
+        override fun close() = Unit
+        override fun latestFrame() = CapturedFrame(byteArrayOf(1), 1, 1, timestamp, visualHash = 42L)
+
+        override suspend fun captureFreshFrame(afterMs: Long, timeoutMs: Long): CapturedFrame {
+            assertEquals(100L, afterMs)
+            assertEquals(450L, timeoutMs)
+            delay(latency)
+            return latestFrame()
+        }
+    }
+
+    @Test
+    fun framePrecedesResponseWithoutHoldingUpIndependentWork() = runTest {
+        val session = LiveScreenSession()
+        val camera = Camera(110L, latency = 35L)
+        val events = mutableListOf<String>()
+        session.submit(this) { changed ->
+            assertFalse(changed)
+            val hash = session.refresh(camera, 100L) { events.add("image") }
+            assertEquals(42L, hash)
+            events.add("response")
+        }
+        session.submit(this) { changed ->
+            assertTrue(changed)
+            events.add("recheck")
+        }
+        launch {
+            delay(10L)
+            events.add("audio")
+            session.sendIdle(camera) { events.add("idle") }
+        }
+        advanceUntilIdle()
+        assertEquals(listOf("audio", "image", "response", "recheck"), events)
+        assertEquals(35L, currentTime)
+    }
+
+    @Test
+    fun cachedFallbackCannotEscapeThroughForcedOrIdleSend() = runTest {
+        val session = LiveScreenSession()
+        val camera = Camera(99L)
+        val sent = mutableListOf<Long>()
+        session.submit(this) {
+            assertNull(session.refresh(camera, 100L) { sent.add(it.timestampMs) })
+        }
+        advanceUntilIdle()
+        session.sendIdle(camera) { sent.add(it.timestampMs) }
+        camera.timestamp = 101L
+        session.sendIdle(camera) { sent.add(it.timestampMs) }
+        assertEquals(listOf(101L), sent)
+    }
+
+    @Test
+    fun stalledCaptureIsBoundedAndReleasesNextAction() = runTest {
+        val session = LiveScreenSession()
+        val camera = Camera(110L, latency = 5000L)
+        var rechecked = false
+        session.submit(this) {
+            assertNull(session.refresh(camera, 100L) { error("late frame") })
+        }
+        session.submit(this) { changed -> rechecked = changed }
+        advanceUntilIdle()
+        assertTrue(rechecked)
+        assertEquals(450L, currentTime)
+    }
+
+    @Test
+    fun rejectedSendDoesNotClaimAnImageOrDelayForARetry() = runTest {
+        val session = LiveScreenSession()
+        session.submit(this) {
+            assertNull(session.refresh(Camera(101L), 100L) { false })
+        }
+        advanceUntilIdle()
+        assertEquals(0L, currentTime)
+    }
+}

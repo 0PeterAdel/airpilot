@@ -245,9 +245,11 @@ class ScreenCapturer(
         handler.post {
             reader?.let { r -> processImage(r, minIntervalMs = 0L, forced = true) }
         }
-        val fresh = withTimeoutOrNull(timeoutMs) { deferred.await() }
-        pendingFresh.compareAndSet(deferred, null)
-        return fresh ?: latest.get()
+        return try {
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: latest.get()
+        } finally {
+            pendingFresh.compareAndSet(deferred, null)
+        }
     }
 
     private fun processImage(r: ImageReader, minIntervalMs: Long, forced: Boolean) {
