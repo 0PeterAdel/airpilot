@@ -148,10 +148,13 @@ class AgentForegroundService : Service() {
             val live = svc.liveTransport ?: return false
             val trimmed = prompt.trim()
             if (trimmed.isEmpty()) return false
-            latestLiveFrameJpeg(3_500L)?.let { frame ->
-                runCatching { live.sendScreenFrame(frame, force = true) }
+            val cap = svc.capturer ?: return false
+            svc.liveScreen.submit(svc.scope) {
+                val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
+                    live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
+                }
+                live.sendTextContext(if (queued != null) trimmed else "No fresh screen available. Ignore previous images.\n$trimmed")
             }
-            live.sendTextContext(trimmed)
             return true
         }
 
@@ -184,6 +187,7 @@ class AgentForegroundService : Service() {
     @Volatile
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
+    private val liveScreen = LiveScreenSession()
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
     private var liveFastPath: LiveTranscriptFastPath? = null
@@ -370,22 +374,17 @@ class AgentForegroundService : Service() {
                 },
                 memory = memoryEngine,
                 onPostActionFramePush = { settledAtMs ->
-                    // Launch asynchronously so Gemini receives toolResponse immediately without waiting on JPEG capture.
-                    scope.launch {
-                        netMon.refreshFromSystem()
-                        liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
-                        val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
-                            (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
-                        cap.setLowBandwidth(forceLow)
-                        val frame = cap.captureFreshFrame(afterMs = settledAtMs - 80L, timeoutMs = 450L) ?: cap.latestFrame()
-                        frame?.let {
-                            liveTransport?.sendScreenFrame(
-                                jpeg = it.jpeg,
-                                force = true,
-                                visualHash = it.visualHash,
-                                uiFingerprint = orchestrator?.latestUiFingerprint().orEmpty(),
-                            )
-                        }
+                    netMon.refreshFromSystem()
+                    liveTransport?.queueSizeBytes()?.let(netMon::recordQueueBytes)
+                    val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
+                        (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
+                    cap.setLowBandwidth(forceLow)
+                    liveScreen.refresh(cap, settledAtMs) { frame ->
+                        liveTransport?.sendScreenFrame(
+                            jpeg = frame.jpeg,
+                            force = true,
+                            visualHash = frame.visualHash,
+                        ) == true
                     }
                 },
                 networkMonitor = netMon,
@@ -530,7 +529,7 @@ class AgentForegroundService : Service() {
                             val suppressIdle = config.speedProfile == SpeedProfile.DATA_SAVER ||
                                 networkMonitor?.isSlowNetwork() == true
                             if (!suppressIdle) {
-                                cap.latestFrame()?.let { frame ->
+                                liveScreen.sendIdle(cap) { frame ->
                                     liveTransport?.sendScreenFrame(
                                         jpeg = frame.jpeg,
                                         visualHash = frame.visualHash,
@@ -565,17 +564,22 @@ class AgentForegroundService : Service() {
                     fastPathJob = scope.launch {
                         if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
                         val action = fastPath.tryMatchCandidate(utterance, isFinal) ?: return@launch
-                        main.post {
-                            ov.setCursorBusy(true)
-                            ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
-                        }
-                        try {
-                            brain.executeFastPathAction(action)
-                        } finally {
+                        // Cancelling transcript debounce must not cancel an action mid-capture.
+                        val debounce = coroutineContext[Job]
+                        liveScreen.submit(scope) { changed ->
+                            if (changed || debounce?.isCancelled == true) return@submit
                             main.post {
-                                if (active === this@AgentForegroundService) {
-                                    ov.setCursorBusy(false)
-                                    ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
+                                ov.setCursorBusy(true)
+                                ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
+                            }
+                            try {
+                                brain.executeFastPathAction(action)
+                            } finally {
+                                main.post {
+                                    if (active === this@AgentForegroundService) {
+                                        ov.setCursorBusy(false)
+                                        ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
+                                    }
                                 }
                             }
                         }
@@ -604,9 +608,9 @@ class AgentForegroundService : Service() {
                         ov.setCursorBusy(true)
                         ov.setPillState("Acting…", 0xff22c55e.toInt())
                     }
-                    scope.launch {
+                    liveScreen.submit(scope) { screenChanged ->
                         try {
-                            val response = brain.executeLiveToolCall(name, args)
+                            val response = brain.executeLiveToolCall(name, args, screenChanged)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
                             main.post {

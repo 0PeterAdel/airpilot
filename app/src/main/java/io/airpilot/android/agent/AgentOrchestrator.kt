@@ -57,7 +57,7 @@ class AgentOrchestrator(
     private val onSpeak: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val memory: MemoryEngine? = null,
-    private val onPostActionFramePush: suspend (settledAtMs: Long) -> Unit = {},
+    private val onPostActionFramePush: suspend (settledAtMs: Long) -> Long? = { null },
     private val networkMonitor: NetworkQualityMonitor? = null,
     private val runtimeContextBlock: String = "",
 ) {
@@ -66,11 +66,14 @@ class AgentOrchestrator(
         val detail: String,
         val terminal: Boolean = false,
         val mutatesScreen: Boolean = true,
+        val refreshRequired: Boolean = false,
     )
 
     private val main = Handler(Looper.getMainLooper())
     private val cancelled = AtomicBoolean(false)
     private val liveLoopDetector = LoopDetector()
+    private var previousLiveScreen: LiveScreen? = null
+    private var liveImageHash: Long? = null
     private val recentFastLock = Any()
     private var recentFastKey: String? = null
     private var recentFastDetail: String = ""
@@ -196,7 +199,8 @@ class AgentOrchestrator(
                 minSettleMs = if (appSwitch) 45L else 55L,
                 maxWaitMs = if (appSwitch) 360L else 280L,
             )
-            onPostActionFramePush(System.currentTimeMillis())
+            updateLiveImage()
+            previousLiveScreen = readLiveScreen()
         }
         return outcome
     }
@@ -425,25 +429,61 @@ class AgentOrchestrator(
         }
     }
 
-    suspend fun executeLiveToolCall(name: String, args: JSONObject): JSONObject {
+    private fun readLiveScreen(): LiveScreen {
+        val root = service.currentRootNode()
+        val elements = UiTreeExtractor.extract(root, screenBounds.width(), screenBounds.height())
+        val target = service.currentTarget()
+        val app = target?.appPackage ?: "unknown"
+        // Never associate elements from the departing window with the arriving app.
+        val window = target?.windowId?.takeIf { it == root?.windowId } ?: -1
+        latestElements = if (window < 0) emptyList() else elements
+        lastUiFingerprint = LoopDetector.fingerprint(app, latestElements)
+        return LiveScreen(app, window, latestElements)
+    }
+
+    private suspend fun updateLiveImage() {
+        liveImageHash = onPostActionFramePush(System.currentTimeMillis())
+    }
+
+    private fun staleTarget(mutated: Boolean = false) = ActionOutcome(
+        false, "Screen changed or target is ambiguous. Check the new UI and choose a unique target before retrying.",
+        mutatesScreen = mutated, refreshRequired = true,
+    )
+
+    private suspend fun executeLiveAction(action: AgentAction, screenChanged: Boolean): ActionOutcome {
+        if (action.needsLiveTarget() && action !is AgentAction.RunSteps) {
+            val current = readLiveScreen()
+            val imageMatches = liveImageHash != null && liveImageHash == capturer.latestFrame()?.visualHash
+            if (!current.allows(action, previousLiveScreen, screenChanged, imageMatches)) return staleTarget()
+        }
+        if (action is AgentAction.RunSteps && screenChanged && action.needsLiveTarget()) return staleTarget()
+        return executeAction(action, live = true)
+    }
+
+    suspend fun executeLiveToolCall(name: String, args: JSONObject, screenChanged: Boolean = false): JSONObject {
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
         val fastHit = checkRecentFastPathHit(action)
         if (fastHit != null) {
-            val refreshed = refreshUiElements()
-            val activePkg = service.currentTarget()?.appPackage ?: "unknown"
-            val uiSummary = UiTreeExtractor.formatTable(refreshed.take(30), screenBounds.width(), screenBounds.height())
+            var screen = readLiveScreen()
+            if (previousLiveScreen != screen) {
+                updateLiveImage()
+                screen = readLiveScreen()
+            }
+            previousLiveScreen = screen
+            val uiSummary = UiTreeExtractor.formatTable(screen.elements.take(30), screenBounds.width(), screenBounds.height())
             return JSONObject()
                 .put("ok", true)
                 .put("detail", "Already completed via live fast-path: $fastHit")
+                .put("frame_queued", liveImageHash != null)
                 .put("fast_path_dedup", true)
-                .put("active_app", activePkg)
+                .put("active_app", screen.app)
                 .put("screen_changed", true)
                 .put("ui_elements", uiSummary)
         }
         val preRev = service.currentUiRevision()
         val prePkg = service.currentTarget()?.appPackage
-        val outcome = executeAction(action)
+        val outcome = executeLiveAction(action, screenChanged)
         if (outcome.mutatesScreen) {
             val appSwitch = expectsAppSwitch(action)
             service.awaitUiSettle(
@@ -452,12 +492,14 @@ class AgentOrchestrator(
                 minSettleMs = if (appSwitch) 110L else 55L,
                 maxWaitMs = if (appSwitch) 460L else 280L,
             )
-            onPostActionFramePush(System.currentTimeMillis())
-        } else {
-            delay(20L)
         }
-        val refreshed = refreshUiElements()
-        val activePkg = service.currentTarget()?.appPackage ?: "unknown"
+        val needsImage = outcome.mutatesScreen || outcome.refreshRequired
+        if (needsImage) updateLiveImage()
+        val screen = readLiveScreen()
+        if (!needsImage && previousLiveScreen != screen) liveImageHash = null
+        previousLiveScreen = screen
+        val refreshed = screen.elements
+        val activePkg = screen.app
         if (outcome.ok && outcome.mutatesScreen) {
             recordLiveStep(action, outcome.detail, activePkg)
         }
@@ -489,6 +531,8 @@ class AgentOrchestrator(
             .put("visible_elements_count", refreshed.size)
             .put("screen_state", screenState)
             .apply {
+                if (needsImage) put("frame_queued", liveImageHash != null)
+                if (outcome.refreshRequired) put("recheck_target", true)
                 if (refreshed.size <= 2) {
                     put("grounding_note", "Screen is still loading or minimal; do NOT guess or describe unseen content.")
                 }
@@ -508,15 +552,16 @@ class AgentOrchestrator(
             (action is AgentAction.DeviceShortcut && action.kind.lowercase() in setOf("set_timer", "set_alarm", "open_dialer")) ||
             (action is AgentAction.PressKey && action.key.equals("home", ignoreCase = true))
 
-    suspend fun executeAction(action: AgentAction): ActionOutcome {
+    suspend fun executeAction(action: AgentAction, live: Boolean = false): ActionOutcome {
         if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
         val target = service.currentTarget()
 
+        val beforeApproval = if (live && action.needsLiveTarget()) latestElements else null
         // Evaluate the actual control label using the current session policy.
         val matchedFindElement = if (action is AgentAction.FindAndTap) {
-            val fresh = if (latestElements.isEmpty()) refreshUiElements() else latestElements
+            val fresh = if (!live && latestElements.isEmpty()) refreshUiElements() else latestElements
             AppLauncher.findBestElement(action.label, fresh)
-                ?: AppLauncher.findBestElement(action.label, refreshUiElements())
+                ?: if (live) null else AppLauncher.findBestElement(action.label, refreshUiElements())
         } else null
 
         val labelForSafety = when (action) {
@@ -546,6 +591,12 @@ class AgentOrchestrator(
                 if (!approved || cancelled.get()) {
                     announce("Cancelled by user")
                     return ActionOutcome(false, "User declined confirmation", mutatesScreen = false)
+                }
+                if (beforeApproval != null) {
+                    if (service.currentTarget() != target || refreshUiElements() != beforeApproval) return staleTarget()
+                    if (action is AgentAction.TapPoint && liveImageHash != capturer.latestFrame()?.visualHash) {
+                        return staleTarget()
+                    }
                 }
             }
             OnDeviceSafetyGate.Decision.ALLOW -> Unit
@@ -787,10 +838,10 @@ class AgentOrchestrator(
                 val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = action.longPress)
                 ActionOutcome(ok, if (ok) "Tapped \"${el.label}\" (#${el.id})" else "Tap failed")
             }
-            is AgentAction.TapAndType -> executeTapAndType(action)
-            is AgentAction.SearchInApp -> executeSearchInApp(action)
-            is AgentAction.ScrollToText -> executeScrollToText(action)
-            is AgentAction.RunSteps -> executeRunSteps(action)
+            is AgentAction.TapAndType -> executeTapAndType(action, live)
+            is AgentAction.SearchInApp -> executeSearchInApp(action, live)
+            is AgentAction.ScrollToText -> executeScrollToText(action, live)
+            is AgentAction.RunSteps -> executeRunSteps(action, live)
             is AgentAction.DeviceShortcut -> {
                 val (ok, detail) = AppLauncher.executeDeviceShortcut(service, action.kind, action.value, action.label)
                 ActionOutcome(ok, detail, mutatesScreen = ok)
@@ -866,15 +917,15 @@ class AgentOrchestrator(
         }
     }
 
-    private suspend fun executeTapAndType(action: AgentAction.TapAndType): ActionOutcome {
+    private suspend fun executeTapAndType(action: AgentAction.TapAndType, live: Boolean): ActionOutcome {
         val currentTarget = service.currentTarget()
-        val elements = latestElements.ifEmpty { refreshUiElements() }
+        val elements = if (live) latestElements else latestElements.ifEmpty { refreshUiElements() }
         val genericHints = setOf("input", "search", "field", "text")
         val el = AppLauncher.findBestElement(action.label, elements)
-            ?: AppLauncher.findBestElement(action.label, refreshUiElements())
+            ?: (if (live) null else AppLauncher.findBestElement(action.label, refreshUiElements()))
             ?: (if (action.label.lowercase() in genericHints) {
                 latestElements.firstOrNull { it.editable && it.focused }
-                    ?: latestElements.firstOrNull { it.editable }
+                    ?: if (live) latestElements.singleOrNull { it.editable } else latestElements.firstOrNull { it.editable }
             } else null)
             ?: return ActionOutcome(false, "No visible control matching \"${action.label}\"", mutatesScreen = false)
 
@@ -889,6 +940,9 @@ class AgentOrchestrator(
             return ActionOutcome(false, "Blocked or declined: ${tapVerdict.reason}", mutatesScreen = false)
         }
 
+        if (live && tapVerdict.decision == OnDeviceSafetyGate.Decision.CONFIRM &&
+            (service.currentTarget() != currentTarget || refreshUiElements() != elements)
+        ) return staleTarget()
         val preRev = service.currentUiRevision()
         if (!gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = false)) {
             return ActionOutcome(false, "Failed to tap \"${el.label}\"")
@@ -898,15 +952,26 @@ class AgentOrchestrator(
         // Safety gate step 2: check text payload before typing.
         val postTarget = service.currentTarget()
             ?: return ActionOutcome(false, "No editable target window after tapping \"${el.label}\"")
+        if (live && postTarget.appPackage != currentTarget?.appPackage) return staleTarget(mutated = true)
         val typeVerdict = OnDeviceSafetyGate.evaluate(
             actionType = "type_text",
             targetPackage = postTarget.appPackage,
             typedText = action.text,
             confirmationsEnabled = config.confirmationsEnabled,
         )
-        if (!enforceVerdict(typeVerdict, "Type \"${action.text.take(40)}\"")) {
-            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = false)
+        val beforeTyping = if (live) refreshUiElements() else emptyList()
+        if (live) {
+            val focused = beforeTyping.singleOrNull { it.focused && it.editable }
+                ?: return staleTarget(mutated = true)
+            if (el.editable && el.label != focused.label) return staleTarget(mutated = true)
         }
+        if (!enforceVerdict(typeVerdict, "Type \"${action.text.take(40)}\"")) {
+            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = live)
+        }
+        if (live && service.currentTarget() != postTarget) return staleTarget(mutated = true)
+        if (live && typeVerdict.decision == OnDeviceSafetyGate.Decision.CONFIRM &&
+            refreshUiElements() != beforeTyping
+        ) return staleTarget(mutated = true)
         val typed = SafeTextEditor.typeText(service, postTarget, action.text, pressEnter = action.pressEnter)
         return ActionOutcome(
             typed,
@@ -914,7 +979,7 @@ class AgentOrchestrator(
         )
     }
 
-    private suspend fun executeSearchInApp(action: AgentAction.SearchInApp): ActionOutcome {
+    private suspend fun executeSearchInApp(action: AgentAction.SearchInApp, live: Boolean): ActionOutcome {
         if (action.app.isNotBlank()) {
             AppLauncher.buildAppSearchDeepLink(action.app, action.query)?.let { spec ->
                 val (ok, detail) = AppLauncher.openDeepLink(service, spec)
@@ -950,6 +1015,9 @@ class AgentOrchestrator(
             return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = false)
         }
 
+        if (live && typeVerdict.decision == OnDeviceSafetyGate.Decision.CONFIRM &&
+            (service.currentTarget() != currentTarget || refreshUiElements() != elements)
+        ) return staleTarget(mutated = true)
         val tapRev = service.currentUiRevision()
         if (!gestures.tap(searchCtrl.centerX.toFloat(), searchCtrl.centerY.toFloat(), longPress = false)) {
             return ActionOutcome(false, "Failed to tap Search control")
@@ -958,6 +1026,7 @@ class AgentOrchestrator(
 
         var target = service.currentTarget()
             ?: return ActionOutcome(false, "Lost active window after tapping Search")
+        if (live && target.appPackage != currentTarget?.appPackage) return staleTarget(mutated = true)
         if (SafeTextEditor.typeText(service, target, action.query, pressEnter = true)) {
             return ActionOutcome(true, "Searched for \"${action.query}\"")
         }
@@ -971,11 +1040,12 @@ class AgentOrchestrator(
         service.awaitUiSettle(sinceRevision = retryRev, minSettleMs = 70L, maxWaitMs = 260L)
         target = service.currentTarget()
             ?: return ActionOutcome(false, "Lost active window after focusing search input")
+        if (live && target.appPackage != currentTarget?.appPackage) return staleTarget(mutated = true)
         val ok = SafeTextEditor.typeText(service, target, action.query, pressEnter = true)
         return ActionOutcome(ok, if (ok) "Searched for \"${action.query}\"" else "Could not submit search query")
     }
 
-    private suspend fun executeScrollToText(action: AgentAction.ScrollToText): ActionOutcome {
+    private suspend fun executeScrollToText(action: AgentAction.ScrollToText, live: Boolean): ActionOutcome {
         val (fx, fy, tx, ty) = when (action.direction.lowercase()) {
             "up" -> listOf(500.0, 260.0, 500.0, 740.0)
             "left" -> listOf(800.0, 500.0, 200.0, 500.0)
@@ -990,9 +1060,11 @@ class AgentOrchestrator(
             val found = AppLauncher.findBestElement(action.label, elements)
             if (found != null) {
                 return if (!action.tapWhenFound) {
-                    ActionOutcome(true, "Found \"${found.label}\" (#${found.id})", mutatesScreen = false)
+                    ActionOutcome(true, "Found \"${found.label}\" (#${found.id})", mutatesScreen = attempt > 0)
                 } else {
-                    executeAction(AgentAction.FindAndTap(found.label))
+                    if (live && attempt > 0) return staleTarget(mutated = true)
+                    val tap = AgentAction.FindAndTap(found.label)
+                    if (live) executeLiveAction(tap, screenChanged = false) else executeAction(tap)
                 }
             }
             if (attempt < action.maxSwipes) {
@@ -1004,7 +1076,7 @@ class AgentOrchestrator(
         return ActionOutcome(false, "Could not find \"${action.label}\" after ${action.maxSwipes} swipes")
     }
 
-    private suspend fun executeRunSteps(action: AgentAction.RunSteps): ActionOutcome {
+    private suspend fun executeRunSteps(action: AgentAction.RunSteps, live: Boolean): ActionOutcome {
         val summary = mutableListOf<String>()
         var mutated = false
         for (step in action.steps.take(4)) {
@@ -1012,14 +1084,16 @@ class AgentOrchestrator(
             if (step is AgentAction.RunSteps) continue
             val preRev = service.currentUiRevision()
             val prePkg = service.currentTarget()?.appPackage
-            val res = executeAction(step)
+            // A later step cannot target controls on a screen Gemini has not seen yet.
+            if (live && mutated && step.needsLiveTarget()) return staleTarget(mutated = true)
+            val res = if (live) executeLiveAction(step, screenChanged = false) else executeAction(step)
             summary += "${step.typeName}:${if (res.ok) "ok" else "fail"}"
             if (res.mutatesScreen) mutated = true
             if (res.terminal) {
                 return ActionOutcome(res.ok, res.detail, terminal = true, mutatesScreen = mutated)
             }
             if (!res.ok) {
-                return ActionOutcome(false, "${res.detail} [after ${summary.joinToString(", ")}]", mutatesScreen = mutated)
+                return res.copy(detail = "${res.detail} [after ${summary.joinToString(", ")}]", mutatesScreen = mutated)
             }
             if (res.mutatesScreen) {
                 val appSwitch = expectsAppSwitch(step)

@@ -163,6 +163,9 @@ ZERO-HALLUCINATION & VISUAL GROUNDING RULE (STRICT):
 - NEVER guess, assume, or predict what is currently on screen (strictly forbid phrases like "هتلاقي دلوقتي كذا" / "you will now see X").
 - ONLY describe text, buttons, ads, popups, or content you can ACTUALLY see in the latest screenshot or `ui_elements` list.
 - If an app is still loading (`screen_state: loading_or_minimal_ui`), or an ad / popup / permission prompt appears instead of the expected screen, use the latest visible state. Handle routine obstacles yourself and leave protected choices to the user.
+- After navigation or scrolling, wait for the tool result before choosing a control. Do not batch a tap or typing with the navigation that reveals its target.
+- If `frame_queued` is false, discard older images. Use only unambiguous current `ui_elements`. If `recheck_target` is true, reassess the new screen and do not replay the old action or repeat completed steps.
+- Distinguish identical buttons by the requested item and its current element ID. If the post or field is unclear, ask the user before acting.
 - After `open_app`, wait for the new screen before targeting a control. Confirm opening only if that completes the task.
 
 Respond concisely in the user's spoken language (Arabic, English, etc.) and act immediately:

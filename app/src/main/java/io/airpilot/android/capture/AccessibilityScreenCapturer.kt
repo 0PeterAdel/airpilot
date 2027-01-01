@@ -144,9 +144,11 @@ class AccessibilityScreenCapturer(
         val deferred = CompletableDeferred<ScreenCapturer.CapturedFrame?>()
         pendingFresh.getAndSet(deferred)?.complete(null)
         handler.post { requestCapture(forced = true) }
-        val fresh = withTimeoutOrNull(timeoutMs) { deferred.await() }
-        pendingFresh.compareAndSet(deferred, null)
-        return fresh ?: latest.get()
+        return try {
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: latest.get()
+        } finally {
+            pendingFresh.compareAndSet(deferred, null)
+        }
     }
 
     private fun requestCapture(forced: Boolean) {
@@ -179,7 +181,7 @@ class AccessibilityScreenCapturer(
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
                         try {
-                            handleScreenshotSuccess(screenshot, forced)
+                            handleScreenshotSuccess(screenshot, forced, requestedAtMs = now)
                         } finally {
                             inFlight.set(false)
                         }
@@ -210,6 +212,7 @@ class AccessibilityScreenCapturer(
     private fun handleScreenshotSuccess(
         screenshot: AccessibilityService.ScreenshotResult,
         forced: Boolean,
+        requestedAtMs: Long,
     ) {
         val hwBuffer = screenshot.hardwareBuffer
         var hwBitmap: Bitmap? = null
@@ -221,7 +224,6 @@ class AccessibilityScreenCapturer(
 
             synchronized(encodeLock) {
                 if (closed) return
-                val now = System.currentTimeMillis()
                 val samples = sampleLumaFromBitmap(swBitmap)
                 val diff = ScreenCapturer.lumaDiffRatio(lastLumaSamples, samples)
                 val shouldForce = forced || pendingFresh.get() != null
@@ -254,7 +256,8 @@ class AccessibilityScreenCapturer(
                         jpeg = reusableBaos.toByteArray(),
                         width = target.width,
                         height = target.height,
-                        timestampMs = now,
+                        // A request already in flight at UI settle belongs to the old screen.
+                        timestampMs = requestedAtMs,
                         visualHash = ScreenCapturer.lumaSignatureHash(samples),
                         lowBandwidth = useLow,
                     )
