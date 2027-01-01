@@ -12,6 +12,7 @@ import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.agent.PostReaction
+import io.airpilot.android.agent.LikeReplyGate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,6 +73,27 @@ class LiveScreenTest {
             assertTrue(prompt.contains("Read the current screen FIRST"))
             assertTrue(prompt.contains("Remain silent until"))
         }
+    }
+
+    @Test
+    fun spokenLikeSuccessRequiresEvidenceFromTheCurrentTurn() {
+        val gate = LikeReplyGate()
+        gate.observe("I would like to open Maps")
+        assertFalse(gate.pending)
+        gate.observe("اعمل لايك للبوست ده")
+        val old = gate.ticket()
+        assertTrue(gate.pending)
+        assertTrue(gate.hold("عملت اللايك"))
+        assertEquals("مش قادر أتأكد إن اللايك اتعمل", gate.endTurn())
+        gate.observe("like this post")
+        gate.verified(old)
+        assertTrue(gate.pending)
+        gate.verified(gate.ticket())
+        assertFalse(gate.hold("Liked"))
+        assertNull(gate.endTurn())
+        gate.observe("اعمل لايك")
+        gate.reset()
+        assertFalse(gate.pending)
     }
 
     @Test

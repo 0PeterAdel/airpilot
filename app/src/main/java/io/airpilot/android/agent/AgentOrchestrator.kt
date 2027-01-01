@@ -78,6 +78,7 @@ class AgentOrchestrator(
     private var liveImageHash: Long? = null
     private var expandedLiveTable = false
     @Volatile private var needsReferenceCheck = false
+    @Volatile private var awaitingLike = false
     @Volatile private var pendingLike: UiElement? = null
     @Volatile private var unlikeRequested = false
     private val captureRequest = java.util.concurrent.atomic.AtomicReference<String?>(null)
@@ -372,7 +373,7 @@ class AgentOrchestrator(
             val missingImage = screenshotBytes == null && actions.any { it is AgentAction.TapPoint }
             val unchanged = awaitingChangeFrom == (pkg to elements)
             val uncertain = actions.all { it.isResponse() } && !instructionsOnly &&
-                (unchanged || consecutiveFailures > 0 || (elements.isEmpty() && screenshotBytes == null) ||
+                (awaitingLike || unchanged || consecutiveFailures > 0 || (elements.isEmpty() && screenshotBytes == null) ||
                     (learnedSteps.isEmpty() && InstantCommands.requestsOperation(task)))
             if (staleTarget || missingImage || (uncertain && !rechecking)) {
                 history += "Recheck the current view. Do not report success without evidence or repeat a submitted action."
@@ -380,7 +381,7 @@ class AgentOrchestrator(
                 rechecking = true
                 continue
             }
-            if (uncertain && actions.any { InstantCommands.claimsCompletion(it) }) {
+            if (uncertain && (awaitingLike || actions.any { InstantCommands.claimsCompletion(it) })) {
                 val msg = if (task.any { it in 'ء'..'ي' }) "مش قادر أتأكد من النتيجة" else "I couldn't verify the result"
                 recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
                 return msg
@@ -531,7 +532,7 @@ class AgentOrchestrator(
     suspend fun executeLiveToolCall(name: String, args: JSONObject, screenChanged: Boolean = false): JSONObject {
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
-        if (action is AgentAction.Say || action is AgentAction.Done) {
+        if (action is AgentAction.Say || action is AgentAction.Done || (awaitingLike && action is AgentAction.ShowAnswer)) {
             return JSONObject().put("ok", false).put("detail", "Check the result before speaking.")
         }
         val mustInspect = needsReferenceCheck && action !is AgentAction.Wait
@@ -650,6 +651,7 @@ class AgentOrchestrator(
 
     private fun beginReactionRequest(task: String) {
         pendingLike = null
+        awaitingLike = PostReaction.requested(task)
         unlikeRequested = Regex("""(?:\bunlike\b|remove (?:the )?like|شيل اللايك|الغي الاعجاب|إلغاء الإعجاب)""",
             RegexOption.IGNORE_CASE).containsMatchIn(task)
     }
@@ -658,6 +660,7 @@ class AgentOrchestrator(
         val before = readLiveScreen()
         if (before.window < 0 || control !in before.elements || !PostReaction.isLike(control)) return staleTarget()
         if (PostReaction.isActive(control)) {
+            awaitingLike = false
             return ActionOutcome(true, "Already liked. No tap made.", mutatesScreen = false, likeVerified = true)
         }
         if (pendingLike?.let { PostReaction.sameLocation(it, control) } == true) {
@@ -673,6 +676,7 @@ class AgentOrchestrator(
             if (attempt > 0) delay(140L)
             val after = readLiveScreen()
             if (PostReaction.verified(before, control, after)) {
+                awaitingLike = false
                 return ActionOutcome(true, "Like state verified on this post.", likeVerified = true)
             }
             if (before.app != after.app || before.window != after.window || cancelled.get()) break

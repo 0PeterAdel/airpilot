@@ -8,6 +8,13 @@ import io.airpilot.android.accessibility.UiElement
 import kotlin.math.abs
 
 internal object PostReaction {
+    private val likeRequest = Regex(
+        """^(?:(?:please|can you|could you|ممكن|لو سمحت|عايزك|اعمللي|اعمل|تعمل|حط|دوس|اضغط|على|لي)\s+)*(?:لايك|اللايك|إعجاب|اعجاب|like (?:the|this|that|my|his|her|their|a) (?:post|tweet|photo|video|comment))(?=\s|$|[.?!،؟])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun requested(text: String): Boolean = likeRequest.containsMatchIn(text.trim().replace('أ', 'ا'))
+
     private val active = Regex("""^(?:unlike|liked|remove like|إلغاء الإعجاب|الغاء الاعجاب|إزالة الإعجاب|أعجبني بالفعل)(?:$|[,،. (])""", RegexOption.IGNORE_CASE)
     private val button = Regex("""^(?:like|like button|إعجاب|اعجاب|أعجبني|اعجبني|تسجيل الإعجاب)(?:$|[,،.(]| button$)""", RegexOption.IGNORE_CASE)
     private val ids = setOf("like", "like_button", "button_like", "favorite_button", "row_feed_button_like", "inline_favorite")

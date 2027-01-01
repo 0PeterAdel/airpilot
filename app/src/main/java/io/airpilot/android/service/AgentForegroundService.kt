@@ -32,6 +32,7 @@ import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
 import io.airpilot.android.agent.CaptureCommands
 import io.airpilot.android.agent.InstantCommands
+import io.airpilot.android.agent.LikeReplyGate
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.capture.AccessibilityScreenCapturer
@@ -152,6 +153,8 @@ class AgentForegroundService : Service() {
             if (trimmed.isEmpty()) return false
             val cap = svc.capturer ?: return false
             svc.periodicJob?.cancel()
+            svc.likeReply.reset()
+            svc.likeReply.observe(trimmed)
             svc.liveScreen.submit(svc.scope) {
                 if (CaptureCommands.match(trimmed) != null) svc.orchestrator?.onLiveUserUtterance(trimmed)
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
@@ -192,6 +195,7 @@ class AgentForegroundService : Service() {
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private val liveScreen = LiveScreenSession()
+    private val likeReply = LikeReplyGate()
     @Volatile private var periodicJob: Job? = null
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
@@ -555,12 +559,18 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onAudioOut(pcm24k: ByteArray) {
+                    if (likeReply.pending) return
                     VoiceLevels.pushPcm16(pcm24k, AudioStreamer.OUT_SAMPLE_RATE)
                     audioStreamer?.playPcm24k(pcm24k)
                 }
 
                 override fun onTranscript(text: String) {
-                    main.post { ov.announce(text) }
+                    if (!likeReply.hold(text)) main.post { ov.announce(text) }
+                }
+
+                override fun onTurnEnd() {
+                    val fallback = likeReply.endTurn() ?: return
+                    main.post { ov.announce(fallback) }
                 }
 
                 private var instructionsOnly = false
@@ -571,6 +581,7 @@ class AgentForegroundService : Service() {
                     // Never run capture on the audio or websocket callback thread.
                     if (awaitingSpeech && text.isNotBlank()) {
                         periodicJob?.cancel()
+                        likeReply.reset()
                         awaitingSpeech = false
                         val started = System.currentTimeMillis()
                         liveScreen.submit(scope) { changed ->
@@ -583,6 +594,7 @@ class AgentForegroundService : Service() {
                     }
                     if (isFinal) awaitingSpeech = true
                     val utterance = fastPath.appendChunk(text, isFinal)
+                    likeReply.observe(utterance)
                     instructionsOnly = !isFinal && InstantCommands.asksForInstructions(utterance)
                     if (utterance.isBlank()) return
                     if (isFinal) {
@@ -621,6 +633,7 @@ class AgentForegroundService : Service() {
                     instructionsOnly = false
                     fastPathJob?.cancel()
                     fastPath.reset()
+                    likeReply.reset()
                     brain.discardLiveTask()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
@@ -636,6 +649,7 @@ class AgentForegroundService : Service() {
                         return
                     }
                     val pending = fastPath.takePendingUtterance()
+                    val ticket = likeReply.ticket()
                     main.post {
                         ov.setCursorBusy(true)
                         ov.setPillState("Acting…", 0xff22c55e.toInt())
@@ -644,6 +658,7 @@ class AgentForegroundService : Service() {
                         try {
                             if (pending.isNotBlank()) brain.onLiveUserUtterance(pending)
                             val response = brain.executeLiveToolCall(name, args, screenChanged)
+                            if (response.optBoolean("like_verified")) likeReply.verified(ticket)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
                             main.post {
