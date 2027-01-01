@@ -529,7 +529,7 @@ class MainActivity : ComponentActivity() {
         } else {
             UiKit.pillButton(this, getString(R.string.open_accessibility), primary = true).apply {
                 setOnClickListener {
-                    DarkSheets.showAccessibilityDisclosure(this) {
+                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
                         triedAccessibility = true
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
@@ -545,7 +545,7 @@ class MainActivity : ComponentActivity() {
         ).apply {
             setOnClickListener {
                 if (showRestrictedGuide) {
-                    DarkSheets.showAccessibilityDisclosure(this) {
+                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 } else {
