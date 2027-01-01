@@ -529,7 +529,7 @@ class MainActivity : ComponentActivity() {
         } else {
             UiKit.pillButton(this, getString(R.string.open_accessibility), primary = true).apply {
                 setOnClickListener {
-                    showAccessibilityDisclosure {
+                    DarkSheets.showAccessibilityDisclosure(this) {
                         triedAccessibility = true
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
@@ -545,7 +545,7 @@ class MainActivity : ComponentActivity() {
         ).apply {
             setOnClickListener {
                 if (showRestrictedGuide) {
-                    showAccessibilityDisclosure {
+                    DarkSheets.showAccessibilityDisclosure(this) {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 } else {
@@ -1104,7 +1104,9 @@ class MainActivity : ComponentActivity() {
             searchable = false,
         ) { chosen ->
             when (chosen.id) {
-                "reconnect" -> runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "reconnect" -> DarkSheets.showAccessibilityDisclosure(this) {
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                }
                 "standby" -> {
                     val next = !store.load().alwaysReadyKeepAlive
                     store.setAlwaysReadyKeepAlive(next)
@@ -1182,7 +1184,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             AccessibilityState.DISABLED -> {
-                showAccessibilityDisclosure {
+                DarkSheets.showAccessibilityDisclosure(this) {
                     triedAccessibility = true
                     showStage(Stage.ACCESS)
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -1208,17 +1210,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         startCaptureOrLaunch()
-    }
-
-    private fun showAccessibilityDisclosure(onConfirm: () -> Unit) {
-        DarkSheets.showConfirmSheet(
-            context = this,
-            title = getString(R.string.permission_access_title),
-            message = getString(R.string.permission_access_disclosure),
-            confirmLabel = getString(R.string.permission_continue),
-            cancelLabel = getString(R.string.permission_decline),
-            onConfirm = onConfirm,
-        )
     }
 
     private fun requestScreenCapture() {

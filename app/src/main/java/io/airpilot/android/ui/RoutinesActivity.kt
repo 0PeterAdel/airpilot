@@ -327,7 +327,9 @@ class RoutinesActivity : ComponentActivity() {
         val service = ControlAccessibilityService.instance
         if (service == null) {
             Toast.makeText(this, getString(R.string.recorder_needs_controls), Toast.LENGTH_LONG).show()
-            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            DarkSheets.showAccessibilityDisclosure(this) {
+                runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            }
             return
         }
         RoutineRecorder.start(service)
