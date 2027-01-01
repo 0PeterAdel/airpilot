@@ -456,4 +456,6 @@
     <string name="guide_battery_saver">Battery saver</string>
     <string name="guide_battery_unrestricted">No restrictions</string>
     <string name="guide_step_battery">Example · Choose No restrictions</string>
+    <string name="screen_recording_title">Recording screen without audio</string>
+    <string name="stop_screen_recording">Stop recording</string>
 </resources>

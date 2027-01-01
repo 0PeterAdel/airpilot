@@ -30,6 +30,7 @@ import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
+import io.airpilot.android.agent.CaptureCommands
 import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
@@ -152,6 +153,7 @@ class AgentForegroundService : Service() {
             val cap = svc.capturer ?: return false
             svc.periodicJob?.cancel()
             svc.liveScreen.submit(svc.scope) {
+                if (CaptureCommands.match(trimmed) != null) svc.orchestrator?.onLiveUserUtterance(trimmed)
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
                     live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
                 }
@@ -392,11 +394,12 @@ class AgentForegroundService : Service() {
                 },
                 networkMonitor = netMon,
                 runtimeContextBlock = runtimeBlock,
+                onCapture = if (unattended) null else ::handleCapture,
                 onScrollSchedule = if (mode == SessionMode.GEMINI_LIVE && !unattended) ::scheduleScroll else null,
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true ||
-                config.stayInCurrentApp || InstantCommands.asksForInstructions(task) || InstantCommands.refersToScreen(task)
+                config.stayInCurrentApp || InstantCommands.asksForInstructions(task) || InstantCommands.refersToScreen(task) || CaptureCommands.match(task) != null
             val preHomeRev = ax.currentUiRevision()
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -672,6 +675,25 @@ class AgentForegroundService : Service() {
         main.post { overlay?.targetChanged(hasTarget) }
     }
 
+    private suspend fun handleCapture(kind: String): Pair<Boolean, String> {
+        if (active !== this) return false to "Session ended."
+        periodicJob?.cancel()
+        return when (kind) {
+            CaptureCommands.SCREENSHOT -> {
+                val requested = ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                if (requested) true to "Screenshot requested from Android. File creation is not verified."
+                else false to "Android did not accept the screenshot."
+            }
+            CaptureCommands.START -> if (liveTransport == null) {
+                false to "Recording requires an active Live session."
+            } else if (capturer is ScreenCapturer) {
+                false to "Android screen projection is already in use for Live. No recording started."
+            } else ScreenRecorderService.request(ax)
+            CaptureCommands.STOP -> ScreenRecorderService.finishRecording()
+            else -> false to "Unknown capture request."
+        }
+    }
+
     private fun scheduleScroll(move: AgentAction.Swipe?) {
         periodicJob?.cancel()
         if (move == null) return
@@ -709,6 +731,7 @@ class AgentForegroundService : Service() {
     fun stopSession(reason: String? = null, timedOut: Boolean = false) {
         if (active !== this) return
         active = null
+        ScreenRecorderService.endSession()
         activeGestures = null
         main.removeCallbacksAndMessages(null)
         periodicJob?.cancel()

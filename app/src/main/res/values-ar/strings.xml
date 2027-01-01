@@ -456,4 +456,6 @@
     <string name="guide_battery_saver">توفير البطارية</string>
     <string name="guide_battery_unrestricted">بلا قيود</string>
     <string name="guide_step_battery">مثال · اختر «بلا قيود»</string>
+    <string name="screen_recording_title">جارٍ تسجيل الشاشة بدون صوت</string>
+    <string name="stop_screen_recording">إيقاف التسجيل</string>
 </resources>

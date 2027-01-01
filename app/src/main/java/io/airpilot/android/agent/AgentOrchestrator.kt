@@ -59,6 +59,7 @@ class AgentOrchestrator(
     private val onPostActionFramePush: suspend (settledAtMs: Long) -> Long? = { null },
     private val networkMonitor: NetworkQualityMonitor? = null,
     private val runtimeContextBlock: String = "",
+    private val onCapture: (suspend (String) -> Pair<Boolean, String>)? = null,
     private val onScrollSchedule: ((AgentAction.Swipe?) -> Unit)? = null,
 ) {
     data class ActionOutcome(
@@ -79,6 +80,7 @@ class AgentOrchestrator(
     @Volatile private var needsReferenceCheck = false
     @Volatile private var pendingLike: UiElement? = null
     @Volatile private var unlikeRequested = false
+    private val captureRequest = java.util.concurrent.atomic.AtomicReference<String?>(null)
     private val periodicRequested = AtomicBoolean(false)
     private val recentFastLock = Any()
     private var recentFastKey: String? = null
@@ -102,9 +104,10 @@ class AgentOrchestrator(
      */
     fun onLiveUserUtterance(utterance: String) {
         val clean = utterance.trim()
+        captureRequest.set(CaptureCommands.match(clean))
         beginReactionRequest(clean)
         periodicRequested.set(ScrollPlanner.periodicRequest(clean))
-        needsReferenceCheck = InstantCommands.refersToScreen(clean)
+        needsReferenceCheck = captureRequest.get() == null && InstantCommands.refersToScreen(clean)
         if (clean.length < 3) return
         flushLiveMemory()
         val mem = if (config.memoryEnabled) memory else null
@@ -252,6 +255,9 @@ class AgentOrchestrator(
         provider: VisionProvider,
         thinkingProvider: VisionProvider? = null,
     ): String {
+        val capture = CaptureCommands.match(task)
+        captureRequest.set(capture)
+        if (capture != null) return executeAction(AgentAction.DeviceShortcut(capture)).detail
         beginReactionRequest(task)
         val rememberBody = MemoryText.parseRememberCommand(task)
         if (rememberBody != null && memory != null) {
@@ -981,6 +987,16 @@ class AgentOrchestrator(
             is AgentAction.ScrollToText -> executeScrollToText(action, live)
             is AgentAction.RunSteps -> executeRunSteps(action, live)
             is AgentAction.DeviceShortcut -> {
+                if (action.kind in CaptureCommands.kinds) {
+                    if (onCapture == null || captureRequest.getAndSet(null) != action.kind) {
+                        return ActionOutcome(false, "No matching interactive capture request.", mutatesScreen = false)
+                    }
+                    if (target == null && action.kind != CaptureCommands.STOP) {
+                        return ActionOutcome(false, "Protected screen or no active app.", mutatesScreen = false)
+                    }
+                    val (ok, detail) = onCapture.invoke(action.kind)
+                    return ActionOutcome(ok, detail, mutatesScreen = false, refreshRequired = true)
+                }
                 if (action.kind == "stop_auto_scroll") {
                     periodicRequested.set(false)
                     onScrollSchedule?.invoke(null)

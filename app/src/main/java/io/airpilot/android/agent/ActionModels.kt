@@ -312,6 +312,7 @@ object ActionParser {
                 }
                 if (parsed.isNotEmpty()) AgentAction.RunSteps(parsed) else null
             }
+            in CaptureCommands.kinds -> AgentAction.DeviceShortcut(kind)
             "stop_auto_scroll" -> AgentAction.DeviceShortcut("stop_auto_scroll")
             "device_shortcut", "shortcut" -> {
                 val kind = obj.optString("kind", "").trim().lowercase()
@@ -525,6 +526,9 @@ object ActionParser {
             "count" to prop("integer", "Only for explicit repeats, 1..10"),
             "interval_seconds" to prop("integer", "Only for explicit periodic Live scrolling, 2..60 seconds. Omit count for ten steps"),
         ), listOf("direction")))
+        put(tool("take_screenshot", "Ask Android to save a screenshot only on an explicit user request. Do not use for inspection.", emptyMap(), emptyList()))
+        put(tool("start_screen_recording", "Start a silent local video only on explicit user request. Android asks for approval.", emptyMap(), emptyList()))
+        put(tool("stop_screen_recording", "Stop AirPilot recording and finalize its MP4.", emptyMap(), emptyList()))
         put(tool("stop_auto_scroll", "Stop periodic scrolling immediately", emptyMap(), emptyList()))
         put(tool("type_text", "Type text into the currently focused input field.", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
         put(tool("press_back", "Press Android system Back.", emptyMap(), emptyList()))

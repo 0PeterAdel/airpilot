@@ -66,6 +66,18 @@
         </activity>
 
         <activity
+            android:name=".service.RecordingConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AirPilot.Transparent" />
+
+        <service
+            android:name=".service.ScreenRecorderService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <activity
             android:name=".ui.ProviderSettingsActivity"
             android:exported="false"
             android:label="@string/settings_title" />
