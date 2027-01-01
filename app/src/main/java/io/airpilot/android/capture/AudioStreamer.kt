@@ -6,7 +6,10 @@ package io.airpilot.android.capture
 
 import android.annotation.SuppressLint
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
@@ -15,6 +18,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -25,6 +29,7 @@ import kotlinx.coroutines.launch
  */
 class AudioStreamer(
     private val scope: CoroutineScope,
+    private val audioManager: AudioManager?,
     private val onMicChunk: (ByteArray) -> Unit,
 ) : AutoCloseable {
     companion object {
@@ -36,6 +41,7 @@ class AudioStreamer(
     private var recorder: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
     private var player: AudioTrack? = null
+    private var routingJob: Job? = null
     private var captureJob: Job? = null
     @Volatile private var closed = false
     @Volatile var muted = false
@@ -66,6 +72,9 @@ class AudioStreamer(
             aec = runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
         }
         rec.startRecording()
+        audioManager?.let { manager ->
+            routingJob = scope.launch(Dispatchers.Main.immediate) { monitorOutputs(manager) }
+        }
 
         captureJob = scope.launch(Dispatchers.IO) {
             val buf = ByteArray(CHUNK_BYTES)
@@ -75,6 +84,32 @@ class AudioStreamer(
                     onMicChunk(buf.copyOf(read))
                 }
             }
+        }
+    }
+
+    // Keep the communication signal path for echo cancellation. Only this track gets a
+    // preference, so Android remains in charge of headset selection and system volume.
+    private suspend fun monitorOutputs(manager: AudioManager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = refresh()
+            override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = refresh()
+
+            fun refresh() {
+                if (closed) return
+                val track = player ?: return
+                val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                val speaker = outputs.getOrNull(liveSpeakerIndex(outputs.map { it.type }))
+                if (track.preferredDevice?.id != speaker?.id && !track.setPreferredDevice(speaker)) {
+                    Log.w("AirPilot", "Live audio output preference rejected")
+                }
+            }
+        }
+        // Registration delivers the initial device list and subsequent changes on main.
+        manager.registerAudioDeviceCallback(callback, null)
+        try {
+            awaitCancellation()
+        } finally {
+            manager.unregisterAudioDeviceCallback(callback)
         }
     }
 
@@ -125,6 +160,7 @@ class AudioStreamer(
     override fun close() {
         if (closed) return
         closed = true
+        routingJob?.cancel()
         captureJob?.cancel()
         runCatching { aec?.release() }
         runCatching {
@@ -141,4 +177,18 @@ class AudioStreamer(
         recorder = null
         player = null
     }
+}
+
+/** Return -1 to leave routing to Android whenever a potentially external output exists. */
+internal fun liveSpeakerIndex(outputTypes: List<Int>): Int {
+    for (type in outputTypes) {
+        when (type) {
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
+            AudioDeviceInfo.TYPE_TELEPHONY -> continue
+            else -> return -1
+        }
+    }
+    return outputTypes.indexOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
 }

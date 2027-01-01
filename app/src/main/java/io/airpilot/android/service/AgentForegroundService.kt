@@ -16,6 +16,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -505,7 +506,8 @@ class AgentForegroundService : Service() {
                         ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
                         _status.value = getString(R.string.listening)
                     }
-                    audioStreamer = AudioStreamer(scope) { pcm ->
+                    val audioManager = getSystemService(AudioManager::class.java)
+                    audioStreamer = AudioStreamer(scope, audioManager) { pcm ->
                         VoiceLevels.pushPcm16(pcm, AudioStreamer.IN_SAMPLE_RATE)
                         liveTransport?.sendAudioChunk(pcm)
                     }.also { it.start() }
