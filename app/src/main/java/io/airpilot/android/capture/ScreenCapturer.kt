@@ -65,6 +65,13 @@ class ScreenCapturer(
         const val CHANGE_DIFF_THRESHOLD = 0.012f
         internal const val LUMA_GRID = 8
 
+        // A virtual display buffer can sit in ImageReader across a UI transition.
+        // Account for compositor time when the producer uses the monotonic clock.
+        internal fun imageTimeMs(acquiredMs: Long, acquiredNs: Long, imageNs: Long): Long {
+            if (imageNs <= 0L || imageNs > acquiredNs) return acquiredMs
+            return acquiredMs - (acquiredNs - imageNs) / 1_000_000L
+        }
+
         fun scaledDimensions(width: Int, height: Int, maxEdge: Int = DEFAULT_MAX_EDGE): Pair<Int, Int> {
             val longest = maxOf(width, height).coerceAtLeast(1)
             if (longest <= maxEdge) return width to height
@@ -258,6 +265,7 @@ class ScreenCapturer(
             val image = runCatching { r.acquireLatestImage() }.getOrNull() ?: return
             try {
                 val now = System.currentTimeMillis()
+                val capturedAt = imageTimeMs(now, System.nanoTime(), image.timestamp)
                 val shouldForce = forced || forceNextEncode || pendingFresh.get() != null
                 if (!shouldForce && now - lastEncodeAtMs < minIntervalMs && latest.get() != null) return
 
@@ -287,7 +295,7 @@ class ScreenCapturer(
                     jpeg = jpeg,
                     width = outW,
                     height = outH,
-                    timestampMs = now,
+                    timestampMs = capturedAt,
                     visualHash = lumaSignatureHash(samples),
                     lowBandwidth = useLow,
                 )

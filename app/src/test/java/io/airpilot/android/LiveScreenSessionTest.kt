@@ -5,6 +5,7 @@
 package io.airpilot.android
 
 import io.airpilot.android.capture.FrameCapturer
+import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.capture.ScreenCapturer.CapturedFrame
 import io.airpilot.android.service.LiveScreenSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +74,27 @@ class LiveScreenSessionTest {
         camera.timestamp = 101L
         session.sendIdle(camera) { sent.add(it.timestampMs) }
         assertEquals(listOf(101L), sent)
+    }
+
+    @Test
+    fun oldInFlightRequestCanBeReplacedWithinTheSameBudget() = runTest {
+        val camera = Camera(99L, latency = 40L)
+        val session = LiveScreenSession()
+        session.submit(this) {
+            assertEquals(42L, session.refresh(camera, 100L) { it.timestampMs == 110L })
+        }
+        launch {
+            delay(60L)
+            camera.timestamp = 110L
+        }
+        advanceUntilIdle()
+        assertEquals(80L, currentTime)
+    }
+
+    @Test
+    fun delayedProjectionBufferKeepsItsOriginalCaptureTime() {
+        assertEquals(970L, ScreenCapturer.imageTimeMs(1_000L, 120_000_000L, 90_000_000L))
+        assertEquals(1_000L, ScreenCapturer.imageTimeMs(1_000L, 120_000_000L, 0L))
     }
 
     @Test

@@ -17,6 +17,7 @@ import kotlinx.coroutines.yield
 /** Per Live session. Only screen work uses this queue, never audio or socket reads. */
 internal class LiveScreenSession {
     private val actions = Mutex()
+    private val captureBudgetMs = 450L
     @Volatile private var generation = 0L
     private var earliestFrameMs = 0L
     private var refreshing = false
@@ -42,8 +43,13 @@ internal class LiveScreenSession {
     suspend fun refresh(cap: FrameCapturer, settledAtMs: Long, send: (CapturedFrame) -> Boolean): Long? {
         refreshing = true
         earliestFrameMs = maxOf(earliestFrameMs, settledAtMs)
-        val frame = withTimeoutOrNull(450L) {
-            cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = 450L)
+        val frame = withTimeoutOrNull(captureBudgetMs) {
+            val first = cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = captureBudgetMs)
+            // An older request already in flight may complete our waiter. Use only
+            // the remaining budget for one retry, respecting the capturer's own limits.
+            if (first != null && first.timestampMs < earliestFrameMs) {
+                cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = captureBudgetMs)
+            } else first
         }
         // Both capture backends can return a cached frame on timeout or failure.
         if (frame == null || frame.timestampMs < earliestFrameMs || !send(frame)) return null

@@ -424,8 +424,15 @@ class AgentOrchestrator(
     }
 
     private fun readLiveScreen(): LiveScreen {
+        val root = service.currentRootNode()
+        val elements = UiTreeExtractor.extract(root, screenBounds.width(), screenBounds.height())
         val target = service.currentTarget()
-        return LiveScreen(target?.appPackage ?: "unknown", target?.windowId ?: -1, refreshUiElements())
+        val app = target?.appPackage ?: "unknown"
+        // Never associate elements from the departing window with the arriving app.
+        val window = target?.windowId?.takeIf { it == root?.windowId } ?: -1
+        latestElements = if (window < 0) emptyList() else elements
+        lastUiFingerprint = LoopDetector.fingerprint(app, latestElements)
+        return LiveScreen(app, window, latestElements)
     }
 
     private suspend fun updateLiveImage() {
@@ -579,8 +586,11 @@ class AgentOrchestrator(
                     announce("Cancelled by user")
                     return ActionOutcome(false, "User declined confirmation", mutatesScreen = false)
                 }
-                if (beforeApproval != null && (service.currentTarget() != target || refreshUiElements() != beforeApproval)) {
-                    return staleTarget()
+                if (beforeApproval != null) {
+                    if (service.currentTarget() != target || refreshUiElements() != beforeApproval) return staleTarget()
+                    if (action is AgentAction.TapPoint && liveImageHash != capturer.latestFrame()?.visualHash) {
+                        return staleTarget()
+                    }
                 }
             }
             OnDeviceSafetyGate.Decision.ALLOW -> Unit
@@ -944,9 +954,13 @@ class AgentOrchestrator(
             confirmationsEnabled = config.confirmationsEnabled,
         )
         val beforeTyping = if (live) refreshUiElements() else emptyList()
-        if (live && beforeTyping.none { it.focused && it.editable }) return staleTarget(mutated = true)
+        if (live) {
+            val focused = beforeTyping.singleOrNull { it.focused && it.editable }
+                ?: return staleTarget(mutated = true)
+            if (el.editable && el.label != focused.label) return staleTarget(mutated = true)
+        }
         if (!enforceVerdict(typeVerdict, "Type \"${action.text.take(40)}\"")) {
-            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = false)
+            return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = live)
         }
         if (live && service.currentTarget() != postTarget) return staleTarget(mutated = true)
         if (live && typeVerdict.decision == OnDeviceSafetyGate.Decision.CONFIRM &&
