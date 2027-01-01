@@ -59,6 +59,7 @@ class AgentOrchestrator(
     private val onPostActionFramePush: suspend (settledAtMs: Long) -> Long? = { null },
     private val networkMonitor: NetworkQualityMonitor? = null,
     private val runtimeContextBlock: String = "",
+    private val onScrollSchedule: ((AgentAction.Swipe?) -> Unit)? = null,
 ) {
     data class ActionOutcome(
         val ok: Boolean,
@@ -75,6 +76,7 @@ class AgentOrchestrator(
     private var liveImageHash: Long? = null
     private var expandedLiveTable = false
     @Volatile private var needsReferenceCheck = false
+    private val periodicRequested = AtomicBoolean(false)
     private val recentFastLock = Any()
     private var recentFastKey: String? = null
     private var recentFastDetail: String = ""
@@ -97,6 +99,7 @@ class AgentOrchestrator(
      */
     fun onLiveUserUtterance(utterance: String) {
         val clean = utterance.trim()
+        periodicRequested.set(ScrollPlanner.periodicRequest(clean))
         needsReferenceCheck = InstantCommands.refersToScreen(clean)
         if (clean.length < 3) return
         flushLiveMemory()
@@ -922,6 +925,11 @@ class AgentOrchestrator(
             is AgentAction.ScrollToText -> executeScrollToText(action, live)
             is AgentAction.RunSteps -> executeRunSteps(action, live)
             is AgentAction.DeviceShortcut -> {
+                if (action.kind == "stop_auto_scroll") {
+                    periodicRequested.set(false)
+                    onScrollSchedule?.invoke(null)
+                    return ActionOutcome(true, "Periodic scrolling off", mutatesScreen = false)
+                }
                 val (ok, detail) = AppLauncher.executeDeviceShortcut(service, action.kind, action.value, action.label)
                 ActionOutcome(ok, detail, mutatesScreen = ok)
             }
@@ -942,16 +950,19 @@ class AgentOrchestrator(
                 ActionOutcome(ok, if (ok) "Tapped (${action.normX.toInt()},${action.normY.toInt()})" else "Tap failed")
             }
             is AgentAction.Swipe -> {
-                val (sx, sy) = CoordinateMapper.norm1000ToScreen(action.fromX, action.fromY, screenBounds.width(), screenBounds.height())
-                val (ex, ey) = CoordinateMapper.norm1000ToScreen(action.toX, action.toY, screenBounds.width(), screenBounds.height())
-                val repeats = action.count.coerceIn(1, 10)
+                val periodic = action.intervalSeconds > 0
+                if (periodic && (onScrollSchedule == null || !periodicRequested.getAndSet(false))) {
+                    return ActionOutcome(false, "Periodic scrolling requires an explicit Live request.", mutatesScreen = false)
+                }
+                val repeats = if (periodic) 1 else action.count.coerceIn(1, 10)
                 var done = 0
                 for (i in 0 until repeats) {
                     if (cancelled.get()) {
                         return ActionOutcome(false, "Cancelled after $done/$repeats scrolls", mutatesScreen = done > 0)
                     }
                     val preRev = service.currentUiRevision()
-                    val ok = gestures.swipe(sx, sy, ex, ey, action.durationMs, action.measured)
+                    if (target == null || service.currentTarget() != target) return staleTarget(done > 0)
+                    val ok = dispatchSwipe(action, if (action.measured) refreshUiElements() else emptyList())
                     if (!ok) {
                         return ActionOutcome(false, "Swipe failed after $done/$repeats gestures", mutatesScreen = true)
                     }
@@ -960,6 +971,10 @@ class AgentOrchestrator(
                         // Let RecyclerView / feed settle cleanly between consecutive flings.
                         service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 150L, maxWaitMs = 340L)
                     }
+                }
+                if (periodic && action.count > 1) {
+                    onScrollSchedule?.invoke(action)
+                    return ActionOutcome(true, "First swipe dispatched. Up to ${action.count - 1} more, ${action.intervalSeconds}s apart.")
                 }
                 val detail = "Dispatched $done/$repeats gestures. Check the visible content for movement."
                 ActionOutcome(true, detail, mutatesScreen = true)
@@ -1124,10 +1139,31 @@ class AgentOrchestrator(
         return ActionOutcome(ok, if (ok) "Searched for \"${action.query}\"" else "Could not submit search query")
     }
 
+    private suspend fun dispatchSwipe(action: AgentAction.Swipe, elements: List<UiElement>): Boolean {
+        val width = screenBounds.width()
+        val height = screenBounds.height()
+        val move = ScrollPlanner.resolve(action, elements, width, height)
+        val (sx, sy) = CoordinateMapper.norm1000ToScreen(move.fromX, move.fromY, width, height)
+        val (ex, ey) = CoordinateMapper.norm1000ToScreen(move.toX, move.toY, width, height)
+        return gestures.swipe(sx, sy, ex, ey, move.durationMs, move.measured)
+    }
+
+    suspend fun periodicStep(action: AgentAction.Swipe): Boolean {
+        val before = readLiveScreen()
+        if (before.window < 0) return false
+        val revision = service.currentUiRevision()
+        val result = executeAction(action.copy(count = 1, intervalSeconds = 0), live = true)
+        if (!result.ok) return false
+        service.awaitUiSettle(sinceRevision = revision, minSettleMs = 110L, maxWaitMs = 340L)
+        updateLiveImage()
+        val after = readLiveScreen()
+        previousLiveScreen = after
+        expandedLiveTable = false
+        return after.app == before.app && after.window == before.window && after.changedSince(before)
+    }
+
     private suspend fun executeScrollToText(action: AgentAction.ScrollToText, live: Boolean): ActionOutcome {
         val move = AgentAction.Swipe.scroll(action.direction.lowercase())
-        val (sx, sy) = CoordinateMapper.norm1000ToScreen(move.fromX, move.fromY, screenBounds.width(), screenBounds.height())
-        val (ex, ey) = CoordinateMapper.norm1000ToScreen(move.toX, move.toY, screenBounds.width(), screenBounds.height())
         val initialTarget = service.currentTarget()
         var previous: List<UiElement>? = null
         for (attempt in 0..action.maxSwipes) {
@@ -1151,7 +1187,7 @@ class AgentOrchestrator(
                         mutatesScreen = attempt > 0, refreshRequired = true)
                 }
                 previous = elements
-                if (!gestures.swipe(sx, sy, ex, ey, move.durationMs, measured = true)) {
+                if (!dispatchSwipe(move, elements)) {
                     return ActionOutcome(false, "Scroll interrupted. Recheck location.")
                 }
                 service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 100L, maxWaitMs = 320L)

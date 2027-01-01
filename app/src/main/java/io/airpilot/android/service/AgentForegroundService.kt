@@ -26,6 +26,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import io.airpilot.android.R
+import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
@@ -149,6 +150,7 @@ class AgentForegroundService : Service() {
             val trimmed = prompt.trim()
             if (trimmed.isEmpty()) return false
             val cap = svc.capturer ?: return false
+            svc.periodicJob?.cancel()
             svc.liveScreen.submit(svc.scope) {
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
                     live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
@@ -188,6 +190,7 @@ class AgentForegroundService : Service() {
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private val liveScreen = LiveScreenSession()
+    @Volatile private var periodicJob: Job? = null
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
     private var liveFastPath: LiveTranscriptFastPath? = null
@@ -389,6 +392,7 @@ class AgentForegroundService : Service() {
                 },
                 networkMonitor = netMon,
                 runtimeContextBlock = runtimeBlock,
+                onScrollSchedule = if (mode == SessionMode.GEMINI_LIVE && !unattended) ::scheduleScroll else null,
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true ||
@@ -558,6 +562,7 @@ class AgentForegroundService : Service() {
                     // Refresh once per spoken request, including Data Saver where idle video is off.
                     // Never run capture on the audio or websocket callback thread.
                     if (awaitingSpeech && text.isNotBlank()) {
+                        periodicJob?.cancel()
                         awaitingSpeech = false
                         val started = System.currentTimeMillis()
                         liveScreen.submit(scope) { changed ->
@@ -603,6 +608,7 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onInterrupted() {
+                    periodicJob?.cancel()
                     awaitingSpeech = true
                     instructionsOnly = false
                     fastPathJob?.cancel()
@@ -661,11 +667,32 @@ class AgentForegroundService : Service() {
         main.post { overlay?.targetChanged(hasTarget) }
     }
 
+    private fun scheduleScroll(move: AgentAction.Swipe?) {
+        periodicJob?.cancel()
+        if (move == null) return
+        val target = ax.currentTarget() ?: return
+        val brain = orchestrator ?: return
+        periodicJob = scope.launch {
+            val owner = coroutineContext[Job] ?: return@launch
+            repeat(move.count - 1) {
+                delay(move.intervalSeconds * 1000L)
+                val moved = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                liveScreen.submit(scope) { changed ->
+                    val allowed = owner.isActive && !changed && active === this@AgentForegroundService &&
+                        ax.currentTarget() == target && !brain.isCancelled()
+                    moved.complete(allowed && brain.periodicStep(move))
+                }
+                if (!moved.await()) return@launch
+            }
+        }
+    }
+
     fun onHumanTouchTakeover() {
         if (active !== this) return
         // Immediately stop assistant audio playback and politely yield the cursor when the user touches the screen.
         audioStreamer?.flushPlayback()
         if (activeGestures?.isDispatching() != true) {
+            periodicJob?.cancel()
             main.post { overlay?.returnCursorToDock() }
         }
         if (liveTransport == null) {
@@ -679,6 +706,7 @@ class AgentForegroundService : Service() {
         active = null
         activeGestures = null
         main.removeCallbacksAndMessages(null)
+        periodicJob?.cancel()
         framePumpJob?.cancel()
         fastPathJob?.cancel()
         liveFastPath?.reset()

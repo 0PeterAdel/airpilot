@@ -26,6 +26,10 @@ data class UiElement(
     val editable: Boolean,
     val scrollable: Boolean,
     val focused: Boolean,
+    val resource: String = "",
+    val checked: Boolean? = null,
+    val selected: Boolean = false,
+    val longClickable: Boolean = false,
 )
 
 /**
@@ -92,7 +96,7 @@ object UiTreeExtractor {
                 bounds.left < screenWidth && bounds.top < screenHeight
 
             val rawLabel = extractLabel(node)
-            val interactive = node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
+            val interactive = node.isLongClickable || node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
 
             if (validBounds && (interactive || rawLabel.isNotBlank())) {
                 val role = shortRole(node.className?.toString().orEmpty())
@@ -124,6 +128,10 @@ object UiTreeExtractor {
                         editable = node.isEditable,
                         scrollable = node.isScrollable,
                         focused = node.isFocused,
+                        resource = node.viewIdResourceName?.substringAfterLast('/')?.take(60).orEmpty(),
+                        checked = if (node.isCheckable) node.isChecked else null,
+                        selected = node.isSelected,
+                        longClickable = node.isLongClickable,
                     )
                 }
             }
@@ -142,7 +150,7 @@ object UiTreeExtractor {
     internal fun prioritize(elements: List<UiElement>, limit: Int = MAX_ELEMENTS): List<UiElement> {
         if (elements.isEmpty() || limit <= 0) return emptyList()
         val filtered = elements.filter { el ->
-            el.clickable || el.editable || el.scrollable || el.label.isNotBlank()
+            el.clickable || el.longClickable || el.editable || el.scrollable || el.label.isNotBlank()
         }
         val ranked = filtered
             .sortedByDescending { priorityScore(it) }
@@ -194,6 +202,9 @@ object UiTreeExtractor {
                     if (el.editable) add("edit")
                     if (el.scrollable) add("scroll")
                     if (el.focused) add("focused")
+                    if (el.longClickable) add("hold")
+                    if (el.selected) add("selected")
+                    el.checked?.let { add(if (it) "checked" else "unchecked") }
                 }.joinToString(",")
                 val safeLabel = sanitizeLabel(el.label)
                 append("#${el.id} ${el.role}")

@@ -47,7 +47,8 @@ class LiveTranscriptFastPath(
                     action.toX < action.fromX -> "left"
                     else -> "right"
                 }
-                "swipe:$dir:${action.count}"
+                val distance = kotlin.math.abs(action.toY - action.fromY) + kotlin.math.abs(action.toX - action.fromX)
+                "swipe:$dir:${action.count}:$distance:${action.nextPost}:${action.intervalSeconds}"
             }
             is AgentAction.SearchInApp -> "search_app:${AppLauncher.normalizeForDedup(action.app)}:${AppLauncher.normalizeForDedup(action.query)}"
             is AgentAction.WebSearch -> "web_search:${AppLauncher.normalizeForDedup(action.query)}"

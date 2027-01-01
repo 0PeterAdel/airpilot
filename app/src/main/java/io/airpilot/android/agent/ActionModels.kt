@@ -90,23 +90,15 @@ sealed class AgentAction {
         val durationMs: Long = 240L,
         val count: Int = 1,
         val measured: Boolean = false,
+        val adaptive: Boolean = false,
+        val nextPost: Boolean = false,
+        val intervalSeconds: Int = 0,
     ) : AgentAction() {
         override val typeName = "swipe"
 
         companion object {
-            // Keep a large overlap so the next observation still includes the previous landmarks.
-            fun scroll(direction: String, count: Int = 1, small: Boolean = false): Swipe {
-                val radius = if (small) 55.0 else 110.0
-                val start = 500.0 + radius
-                val end = 500.0 - radius
-                val duration = if (small) 185L else 260L
-                return when (direction) {
-                    "up" -> Swipe(500.0, end, 500.0, start, duration, count, true)
-                    "left" -> Swipe(start, 500.0, end, 500.0, duration, count, true)
-                    "right" -> Swipe(end, 500.0, start, 500.0, duration, count, true)
-                    else -> Swipe(500.0, start, 500.0, end, duration, count, true)
-                }
-            }
+            fun scroll(direction: String, count: Int = 1, small: Boolean = false): Swipe =
+                ScrollPlanner.plan(direction, if (small) "small" else "normal", count = count)
         }
     }
 
@@ -320,6 +312,7 @@ object ActionParser {
                 }
                 if (parsed.isNotEmpty()) AgentAction.RunSteps(parsed) else null
             }
+            "stop_auto_scroll" -> AgentAction.DeviceShortcut("stop_auto_scroll")
             "device_shortcut", "shortcut" -> {
                 val kind = obj.optString("kind", "").trim().lowercase()
                 val value = obj.optString("value", "").trim()
@@ -357,7 +350,10 @@ object ActionParser {
                 val dir = obj.optString("direction", "down").trim().lowercase()
                 val count = obj.optInt("count", obj.optInt("times", obj.optInt("repeats", 1))).coerceIn(1, 10)
                 if (dir in setOf("down", "up", "left", "right")) {
-                    AgentAction.Swipe.scroll(dir, count, small = obj.optString("distance") == "small")
+                    val interval = obj.optInt("interval_seconds", 0)
+                    val repeats = if (interval > 0 && !obj.has("count")) 10 else count
+                    ScrollPlanner.plan(dir, obj.optString("distance", "auto").lowercase(),
+                        obj.optInt("distance_percent", 0), repeats, interval)
                 } else null
             }
             "type_text", "type" -> {
@@ -513,7 +509,14 @@ object ActionParser {
         put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id")), listOf("element_id")))
         put(tool("tap", "Tap a coordinate on a 0..1000 normalized screen grid (0,0 top-left; 1000,1000 bottom-right).", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "long_press" to prop("boolean", "True for long press")), listOf("x", "y")))
         put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y"), "count" to prop("integer", "Optional consecutive swipe count (1..10, default 1)")), listOf("from_x", "from_y", "to_x", "to_y")))
-        put(tool("scroll", "Measured scroll. Use small for a nearby target. Pass count (1..10) directly when the user asks to scroll multiple times (e.g. 'scroll 5 times' / 'اسكرول 5 مرات').", mapOf("direction" to prop("string", "down, up, left, or right"), "distance" to prop("string", "small or normal"), "count" to prop("integer", "Number of consecutive scrolls (1..10, default 1)")), listOf("direction")))
+        put(tool("scroll", "One measured side swipe. For a larger step change distance, never repeat by default.", mapOf(
+            "direction" to prop("string", "down, up, left, right"),
+            "distance" to prop("string", "auto, small, normal, large, next_post"),
+            "distance_percent" to prop("integer", "Optional single swipe length 5..74 percent of display"),
+            "count" to prop("integer", "Only for explicit repeats, 1..10"),
+            "interval_seconds" to prop("integer", "Only for explicit periodic Live scrolling, 2..60 seconds. Omit count for ten steps"),
+        ), listOf("direction")))
+        put(tool("stop_auto_scroll", "Stop periodic scrolling immediately", emptyMap(), emptyList()))
         put(tool("type_text", "Type text into the currently focused input field.", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
         put(tool("press_back", "Press Android system Back.", emptyMap(), emptyList()))
         put(tool("press_home", "Return to Android Home screen.", emptyMap(), emptyList()))

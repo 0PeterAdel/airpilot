@@ -121,10 +121,18 @@ object InstantCommands {
         val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
         if (text.isEmpty() || text.length > 90 || asksForInstructions(text) || refersToScreen(text)) return null
 
+        val sized = Regex("""^(?:scroll(?: down)?|انزل|اسكرول|سكرول)\s+(large|big|كبير|كتير|small|شوية|[0-9]{1,2}\s*[%٪])$""",
+            RegexOption.IGNORE_CASE).matchEntire(normalizeDigits(text))
+        if (sized != null) {
+            val size = sized.groupValues[1].lowercase()
+            val percent = size.takeWhile { it.isDigit() }.toIntOrNull()
+            if (percent == 0) return null
+            return listOf(ScrollPlanner.plan("down", if (size in setOf("small", "شوية")) "small" else "large", percent ?: 0))
+        }
         // Direct device & settings shortcuts (evaluated before generic open_app)
         matchRepeatedScroll(text)?.let { return listOf(it) }
         when {
-            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe.scroll("down", small = text.endsWith("شوية")))
+            SCROLL_DOWN.matches(text) -> return listOf(ScrollPlanner.plan("down", if (text.endsWith("شوية")) "small" else "auto"))
             SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe.scroll("up", small = text.endsWith("شوية")))
             GO_BACK.matches(text) -> return listOf(AgentAction.PressKey("back"))
             GO_HOME.matches(text) -> return listOf(AgentAction.PressKey("home"))

@@ -6,6 +6,7 @@ package io.airpilot.android
 
 import io.airpilot.android.agent.ActionParser
 import io.airpilot.android.agent.AgentAction
+import io.airpilot.android.agent.ScrollPlanner
 import io.airpilot.android.agent.InstantCommands
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -102,7 +103,7 @@ class ActionParserAndInstantTest {
             "scroll",
             JSONObject().put("direction", "down").put("count", 5),
         )
-        assertEquals(AgentAction.Swipe(500.0, 610.0, 500.0, 390.0, 260L, count = 5, measured = true), five)
+        assertEquals(ScrollPlanner.plan("down", "auto", count = 5), five)
 
         val clampedHigh = ActionParser.parseToolCall(
             "scroll",
