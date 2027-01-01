@@ -1,0 +1,51 @@
+{
+  "name": "airpilot-root-mcp-bridge",
+  "display_name": "Root MCP + ngrok Bridge",
+  "version": "1.6.0-beta.10",
+  "enabled": false,
+  "root_broker_mode": "su_c",
+  "supported_broker_modes": [
+    "su_c",
+    "shizuku_fallback"
+  ],
+  "ngrok_port": 4040,
+  "max_payload_bytes": 4194304,
+  "audit_log_path": "files/root_mcp_audit.jsonl",
+  "transport": {
+    "bind": "127.0.0.1",
+    "port": 8765,
+    "auth": "bearer_and_oauth2_pkce",
+    "reject_query_token": true,
+    "tunnel": "ngrok",
+    "endpoints": {
+      "health": "/health",
+      "mcp": "/mcp",
+      "sse": "/sse",
+      "tools": "/tools",
+      "tools_call": "/tools/call",
+      "oauth_protected_resource": "/.well-known/oauth-protected-resource",
+      "oauth_authorization_server": "/.well-known/oauth-authorization-server",
+      "oauth_register": "/oauth/register",
+      "oauth_authorize": "/oauth/authorize",
+      "oauth_token": "/oauth/token"
+    }
+  },
+  "root": {
+    "requires_toggle": true,
+    "broker": "su -c",
+    "max_timeout_sec": 120,
+    "destructive_guardrails": true,
+    "audit_log": true,
+    "sha256_integrity": true
+  },
+  "tools": [
+    "health",
+    "device.shell_su",
+    "device.fs_list",
+    "device.fs_read",
+    "device.fs_write",
+    "device.screen_capture",
+    "device.screen_stream",
+    "device.input_control"
+  ]
+}

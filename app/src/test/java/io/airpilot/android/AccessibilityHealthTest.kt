@@ -74,8 +74,8 @@ class AccessibilityHealthTest {
     }
 
     @Test
-    fun `shouldExcludeFromRecents protects Home only when standby is enabled and not leaving for external flow`() {
-        assertTrue(
+    fun `shouldExcludeFromRecents keeps app visible by default unless explicitly opted in`() {
+        assertFalse(
             AccessibilityHealth.shouldExcludeFromRecents(
                 setupComplete = true,
                 isHomeStage = true,
@@ -83,11 +83,21 @@ class AccessibilityHealthTest {
                 leavingForExternalFlow = false,
             ),
         )
+        assertTrue(
+            AccessibilityHealth.shouldExcludeFromRecents(
+                setupComplete = true,
+                isHomeStage = true,
+                alwaysReadyKeepAlive = true,
+                leavingForExternalFlow = false,
+                hideFromRecentsOptIn = true,
+            ),
+        )
         assertFalse(
             AccessibilityHealth.shouldExcludeFromRecents(
                 setupComplete = false,
                 isHomeStage = true,
                 alwaysReadyKeepAlive = true,
+                hideFromRecentsOptIn = true,
             ),
         )
         assertFalse(
@@ -95,6 +105,7 @@ class AccessibilityHealthTest {
                 setupComplete = true,
                 isHomeStage = false,
                 alwaysReadyKeepAlive = true,
+                hideFromRecentsOptIn = true,
             ),
         )
         assertFalse(
@@ -102,6 +113,7 @@ class AccessibilityHealthTest {
                 setupComplete = true,
                 isHomeStage = true,
                 alwaysReadyKeepAlive = false,
+                hideFromRecentsOptIn = true,
             ),
         )
         assertFalse(
@@ -110,6 +122,7 @@ class AccessibilityHealthTest {
                 isHomeStage = true,
                 alwaysReadyKeepAlive = true,
                 leavingForExternalFlow = true,
+                hideFromRecentsOptIn = true,
             ),
         )
     }

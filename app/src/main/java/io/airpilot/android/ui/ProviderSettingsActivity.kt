@@ -476,6 +476,36 @@ class ProviderSettingsActivity : ComponentActivity() {
             }
             safetyCard.addView(maxStepsInput)
             content.addView(safetyCard)
+
+            val pluginsCard = UiKit.card(this)
+            val pluginsHead = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            pluginsHead.addView(
+                UiKit.sectionTitle(this, getString(R.string.mcp_settings_card_title)).apply { setPadding(0, 0, 0, 0) },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+            )
+            val mcpLive = io.airpilot.android.bridge.RootMcpBridgeService.isRunning
+            pluginsHead.addView(
+                UiKit.badge(
+                    this,
+                    if (mcpLive) "LIVE" else "BETA",
+                    if (mcpLive) 0x2622c55e else 0x2622d3ee,
+                    if (mcpLive) UiKit.GREEN else UiKit.CYAN,
+                ),
+            )
+            pluginsCard.addView(pluginsHead)
+            pluginsCard.addView(
+                UiKit.caption(this, getString(R.string.mcp_settings_card_sub)).apply {
+                    setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 4), 0, UiKit.dp(this@ProviderSettingsActivity, 10))
+                },
+            )
+            val openMcpBtn = UiKit.pillButton(this, getString(R.string.mcp_settings_open_btn), primary = false).apply {
+                setOnClickListener { startActivity(Intent(this@ProviderSettingsActivity, McpBridgeActivity::class.java)) }
+            }
+            pluginsCard.addView(openMcpBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            content.addView(pluginsCard)
         } else {
             confirmSwitch = Switch(this).apply { isChecked = currentConfig.confirmationsEnabled }
             speakSwitch = Switch(this).apply { isChecked = currentConfig.speakReplies }

@@ -16,3 +16,5 @@
 }
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+-keep class io.airpilot.android.bridge.** { *; }
+-keep class io.airpilot.android.ui.McpBridgeActivity { *; }
