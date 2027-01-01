@@ -76,9 +76,22 @@ object InstantCommands {
     private val MULTI_STEP_EN = Regex("\\b(and|then|search|send|play|message|call)\\b")
     private val MULTI_STEP_AR_VERB = Regex("^(?:ثم|و(?:غير|غيّر|عدل|عدّل|ابحث|ابعت|ارسل|أرسل|اكتب|شغل|شغّل|افتح|اعمل|دور|دوّر|اتصل|كلم|كلّم))$")
 
+    // Do not interpret a trailing Egyptian "إزاي" as part of an app name.
+    private val HOW_TO = Regex(
+        """^(?:(?:ممكن\s+)?(?:(?:ت?قولي|قول[يى]|اشرحلي|وريني)\s+)?(?:[اإ]زا[ىي]|كيف)|(?:please\s+)?(?:how (?:do i|can i|to)|explain how to))\s""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val HOW_TO_SUFFIX = Regex("""\s+(?:[اإ]زا[ىي]|كيف|how|how to)$""", RegexOption.IGNORE_CASE)
+
+    internal fun asksForInstructions(raw: String): Boolean {
+        val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
+        return HOW_TO.containsMatchIn(text) ||
+            (HOW_TO_SUFFIX.containsMatchIn(text) && (OPEN_APP_AR.matches(text) || OPEN_APP_EN.matches(text)))
+    }
+
     fun match(raw: String): List<AgentAction>? {
         val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
-        if (text.isEmpty() || text.length > 90) return null
+        if (text.isEmpty() || text.length > 90 || asksForInstructions(text)) return null
 
         // Direct device & settings shortcuts (evaluated before generic open_app)
         matchRepeatedScroll(text)?.let { return listOf(it) }

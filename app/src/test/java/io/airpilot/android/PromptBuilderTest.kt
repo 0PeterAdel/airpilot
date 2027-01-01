@@ -21,7 +21,12 @@ class PromptBuilderTest {
             assertTrue(prompt.contains("2–6 words max"))
             assertTrue(prompt.contains("NEVER narrate"))
             assertTrue(prompt.contains("ZERO-HALLUCINATION & VISUAL GROUNDING"))
-            assertTrue(prompt.contains("Offer-to-Act Rule"))
+            assertFalse(prompt.contains("Offer-to-Act Rule"))
+            assertTrue(prompt.contains("Only teach when the user explicitly asks"))
+            assertTrue(prompt.contains("without operating the phone"))
+            assertTrue(prompt.contains("Draft means leave unsent"))
+            assertTrue(prompt.contains("Egyptian Arabic"))
+            assertTrue(prompt.contains("يا جميل"))
             assertTrue(prompt.contains("NEVER"))
             assertTrue(prompt.indexOf("ACTION-FIRST") < prompt.indexOf("Android Navigation Playbook"))
             assertTrue(prompt.contains("open_app"))
@@ -100,5 +105,6 @@ class PromptBuilderTest {
         assertTrue(block.contains("Zero-Prompt Accessibility Capture"))
         assertTrue(block.contains("Google Gemini · gemini-live-1"))
         assertTrue(block.contains("ENABLED"))
+        assertTrue(block.contains("AirPilot confirmations ON"))
     }
 }

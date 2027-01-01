@@ -29,6 +29,7 @@ import io.airpilot.android.R
 import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
+import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.capture.AccessibilityScreenCapturer
@@ -77,6 +78,7 @@ class AgentForegroundService : Service() {
         const val EXTRA_TASK = "task"
         const val EXTRA_STAY_IN_APP = "stay_in_app"
         const val EXTRA_SCHEDULED_TASK_ID = "scheduled_task_id"
+        private const val EXTRA_EVENT_TRIGGER = "event_trigger"
         private const val SESSION_MAX_MS = 10 * 60 * 1000L
         private const val SCHEDULED_SESSION_MAX_MS = 2 * 60 * 1000L
 
@@ -104,6 +106,7 @@ class AgentForegroundService : Service() {
             return Intent(context, AgentForegroundService::class.java)
                 .putExtra(EXTRA_MODE, mode.id)
                 .putExtra(EXTRA_TASK, prompt)
+                .putExtra(EXTRA_EVENT_TRIGGER, true)
                 .putExtra(EXTRA_STAY_IN_APP, true)
         }
 
@@ -222,7 +225,9 @@ class AgentForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val config = ProviderStore(this).load()
+        val scheduledTaskId = intent?.getStringExtra(EXTRA_SCHEDULED_TASK_ID)?.takeIf { it.isNotBlank() }
+        val unattended = scheduledTaskId != null || intent?.getBooleanExtra(EXTRA_EVENT_TRIGGER, false) == true
+        val config = ProviderStore(this).load().forSession(unattended)
         val canUseZeroPrompt = config.useZeroPromptCapture && access.canTakeScreenshotNow()
         if (projection == null && !canUseZeroPrompt) {
             stopSelf()
@@ -231,7 +236,6 @@ class AgentForegroundService : Service() {
         val modeId = intent?.getStringExtra(EXTRA_MODE) ?: config.mode.id
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
         val task = intent?.getStringExtra(EXTRA_TASK).orEmpty().trim()
-        val scheduledTaskId = intent?.getStringExtra(EXTRA_SCHEDULED_TASK_ID)?.takeIf { it.isNotBlank() }
         activeScheduledTaskId = scheduledTaskId
         scheduledStartedAtMs = if (scheduledTaskId != null) System.currentTimeMillis() else 0L
 
@@ -343,6 +347,7 @@ class AgentForegroundService : Service() {
                 modelName = if (mode == SessionMode.GEMINI_LIVE) config.geminiLiveModel else config.visionModel,
                 speedProfile = config.speedProfile.label,
                 memoryEnabled = config.memoryEnabled,
+                confirmationsEnabled = config.confirmationsEnabled,
             )
             val runtimeBlock = PromptBuilder.buildRuntimeContextBlock(runtimeCtx)
 
@@ -387,7 +392,8 @@ class AgentForegroundService : Service() {
                 runtimeContextBlock = runtimeBlock,
             ).also { orchestrator = it }
 
-            val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
+            val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true ||
+                config.stayInCurrentApp || InstantCommands.asksForInstructions(task)
             val preHomeRev = ax.currentUiRevision()
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -546,8 +552,11 @@ class AgentForegroundService : Service() {
                     main.post { ov.announce(text) }
                 }
 
+                private var instructionsOnly = false
+
                 override fun onUserTranscript(text: String, isFinal: Boolean) {
                     val utterance = fastPath.appendChunk(text, isFinal)
+                    instructionsOnly = !isFinal && InstantCommands.asksForInstructions(utterance)
                     if (utterance.isBlank()) return
                     if (isFinal) {
                         brain.onLiveUserUtterance(utterance)
@@ -574,6 +583,7 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onInterrupted() {
+                    instructionsOnly = false
                     fastPathJob?.cancel()
                     fastPath.reset()
                     audioStreamer?.flushPlayback()
@@ -583,6 +593,12 @@ class AgentForegroundService : Service() {
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
                     fastPathJob?.cancel()
+                    if (instructionsOnly) {
+                        val response = JSONObject().put("ok", false)
+                            .put("detail", "Explain how in the user's language without taking action.")
+                        liveTransport?.sendToolResponse(callId, name, response)
+                        return
+                    }
                     fastPath.reset()
                     main.post {
                         ov.setCursorBusy(true)

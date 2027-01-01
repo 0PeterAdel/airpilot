@@ -231,6 +231,7 @@ class AgentOrchestrator(
             return msg
         }
 
+        val instructionsOnly = InstantCommands.asksForInstructions(task)
         val instant = InstantCommands.match(task)
         if (instant != null) {
             onStatus("Instant command…")
@@ -323,6 +324,11 @@ class AgentOrchestrator(
                 return msg
             }
 
+            if (instructionsOnly && plan.actions.any { it !is AgentAction.Done && it !is AgentAction.Say }) {
+                if (step > 1) return "No instructions returned. No action taken."
+                history += "Instructions only. Respond with a done action containing the explanation."
+                continue
+            }
             var turnHadFailure = false
             var lastActionSig = ""
             for (action in plan.actions) {
@@ -506,7 +512,7 @@ class AgentOrchestrator(
         if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
         val target = service.currentTarget()
 
-        // Resolve FindAndTap element before safety evaluation so risky labels still require user confirmation.
+        // Evaluate the actual control label using the current session policy.
         val matchedFindElement = if (action is AgentAction.FindAndTap) {
             val fresh = if (latestElements.isEmpty()) refreshUiElements() else latestElements
             AppLauncher.findBestElement(action.label, fresh)
@@ -721,7 +727,7 @@ class AgentOrchestrator(
                 if (!AirPilotNotificationListener.isEnabled(service)) {
                     return ActionOutcome(
                         false,
-                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        "Notification access unavailable. Use the requested app directly if the target is clear.",
                         mutatesScreen = false,
                     )
                 }
@@ -740,7 +746,7 @@ class AgentOrchestrator(
                 if (!AirPilotNotificationListener.isEnabled(service)) {
                     return ActionOutcome(
                         false,
-                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        "Notification access unavailable. Use the requested app directly if the target is clear.",
                         mutatesScreen = false,
                     )
                 }
@@ -752,7 +758,7 @@ class AgentOrchestrator(
                 if (!AirPilotNotificationListener.isEnabled(service)) {
                     return ActionOutcome(
                         false,
-                        "Notification access is not enabled. Ask the user to enable it in Scheduled Tasks -> By Event.",
+                        "Notification access unavailable. Use the requested app directly if the target is clear.",
                         mutatesScreen = false,
                     )
                 }

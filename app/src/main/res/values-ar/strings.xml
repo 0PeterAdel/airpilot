@@ -72,6 +72,10 @@
     <string name="answer_card_copy">نسخ</string>
     <string name="answer_card_copied">تم النسخ للحافظة</string>
     <string name="answer_card_close">إغلاق بطاقة الإجابة</string>
+    <string name="safety_behavior_title">الأمان والسلوك</string>
+    <string name="setting_direct_actions">التنفيذ المباشر</string>
+    <string name="setting_direct_actions_detail">ينفّذ AirPilot طلباتك أثناء الجلسة دون نافذة تأكيد، بما فيها الإرسال والحذف والدفع وإرسال النماذج. قد لا يمكن التراجع عن بعض الإجراءات. تظل صلاحيات أندرويد وحماية المهام المجدولة سارية.</string>
+    <string name="provider_save_settings">حفظ الإعدادات</string>
     <string name="setting_answer_card">بطاقة إجابة عائمة قابلة للسحب (بدلاً من الشريط المختصر)</string>
     <string name="setting_stay_in_app">البقاء في التطبيق الحالي عند البدء (بدون العودة للرئيسية)</string>
     <string name="setting_zero_prompt_capture">التقاط الشاشة تلقائياً بدون نافذة تأكيد (إمكانية الوصول)</string>

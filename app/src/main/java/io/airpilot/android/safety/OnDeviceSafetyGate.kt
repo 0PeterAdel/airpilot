@@ -9,8 +9,8 @@ import java.text.Normalizer
 
 /**
  * On-device multilingual safety gate (Arabic + English) enforced before every
- * agent action. Guarantees irreversible operations ask for explicit user
- * approval even when running free or local models.
+ * agent action. Direct actions skip optional confirmations only after
+ * protected windows have been excluded.
  */
 object OnDeviceSafetyGate {
     enum class Decision { ALLOW, CONFIRM, DENY }

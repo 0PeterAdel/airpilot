@@ -59,7 +59,7 @@ class AirPilotNotificationListener : NotificationListenerService() {
             val cleanMsg = message.trim()
             if (cleanMsg.isEmpty()) return false to "Reply message cannot be empty."
             val notif = buffer.findByIdOrSender(target)
-                ?: return false to "No active notification matching '$target'."
+                ?: return false to "No unique matching notification. Check the current list and use the exact notification ID."
             val handle = replyHandles[notif.id]
                 ?: return false to "Notification from '${notif.title.ifBlank { notif.appName }}' does not support direct reply."
             return runCatching {
@@ -77,7 +77,7 @@ class AirPilotNotificationListener : NotificationListenerService() {
 
         fun dismiss(target: String): Pair<Boolean, String> {
             val notif = buffer.findByIdOrSender(target)
-                ?: return false to "No active notification matching '$target'."
+                ?: return false to "No unique matching notification. Check the current list and use the exact notification ID."
             val listener = activeListener
                 ?: return false to "Notification listener is disconnected."
             return runCatching {

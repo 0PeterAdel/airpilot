@@ -41,7 +41,7 @@ sealed class AgentAction {
     data class TapAndType(
         val label: String,
         val text: String,
-        val pressEnter: Boolean = true,
+        val pressEnter: Boolean = false,
     ) : AgentAction() {
         override val typeName = "tap_and_type"
     }
@@ -269,7 +269,7 @@ object ActionParser {
                 val label = obj.optString("label", obj.optString("field", "")).trim()
                 val text = obj.optString("text", "")
                 if (label.isNotEmpty() && text.isNotEmpty()) {
-                    AgentAction.TapAndType(label, text, pressEnter = obj.optBoolean("press_enter", true))
+                    AgentAction.TapAndType(label, text, pressEnter = obj.optBoolean("press_enter", false))
                 } else null
             }
             "search_in_app", "in_app_search" -> {
@@ -484,7 +484,7 @@ object ActionParser {
         put(tool("web_search", "Open a Google web search directly in the browser for a query.", mapOf("query" to prop("string", "Search query")), listOf("query")))
         put(tool("open_url", "Open an https:// or http:// web URL directly in the browser.", mapOf("url" to prop("string", "Web URL starting with https:// or http://")), listOf("url")))
         put(tool("find_and_tap", "Find a visible UI element by its text/label (Arabic or English) in the live Accessibility tree and tap its exact center.", mapOf("label" to prop("string", "Visible button/control label"), "long_press" to prop("boolean", "True for long press")), listOf("label")))
-        put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Submit/Enter after typing (default true)")), listOf("label", "text")))
+        put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Default false for drafts. Set true only for a requested submission or search.")), listOf("label", "text")))
         put(tool("search_in_app", "Search inside an app in ONE step (uses instant deep-links for YouTube, Maps, Play Store, Web; opens app + Search bar + types for others). Leave app empty for the current app.", mapOf("app" to prop("string", "Optional app name in English or Arabic"), "query" to prop("string", "Search query")), listOf("query")))
         put(tool("scroll_to_text", "Scroll locally up to max_swipes times until a visible label appears in the UI tree, then optionally tap it — zero extra API round-trips.", mapOf("label" to prop("string", "Target visible label"), "direction" to prop("string", "down, up, left, or right"), "max_swipes" to prop("integer", "Max swipes 1..6 (default 5)"), "tap_when_found" to prop("boolean", "Tap element once found (default true)")), listOf("label")))
         put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("count", prop("integer", "Optional repeat count (1..10) for scroll")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
@@ -510,7 +510,7 @@ object ActionParser {
         put(tool("list_routines", "List all saved offline routines.", emptyMap(), emptyList()))
         put(tool("delete_routine", "Delete a saved routine matching a name or ID.", mapOf("query" to prop("string", "Routine name or ID")), listOf("query")))
         put(tool("list_notifications", "Read active incoming notifications (WhatsApp, Telegram, SMS, Gmail, etc.) from RAM without opening the app. Banking and OTP codes are filtered automatically.", mapOf("app_filter" to prop("string", "Optional app or sender filter")), emptyList()))
-        put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Always triggers a user confirmation if enabled.", mapOf("notification_id" to prop("string", "Notification ID or sender name from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
+        put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Only for an explicit reply request. Use the exact ID from list_notifications.", mapOf("notification_id" to prop("string", "Exact notification ID from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
         put(tool("dismiss_notification", "Dismiss an active notification by ID or sender name.", mapOf("notification_id" to prop("string", "Notification ID or sender name")), listOf("notification_id")))
         put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
     }

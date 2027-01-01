@@ -100,6 +100,10 @@ data class ProviderConfig(
     val useZeroPromptCapture: Boolean = true,
     val assistLaunchesSpotlight: Boolean = false,
 ) {
+    // Keep the stored preference intact when an unattended session uses the same provider.
+    fun forSession(unattended: Boolean): ProviderConfig =
+        if (unattended && !confirmationsEnabled) copy(confirmationsEnabled = true) else this
+
     companion object {
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
 

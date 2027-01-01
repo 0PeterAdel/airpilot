@@ -93,6 +93,8 @@
 - **On-Device Memory &amp; Safety Shield**
   - Private local SQLite database (`airpilot_memory.db`) storing user preferences, distilled **App Playbooks**, and rolling 14-day history — wrapped inside prompt-injection fence delimiters.
   - API keys encrypted with AES-256-GCM in `AndroidKeyStore` (`allowBackup="false"`, `fullBackupContent="false"`). Password fields, OTPs, permission dialogs, and banking apps are automatically excluded.
+  - To skip AirPilot confirmation dialogs during interactive sessions, enable **AI Provider & Models → Safety & behavior → Direct actions** and save. This includes sends, deletions, payments and submissions. Leave it off for a confirmation before risky actions. Android permission dialogs and protected windows are unchanged. Scheduled sessions retain confirmations.
+  - Ask “Send Maryam ‘I’m outside’” to send, “Draft a reply without sending” to leave a draft, or “How do I send a message?” for instructions only.
 - **Clean OLED Interface &amp; Full Arabic (RTL)**
   - Pure `#000000` canvas, luminous AirPilot Orb, full-width searchable Dark OLED bottom sheets, Dynamic-Island floating HUD pill with 1-tap red Stop, 1×1 Home Screen widget, Quick Settings tile, and edge-to-edge Android 11–16 support.
 

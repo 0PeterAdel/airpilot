@@ -103,7 +103,7 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var fallbackNote: TextView
     private lateinit var testStatus: TextView
 
-    private lateinit var confirmSwitch: Switch
+    private lateinit var directActionsSwitch: Switch
     private lateinit var speakSwitch: Switch
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
@@ -368,11 +368,11 @@ class ProviderSettingsActivity : ComponentActivity() {
         // Safety & Behavior (shown outside quick onboarding)
         if (!isOnboarding) {
             val safetyCard = UiKit.card(this)
-            safetyCard.addView(UiKit.sectionTitle(this, "Safety & Behavior"))
-            confirmSwitch = Switch(this).apply {
-                text = "Ask before Send / Delete / Pay / Submit"
+            safetyCard.addView(UiKit.sectionTitle(this, getString(R.string.safety_behavior_title)))
+            directActionsSwitch = Switch(this).apply {
+                text = getString(R.string.setting_direct_actions)
                 setTextColor(UiKit.TEXT)
-                isChecked = currentConfig.confirmationsEnabled
+                isChecked = !currentConfig.confirmationsEnabled
                 setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
             }
             speakSwitch = Switch(this).apply {
@@ -436,7 +436,8 @@ class ProviderSettingsActivity : ComponentActivity() {
                     }
                 }
             }
-            safetyCard.addView(confirmSwitch)
+            safetyCard.addView(directActionsSwitch)
+            safetyCard.addView(UiKit.caption(this, getString(R.string.setting_direct_actions_detail)))
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
@@ -477,7 +478,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             safetyCard.addView(maxStepsInput)
             content.addView(safetyCard)
         } else {
-            confirmSwitch = Switch(this).apply { isChecked = currentConfig.confirmationsEnabled }
+            directActionsSwitch = Switch(this).apply { isChecked = !currentConfig.confirmationsEnabled }
             speakSwitch = Switch(this).apply { isChecked = currentConfig.speakReplies }
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
@@ -490,7 +491,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
-        val saveBtn = UiKit.pillButton(this, if (isOnboarding) getString(R.string.setup_save_provider) else "Save settings", primary = true).apply {
+        val saveBtn = UiKit.pillButton(this, if (isOnboarding) getString(R.string.setup_save_provider) else getString(R.string.provider_save_settings), primary = true).apply {
             setOnClickListener { saveAndExit() }
         }
         content.addView(saveBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -1021,7 +1022,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             geminiLiveModel = currentLiveModel.trim().ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL },
             apiKey = key,
             geminiApiKey = liveKey,
-            confirmationsEnabled = confirmSwitch.isChecked,
+            confirmationsEnabled = !directActionsSwitch.isChecked,
             speakReplies = speakSwitch.isChecked,
             memoryEnabled = memorySwitch.isChecked,
             useAnswerCard = answerCardSwitch.isChecked,
