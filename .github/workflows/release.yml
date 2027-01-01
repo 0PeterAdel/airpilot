@@ -1,4 +1,4 @@
-name: Release APK & AAB
+name: Release APK
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   release-apk:
-    name: Build APK & AAB for Draft Release
+    name: Build & Publish Draft APK Release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -79,7 +79,7 @@ jobs:
             echo "::notice::No AIRPILOT_KEYSTORE_BASE64 secret configured; building debug-signed APK instead of release-signed APK."
           fi
 
-      - name: Run tests and build Android artifacts
+      - name: Run tests and build APK
         env:
           AIRPILOT_KEYSTORE_PASSWORD: ${{ secrets.AIRPILOT_KEYSTORE_PASSWORD }}
           AIRPILOT_KEY_ALIAS: ${{ secrets.AIRPILOT_KEY_ALIAS }}
@@ -89,18 +89,15 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest
           mkdir -p dist
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            ./gradlew --no-daemon lintRelease assembleRelease bundleRelease
+            ./gradlew --no-daemon lintRelease assembleRelease
             cp app/build/outputs/apk/release/app-release.apk dist/AirPilot.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/AirPilot.aab
-            jarsigner -verify dist/AirPilot.aab
-            (cd dist && sha256sum AirPilot.apk AirPilot.aab > SHA256SUMS)
           else
             ./gradlew --no-daemon lintDebug assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk dist/AirPilot-debug.apk
-            (cd dist && sha256sum AirPilot-debug.apk > SHA256SUMS)
           fi
+          (cd dist && sha256sum *.apk > SHA256SUMS)
 
-      - name: Upload Android release artifacts
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: AirPilot-release-artifacts
@@ -114,16 +111,10 @@ jobs:
           TAG: ${{ steps.release_meta.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
-              echo "::error::Refusing to overwrite a published release: $TAG"
-              exit 1
-            fi
             gh release upload "$TAG" dist/* --clobber
           else
-            release_flags=(--draft --latest=false)
-            if [[ "$TAG" == *-* ]]; then release_flags+=(--prerelease); fi
             gh release create "$TAG" dist/* \
-              "${release_flags[@]}" \
+              --draft \
               --title "AirPilot $TAG" \
               --generate-notes
           fi
