@@ -5,12 +5,14 @@
 package io.airpilot.android.ui
 
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -138,7 +140,7 @@ class RoutinesActivity : ComponentActivity() {
         }
         header.addView(UiKit.backButton(this) { finish() })
         header.addView(
-            UiKit.pageTitle(this, getString(R.string.routines_title)).apply {
+            UiKit.pageTitle(this, getString(R.string.menu_automation)).apply {
                 textSize = 21f
                 setPadding(
                     UiKit.dp(this@RoutinesActivity, 12),
@@ -162,9 +164,10 @@ class RoutinesActivity : ComponentActivity() {
             setPadding(UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 6), UiKit.dp(this@RoutinesActivity, 12), UiKit.dp(this@RoutinesActivity, 6))
             setOnClickListener { showImportRecipeDialog() }
         }
-        header.addView(
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(
             importBtn,
-            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 marginEnd = UiKit.dp(this@RoutinesActivity, 6)
             },
         )
@@ -179,8 +182,12 @@ class RoutinesActivity : ComponentActivity() {
             )
             setOnClickListener { showAiRoutineBuilderDialog() }
         }
-        header.addView(addBtn)
+        actions.addView(addBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         content.addView(header)
+        content.addView(automationTabs())
+        content.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            bottomMargin = UiKit.dp(this@RoutinesActivity, 12)
+        })
 
         content.addView(
             UiKit.caption(this, getString(R.string.routines_subtitle)).apply {
@@ -540,7 +547,15 @@ class RoutinesActivity : ComponentActivity() {
         ).apply {
             textSize = 12.5f
             minHeight = UiKit.dp(this@RoutinesActivity, 36)
-            setOnClickListener { scheduleRoutineDaily(routine) }
+            setOnClickListener {
+                TimePickerDialog(this@RoutinesActivity, { _, hour, minute ->
+                    scheduleRoutineDaily(routine, hour, minute)
+                }, 8, 0, DateFormat.is24HourFormat(this@RoutinesActivity)).apply {
+                    setTitle(getString(R.string.routine_daily_time))
+                    setIcon(R.drawable.ic_menu_schedule)
+                    show()
+                }
+            }
         }
         actions.addView(
             schedBtn,
@@ -750,21 +765,28 @@ class RoutinesActivity : ComponentActivity() {
         }
     }
 
-    private fun scheduleRoutineDaily(routine: SavedRoutine) {
-        val taskDb = ScheduledTaskDatabase(this)
+    private fun scheduleRoutineDaily(routine: SavedRoutine, hour: Int, minute: Int) {
         val base = ScheduledTask(
             title = "${routine.emoji} ${routine.name}",
             prompt = "routine:${routine.name}",
             scheduleType = ScheduleType.DAILY,
-            hourOfDay = 8,
-            minuteOfHour = 0,
+            hourOfDay = hour,
+            minuteOfHour = minute,
             lockPolicy = LockPolicy.RUN_ON_UNLOCK,
         )
         val saved = base.copy(triggerAtMs = ScheduleCalculator.computeNextTriggerMs(base, System.currentTimeMillis()))
-        taskDb.upsert(saved)
-        TaskScheduler.scheduleTask(this, saved)
-        Toast.makeText(this, getString(R.string.routines_scheduled_toast, routine.name), Toast.LENGTH_SHORT).show()
-        startActivity(Intent(this, ScheduledTasksActivity::class.java))
+        ScheduledTaskDatabase(this).use { db ->
+            db.upsert(saved)
+            if (!TaskScheduler.scheduleTask(this, saved)) {
+                db.upsert(saved.copy(enabled = false))
+                Toast.makeText(this, R.string.routine_schedule_failed, Toast.LENGTH_LONG).show()
+                switchAutomationTab(ScheduledTasksActivity::class.java)
+                return
+            }
+        }
+        val time = DateFormat.getTimeFormat(this).format(java.util.Date(saved.triggerAtMs))
+        Toast.makeText(this, getString(R.string.routines_scheduled_toast, routine.name, time), Toast.LENGTH_SHORT).show()
+        switchAutomationTab(ScheduledTasksActivity::class.java)
     }
 
     private fun showAiRoutineBuilderDialog(initialDraft: SavedRoutine? = null) {

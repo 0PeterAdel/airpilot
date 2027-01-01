@@ -220,7 +220,7 @@ class ScheduledTasksActivity : ComponentActivity() {
         }
         header.addView(UiKit.backButton(this) { finish() })
         header.addView(
-            UiKit.pageTitle(this, getString(R.string.sched_title)).apply {
+            UiKit.pageTitle(this, getString(R.string.menu_automation)).apply {
                 textSize = 21f
                 setPadding(
                     UiKit.dp(this@ScheduledTasksActivity, 12),
@@ -248,8 +248,11 @@ class ScheduledTasksActivity : ComponentActivity() {
                 if (showingEventsTab) showCreateTriggerDialog() else showCreateTaskDialog()
             }
         }
-        header.addView(addBtn)
         content.addView(header)
+        content.addView(automationTabs())
+        content.addView(addBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            bottomMargin = UiKit.dp(this@ScheduledTasksActivity, 12)
+        })
 
         content.addView(
             UiKit.caption(this, getString(R.string.sched_subtitle)).apply {

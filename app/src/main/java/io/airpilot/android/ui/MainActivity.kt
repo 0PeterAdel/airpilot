@@ -25,14 +25,15 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.OvershootInterpolator
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import io.airpilot.android.R
 import io.airpilot.android.accessibility.AccessibilityHealth
@@ -62,7 +63,7 @@ import rikka.shizuku.Shizuku
 
 /**
  * AirPilot v2 main activity:
- * - Pure OLED onboarding (Welcome -> Provider -> Access -> Home)
+ * - Pure OLED onboarding (Provider -> App info (Android 13+) -> Accessibility -> Optional battery settings)
  * - Clean Home Launchpad launching Gemini Live Voice + Screen directly from the 204dp Orb
  * - Sleek Dark OLED connected-provider switcher pill when more than one provider key is linked
  * - Dark OLED bottom sheets for overflow options and dialogs (zero stock light popups)
@@ -74,7 +75,9 @@ class MainActivity : ComponentActivity() {
         private const val GITHUB_URL = "https://github.com/0PeterAdel/airpilot"
     }
 
-    private enum class Stage { WELCOME, ACCESS, HOME }
+    private val setupBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = backFromSetup()
+    }
 
     private lateinit var store: ProviderStore
     private lateinit var updateManager: AppUpdateManager
@@ -83,8 +86,9 @@ class MainActivity : ComponentActivity() {
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var updateDialog: MandatoryUpdateDialog? = null
 
-    private var currentStage = Stage.HOME
+    private var currentStage = SetupStage.HOME
     private var triedAccessibility = false
+    private var restrictedBeforeAppInfo = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var axCheckStartedAtMs = 0L
     private var pendingStartAfterReconnect = false
@@ -102,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this, "Shizuku auto-reconnect enabled", Toast.LENGTH_SHORT).show()
                     if (currentAccessibilityState() == AccessibilityState.KILLED_BY_SYSTEM) {
                         attemptAutoSelfHeal(startAfter = false)
-                    } else if (currentStage == Stage.HOME) {
+                    } else if (currentStage == SetupStage.HOME) {
                         refreshHome()
                     }
                 } else {
@@ -114,7 +118,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val reconnectRecheckRunnable = Runnable {
-        if (currentStage == Stage.HOME) {
+        if (currentStage == SetupStage.HOME) {
             refreshHome()
         }
         if (pendingStartAfterReconnect) {
@@ -133,15 +137,16 @@ class MainActivity : ComponentActivity() {
                 mainHandler.removeCallbacks(reconnectRecheckRunnable)
                 val shouldStart = pendingStartAfterReconnect
                 pendingStartAfterReconnect = false
-                if (currentStage == Stage.ACCESS) {
-                    showStage(finishOnboarding())
-                } else if (currentStage == Stage.HOME) {
-                    refreshHome()
+                val next = currentStage.onControlsChanged(connected = true)
+                when {
+                    next != currentStage -> showStage(next)
+                    canFinishSetup(currentStage) -> finishOnboarding()
+                    currentStage == SetupStage.HOME -> refreshHome()
                 }
                 if (shouldStart) {
                     beginLiveSession()
                 }
-            } else if (currentStage == Stage.HOME) {
+            } else if (currentStage == SetupStage.HOME) {
                 axCheckStartedAtMs = SystemClock.elapsedRealtime()
                 refreshHome()
             }
@@ -160,11 +165,7 @@ class MainActivity : ComponentActivity() {
     private var homeMoreBtn: ImageButton? = null
 
     private val providerSetupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (!store.isSetupComplete()) {
-            showStage(if (ControlAccessibilityService.instance == null) Stage.ACCESS else finishOnboarding())
-        } else {
-            refreshHome()
-        }
+        if (it.resultCode == RESULT_OK) startControlsSetup()
     }
 
     private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -231,8 +232,11 @@ class MainActivity : ComponentActivity() {
         KeepAliveService.sync(this)
         AppLauncher.warmCacheAsync(applicationContext)
 
-        val initial = if (!store.isSetupComplete()) Stage.WELCOME else Stage.HOME
-        showStage(initial)
+        onBackPressedDispatcher.addCallback(this, setupBack)
+        val restored = SetupStage.entries.firstOrNull { it.name == savedInstanceState?.getString("setup_stage") }
+        triedAccessibility = savedInstanceState?.getBoolean("tried_accessibility") == true
+        restrictedBeforeAppInfo = savedInstanceState?.getBoolean("restricted_before_app_info") == true
+        showStage(restored ?: if (store.isSetupComplete()) SetupStage.HOME else SetupStage.WELCOME)
 
         if (handleRoutineImportIntent(intent)) {
             triggerUpdateCheck(force = true)
@@ -241,7 +245,7 @@ class MainActivity : ComponentActivity() {
         val cachedUpdate = updateManager.loadPendingUpdate(AppUpdateManager.installedVersionName(this))
         if (cachedUpdate != null) {
             showMandatoryUpdate(cachedUpdate)
-        } else if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == Stage.HOME) {
+        } else if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true && currentStage == SetupStage.HOME) {
             pendingStayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true
             beginLiveSession()
         }
@@ -256,7 +260,7 @@ class MainActivity : ComponentActivity() {
             showMandatoryUpdate(cachedUpdate)
             return
         }
-        if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && currentStage == Stage.HOME) {
+        if (intent.getBooleanExtra(EXTRA_AUTO_START, false) && currentStage == SetupStage.HOME) {
             pendingStayInApp = intent.getBooleanExtra(EXTRA_STAY_IN_APP, false)
             beginLiveSession()
         }
@@ -298,14 +302,17 @@ class MainActivity : ComponentActivity() {
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
         leavingForExternalFlow = false
         syncRecentsShield()
-        if (currentStage == Stage.ACCESS) {
-            if (ControlAccessibilityService.instance != null) {
-                showStage(finishOnboarding())
-            } else if (triedAccessibility) {
-                showStage(Stage.ACCESS)
-            }
-        } else if (currentStage == Stage.HOME) {
-            refreshHome()
+        val allowed = if (currentStage == SetupStage.APP_INFO && restrictedBeforeAppInfo) {
+            AccessibilityHealth.restrictedSettingsAllowed(this)
+        } else null
+        val next = currentStage.onControlsChanged(ControlAccessibilityService.instance != null)
+            .onAppInfoReturn(restrictedBeforeAppInfo, allowed)
+        restrictedBeforeAppInfo = false
+        when {
+            next != currentStage -> showStage(next)
+            canFinishSetup(currentStage) -> finishOnboarding()
+            currentStage == SetupStage.ACCESS && triedAccessibility -> showStage(currentStage)
+            currentStage == SetupStage.HOME -> refreshHome()
         }
     }
 
@@ -317,7 +324,7 @@ class MainActivity : ComponentActivity() {
     private fun syncRecentsShield() {
         val exclude = AccessibilityHealth.shouldExcludeFromRecents(
             setupComplete = store.isSetupComplete(),
-            isHomeStage = currentStage == Stage.HOME,
+            isHomeStage = currentStage == SetupStage.HOME,
             alwaysReadyKeepAlive = store.load().alwaysReadyKeepAlive,
             leavingForExternalFlow = leavingForExternalFlow,
         )
@@ -393,39 +400,66 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun finishOnboarding(): Stage {
-        store.setSetupComplete(true)
-        if (AccessibilityHealth.isXiaomiFamily() && !AccessibilityHealth.isIgnoringBatteryOptimizations(this)) {
-            val prefs = getSharedPreferences("airpilot_prefs", MODE_PRIVATE)
-            if (!prefs.getBoolean("hyperos_keep_alive_shown", false)) {
-                prefs.edit().putBoolean("hyperos_keep_alive_shown", true).apply()
-                mainHandler.postDelayed({
-                    if (!isFinishing && !isDestroyed && updateDialog?.isShowing != true) {
-                        showKeepAliveSheet(needsReconnect = false)
-                    }
-                }, 450L)
-            }
-        }
-        return Stage.HOME
+    private fun startControlsSetup() {
+        triedAccessibility = false
+        showStage(
+            SetupStage.afterProvider(
+                Build.VERSION.SDK_INT,
+                connected = ControlAccessibilityService.instance != null,
+                enabledInSettings = AccessibilityHealth.isEnabledInSettings(this),
+            ),
+        )
     }
 
-    private fun showStage(stage: Stage) {
+    private fun finishOnboarding() {
+        store.setSetupComplete(true)
+        showStage(SetupStage.HOME)
+    }
+
+    private fun backFromSetup() {
+        when {
+            currentStage == SetupStage.KEEP_ALIVE -> finishOnboarding()
+            currentStage == SetupStage.ACCESS && Build.VERSION.SDK_INT >= 33 -> showStage(SetupStage.APP_INFO)
+            currentStage == SetupStage.WELCOME || store.isSetupComplete() -> showStage(SetupStage.HOME)
+            else -> showStage(SetupStage.WELCOME)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("setup_stage", currentStage.name)
+        outState.putBoolean("tried_accessibility", triedAccessibility)
+        outState.putBoolean("restricted_before_app_info", restrictedBeforeAppInfo)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun canFinishSetup(stage: SetupStage): Boolean =
+        stage == SetupStage.KEEP_ALIVE && stage.canFinishAutomatically(
+            connected = ControlAccessibilityService.instance != null,
+            batteryExempt = AccessibilityHealth.isIgnoringBatteryOptimizations(this),
+        )
+
+    private fun showStage(stage: SetupStage) {
+        if (canFinishSetup(stage)) {
+            finishOnboarding()
+            return
+        }
         currentStage = stage
-        if (stage == Stage.HOME) leavingForExternalFlow = false
+        setupBack.isEnabled = stage != SetupStage.HOME && (stage != SetupStage.WELCOME || store.isSetupComplete())
+        if (stage == SetupStage.HOME) leavingForExternalFlow = false
         syncRecentsShield()
         stageContainer.removeAllViews()
         val view = when (stage) {
-            Stage.WELCOME -> buildWelcomeView()
-            Stage.ACCESS -> buildAccessView()
-            Stage.HOME -> buildHomeView()
+            SetupStage.WELCOME -> buildWelcomeView()
+            SetupStage.APP_INFO, SetupStage.ACCESS, SetupStage.KEEP_ALIVE -> buildControlsSetup(stage)
+            SetupStage.HOME -> buildHomeView()
         }
         view.alpha = 0f
         stageContainer.addView(view, MATCH_PARENT, MATCH_PARENT)
         view.animate().alpha(1f).setDuration(220L).start()
-        if (stage == Stage.HOME) refreshHome()
+        if (stage == SetupStage.HOME) refreshHome()
     }
 
-    // ─────────────────── Step 1: Welcome Stage ───────────────────
+    // ─────────────────── Step 1: Welcome ───────────────────
 
     private fun buildWelcomeView(): View {
         val col = LinearLayout(this).apply {
@@ -468,7 +502,7 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setPadding(0, UiKit.dp(this@MainActivity, 16), 0, UiKit.dp(this@MainActivity, 6))
             setOnClickListener {
-                showStage(if (ControlAccessibilityService.instance == null) Stage.ACCESS else finishOnboarding())
+                startControlsSetup()
             }
         }
         col.addView(startBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -476,93 +510,87 @@ class MainActivity : ComponentActivity() {
         return col
     }
 
-    // ─────────────────── Step 3: Access / Orbit Stage ───────────────────
-
-    private fun buildAccessView(): View {
-        val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    private fun buildControlsSetup(stage: SetupStage): View {
+        val appInfo = stage == SetupStage.APP_INFO
+        val keepAlive = stage == SetupStage.KEEP_ALIVE
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
         }
-        topRow.addView(
-            UiKit.backButton(this) { showStage(Stage.WELCOME) },
-            LinearLayout.LayoutParams(UiKit.dp(this, 42), UiKit.dp(this, 42)),
-        )
-        col.addView(topRow)
-
-        val showRestrictedGuide = triedAccessibility && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        val headingText = getString(if (showRestrictedGuide) R.string.setup_restricted_title else R.string.setup_access_title)
-        col.addView(
-            UiKit.pageTitle(this, headingText).apply {
-                setPadding(0, UiKit.dp(this@MainActivity, 14), 0, 0)
-            },
-        )
-
-        val stageArt: View = if (showRestrictedGuide) RestrictedSettingsGuideView(this) else AppOrbitView(this)
-        col.addView(
-            stageArt,
-            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
-                topMargin = UiKit.dp(this@MainActivity, 12)
-                bottomMargin = UiKit.dp(this@MainActivity, 12)
-            },
-        )
-
-        val controlsName = getString(R.string.controls_name)
-        val bodyText = when {
-            showRestrictedGuide && isSamsung -> getString(R.string.setup_galaxy_body, controlsName)
-            showRestrictedGuide -> getString(R.string.setup_restricted_body, controlsName)
-            else -> getString(R.string.setup_access_body)
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val size = UiKit.dp(this, 44)
+        header.addView(UiKit.backButton(this, ::backFromSetup), size, size)
+        if (keepAlive) {
+            header.addView(UiKit.badge(this, getString(R.string.setup_optional), 0x2622d3ee, UiKit.CYAN))
         }
-        col.addView(
-            UiKit.caption(this, bodyText).apply {
-                textSize = 14.5f
-                setPadding(0, 0, 0, UiKit.dp(this@MainActivity, 18))
-            },
-        )
+        col.addView(header, MATCH_PARENT, WRAP_CONTENT)
+        val title = when {
+            appInfo -> R.string.setup_restricted_title
+            keepAlive -> R.string.menu_keep_alive
+            else -> R.string.setup_access_title
+        }
+        col.addView(UiKit.pageTitle(this, getString(title)).apply {
+            setPadding(0, UiKit.dp(context, 14), 0, 0)
+        }, MATCH_PARENT, WRAP_CONTENT)
 
-        val primaryBtn: Button = if (showRestrictedGuide) {
-            UiKit.pillButton(this, getString(R.string.open_app_info), primary = true).apply {
-                setOnClickListener { openAppInfo() }
+        val art = SetupGuideView(this, stage)
+        art.minimumHeight = UiKit.dp(this, 208)
+        col.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f).apply {
+            topMargin = UiKit.dp(this@MainActivity, 12)
+            bottomMargin = UiKit.dp(this@MainActivity, 12)
+        })
+        val body = when {
+            appInfo -> getString(R.string.setup_restricted_body)
+            keepAlive -> getString(R.string.setup_battery_body)
+            else -> getString(R.string.setup_access_body, getString(R.string.controls_name))
+        }
+        col.addView(UiKit.caption(this, body).apply { textSize = 15f }, MATCH_PARENT, WRAP_CONTENT)
+
+        fun button(label: Int, primary: Boolean = false, action: () -> Unit) {
+            val view = UiKit.pillButton(this, getString(label), primary).apply {
+                setOnClickListener { action() }
             }
-        } else {
-            UiKit.pillButton(this, getString(R.string.open_accessibility), primary = true).apply {
-                setOnClickListener {
-                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
+            col.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = UiKit.dp(this@MainActivity, 10)
+            })
+        }
+        when {
+            appInfo -> {
+                button(R.string.open_app_info, true) {
+                    restrictedBeforeAppInfo = AccessibilityHealth.restrictedSettingsAllowed(this) == false
+                    openAppInfo()
+                }
+                button(R.string.setup_next) { showStage(SetupStage.ACCESS) }
+            }
+            keepAlive -> {
+                button(R.string.setup_battery_open, true) { openBatterySettings() }
+                button(R.string.setup_more_options) { showKeepAliveSheet(needsReconnect = false) }
+                button(R.string.setup_next) { finishOnboarding() }
+            }
+            else -> {
+                button(R.string.open_accessibility, true) {
+                    DarkSheets.showAccessibilityDisclosure(this) {
                         triedAccessibility = true
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 }
-            }
-        }
-        col.addView(primaryBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
-        val secondaryBtn = UiKit.pillButton(
-            this,
-            if (showRestrictedGuide) getString(R.string.open_accessibility) else getString(R.string.skip_for_now),
-            primary = false,
-        ).apply {
-            setOnClickListener {
-                if (showRestrictedGuide) {
-                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    }
-                } else {
-                    showStage(finishOnboarding())
+                // Some phones only show the restricted settings option after the first attempt.
+                if (triedAccessibility && Build.VERSION.SDK_INT >= 33) {
+                    button(R.string.setup_blocked) { showStage(SetupStage.APP_INFO) }
                 }
+                button(R.string.skip_for_now) { finishOnboarding() }
             }
         }
-        col.addView(
-            secondaryBtn,
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = UiKit.dp(this@MainActivity, 10)
-            },
-        )
-        return col
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(col, MATCH_PARENT, WRAP_CONTENT)
+        }
     }
 
-    // ─────────────────── Step 4: Home Launchpad ───────────────────
+    private fun openBatterySettings() {
+        runCatching { startActivity(AccessibilityHealth.buildBatteryUnrestrictedIntent(this)) }
+            .onFailure { openAppInfo() }
+    }
 
     private fun buildHomeView(): View {
         val frame = FrameLayout(this)
@@ -863,29 +891,29 @@ class MainActivity : ComponentActivity() {
 
     private fun showOverflowMenu() {
         val currentVer = AppUpdateManager.installedVersionName(this)
-        val hero = DarkSheets.GridOption(
-            id = "providers",
-            iconRes = R.drawable.ic_key,
-            title = getString(R.string.menu_providers),
-            subtitle = "Keys, OAuth & models",
-            accentColor = UiKit.CYAN,
+        val status = currentAccessibilityState()
+        val statusLabel = when (status) {
+            AccessibilityState.CONNECTED -> R.string.menu_controls_active
+            AccessibilityState.DISABLED -> R.string.menu_controls_disabled
+            AccessibilityState.RECONNECTING -> R.string.home_reconnecting_accessibility
+            AccessibilityState.KILLED_BY_SYSTEM -> R.string.menu_controls_paused
+        }
+        fun item(id: String, icon: Int, title: Int, subtitle: Int, color: Int) =
+            DarkSheets.GridOption(id, icon, getString(title), getString(subtitle), color)
+
+        val highlights = listOf(
+            item("providers", R.drawable.ic_key, R.string.menu_providers, R.string.menu_provider_hint, UiKit.CYAN),
+            item("wake", R.drawable.ic_mic, R.string.menu_wake_word, R.string.menu_wake_hint, 0xff60a5fa.toInt()),
+            item("keep_alive", R.drawable.ic_menu_shield, R.string.menu_keep_alive, statusLabel, 0xff34d399.toInt()),
         )
-        val secondaryHero = DarkSheets.GridOption(
-            id = "wake",
-            iconRes = R.drawable.ic_mic,
-            title = getString(R.string.menu_wake_word),
-            subtitle = "Offline custom phrase & Voice Match",
-            accentColor = 0xff60a5fa.toInt(),
-        )
+        val muted = 0xff94a3b8.toInt()
         val gridItems = listOf(
-            DarkSheets.GridOption("copilot", R.drawable.ic_spark, getString(R.string.menu_copilot), "Silent bar", UiKit.CYAN),
-            DarkSheets.GridOption("routines", R.drawable.ic_menu_routines, getString(R.string.menu_routines), "AI & Record", UiKit.GREEN),
-            DarkSheets.GridOption("tasks", R.drawable.ic_menu_schedule, getString(R.string.menu_scheduled_tasks), "Auto schedule", UiKit.AMBER),
-            DarkSheets.GridOption("memory", R.drawable.ic_menu_memory, getString(R.string.menu_memory), "Playbooks", 0xffa78bfa.toInt()),
-            DarkSheets.GridOption("keep_alive", R.drawable.ic_menu_shield, getString(R.string.menu_keep_alive), "Stay active", 0xff34d399.toInt()),
-            DarkSheets.GridOption("mcp", R.drawable.ic_menu_mcp, getString(R.string.menu_mcp), "SOON", 0xff64748b.toInt()),
-            DarkSheets.GridOption("widget", R.drawable.ic_menu_widget, getString(R.string.menu_widget), "1×1 launcher", 0xff94a3b8.toInt()),
-            DarkSheets.GridOption("replay", R.drawable.ic_menu_replay, getString(R.string.menu_replay_setup), "Setup guide", 0xff94a3b8.toInt()),
+            item("copilot", R.drawable.ic_spark, R.string.menu_copilot, R.string.menu_screen_hint, UiKit.CYAN),
+            item("routines", R.drawable.ic_menu_routines, R.string.menu_automation, R.string.menu_tasks_hint, UiKit.GREEN),
+            item("memory", R.drawable.ic_menu_memory, R.string.menu_memory, R.string.menu_memory_hint, 0xffa78bfa.toInt()),
+            item("widget", R.drawable.ic_menu_widget, R.string.menu_widget, R.string.menu_widget_hint, muted),
+            item("replay", R.drawable.ic_menu_replay, R.string.menu_replay_setup, R.string.menu_replay_hint, muted),
+            item("mcp", R.drawable.ic_menu_mcp, R.string.menu_mcp, R.string.menu_soon, 0xff64748b.toInt()),
         )
         val footerItems = listOf(
             DarkSheets.GridOption("check_update", R.drawable.ic_menu_update, "v$currentVer"),
@@ -895,10 +923,9 @@ class MainActivity : ComponentActivity() {
         DarkSheets.showGridMenuSheet(
             this,
             getString(R.string.app_name),
-            hero,
+            highlights,
             gridItems,
             footerItems,
-            secondaryHero = secondaryHero,
         ) { id ->
             when (id) {
                 "privacy" -> runCatching {
@@ -910,11 +937,10 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(this, SpotlightCopilotActivity::class.java))
                 }
                 "wake" -> startActivity(Intent(this, WakeWordSetupActivity::class.java))
-                "tasks" -> startActivity(Intent(this, ScheduledTasksActivity::class.java))
                 "routines" -> startActivity(Intent(this, RoutinesActivity::class.java))
                 "memory" -> startActivity(Intent(this, MemoryActivity::class.java))
                 "mcp" -> Toast.makeText(this, getString(R.string.menu_mcp_soon_toast), Toast.LENGTH_SHORT).show()
-                "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() != AccessibilityState.CONNECTED)
+                "keep_alive" -> showKeepAliveSheet(needsReconnect = currentAccessibilityState() == AccessibilityState.KILLED_BY_SYSTEM)
                 "check_update" -> {
                     Toast.makeText(this, getString(R.string.update_checking), Toast.LENGTH_SHORT).show()
                     triggerUpdateCheck(force = true, notifyUpToDate = true)
@@ -926,7 +952,7 @@ class MainActivity : ComponentActivity() {
                 }
                 "replay" -> {
                     triedAccessibility = false
-                    showStage(Stage.WELCOME)
+                    showStage(SetupStage.WELCOME)
                 }
                 "github" -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL))) }
             }
@@ -974,11 +1000,11 @@ class MainActivity : ComponentActivity() {
             if (ok) {
                 axCheckStartedAtMs = SystemClock.elapsedRealtime()
                 scheduleReconnectRecheckIfNeeded(AccessibilityState.RECONNECTING)
-                if (currentStage == Stage.HOME) refreshHome()
+                if (currentStage == SetupStage.HOME) refreshHome()
             } else {
                 val shouldShowSheet = pendingStartAfterReconnect
                 pendingStartAfterReconnect = false
-                if (currentStage == Stage.HOME) refreshHome()
+                if (currentStage == SetupStage.HOME) refreshHome()
                 if (shouldShowSheet) showAccessibilityRecoverySheet()
             }
         }
@@ -998,7 +1024,15 @@ class MainActivity : ComponentActivity() {
         val controlsName = getString(R.string.controls_name)
 
         val options = buildList {
-            if (needsReconnect || currentAccessibilityState() != AccessibilityState.CONNECTED) {
+            if (currentAccessibilityState() == AccessibilityState.DISABLED) {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "enable",
+                        title = getString(R.string.setup_access_title),
+                        subtitle = getString(R.string.menu_controls_disabled),
+                    ),
+                )
+            } else if (needsReconnect) {
                 add(
                     DarkSheets.SheetOption(
                         id = "reconnect",
@@ -1028,34 +1062,10 @@ class MainActivity : ComponentActivity() {
             )
             add(
                 DarkSheets.SheetOption(
-                    id = "secure_heal",
-                    title = getString(R.string.keep_alive_secure_heal_title),
-                    subtitle = getString(
-                        if (secureHealGranted) R.string.keep_alive_secure_heal_active_sub else R.string.keep_alive_secure_heal_sub,
-                    ),
-                    badge = getString(if (secureHealGranted) R.string.badge_active else R.string.badge_optional_adb),
-                    badgeColor = if (secureHealGranted) UiKit.GREEN else UiKit.CYAN,
-                    badgeBg = if (secureHealGranted) 0x2622c55e else 0x2622d3ee,
-                ),
-            )
-            if (shizukuRunning || cfg.shizukuSelfHeal) {
-                add(
-                    DarkSheets.SheetOption(
-                        id = "shizuku",
-                        title = getString(R.string.keep_alive_shizuku_title),
-                        subtitle = getString(R.string.keep_alive_shizuku_sub),
-                        badge = getString(if (shizukuReady && cfg.shizukuSelfHeal) R.string.badge_active else R.string.badge_fix_now),
-                        badgeColor = if (shizukuReady && cfg.shizukuSelfHeal) UiKit.GREEN else UiKit.CYAN,
-                        badgeBg = if (shizukuReady && cfg.shizukuSelfHeal) 0x2622c55e else 0x2622d3ee,
-                    ),
-                )
-            }
-            add(
-                DarkSheets.SheetOption(
                     id = "battery",
                     title = getString(R.string.keep_alive_battery_title),
                     subtitle = getString(R.string.keep_alive_battery_sub),
-                    badge = getString(if (batteryOk) R.string.badge_enabled else R.string.badge_fix_now),
+                    badge = getString(if (batteryOk) R.string.badge_enabled else R.string.setup_optional),
                     badgeColor = if (batteryOk) UiKit.GREEN else UiKit.AMBER,
                     badgeBg = if (batteryOk) 0x2622c55e else 0x26f59e0b,
                 ),
@@ -1065,7 +1075,7 @@ class MainActivity : ComponentActivity() {
                     id = "app_info",
                     title = getString(R.string.keep_alive_unused_title),
                     subtitle = getString(if (unusedOff) R.string.keep_alive_unused_ok_sub else R.string.keep_alive_unused_sub),
-                    badge = getString(if (unusedOff) R.string.badge_enabled else R.string.badge_fix_now),
+                    badge = getString(if (unusedOff) R.string.badge_enabled else R.string.setup_optional),
                     badgeColor = if (unusedOff) UiKit.GREEN else UiKit.AMBER,
                     badgeBg = if (unusedOff) 0x2622c55e else 0x26f59e0b,
                 ),
@@ -1092,18 +1102,47 @@ class MainActivity : ComponentActivity() {
                     ),
                 )
             }
+            add(
+                DarkSheets.SheetOption(
+                    id = "advanced",
+                    title = getString(R.string.setup_advanced),
+                    subtitle = getString(R.string.setup_advanced_hint),
+                ),
+            )
+        }
+        val advancedOptions = buildList {
+            add(
+                DarkSheets.SheetOption(
+                    id = "secure_heal",
+                    title = getString(R.string.keep_alive_secure_heal_title),
+                    subtitle = getString(
+                        if (secureHealGranted) R.string.keep_alive_secure_heal_active_sub else R.string.keep_alive_secure_heal_sub,
+                    ),
+                    badge = getString(if (secureHealGranted) R.string.badge_active else R.string.badge_optional_adb),
+                    badgeColor = if (secureHealGranted) UiKit.GREEN else UiKit.CYAN,
+                    badgeBg = if (secureHealGranted) 0x2622c55e else 0x2622d3ee,
+                ),
+            )
+            if (shizukuRunning || cfg.shizukuSelfHeal) {
+                add(
+                    DarkSheets.SheetOption(
+                        id = "shizuku",
+                        title = getString(R.string.keep_alive_shizuku_title),
+                        subtitle = getString(R.string.keep_alive_shizuku_sub),
+                        badge = getString(if (shizukuReady && cfg.shizukuSelfHeal) R.string.badge_active else R.string.badge_fix_now),
+                        badgeColor = if (shizukuReady && cfg.shizukuSelfHeal) UiKit.GREEN else UiKit.CYAN,
+                        badgeBg = if (shizukuReady && cfg.shizukuSelfHeal) 0x2622c55e else 0x2622d3ee,
+                    ),
+                )
+            }
         }
 
-        val subtitle = getString(if (needsReconnect) R.string.keep_alive_killed_subtitle else R.string.keep_alive_subtitle)
-        DarkSheets.showPickerSheet(
-            context = this,
-            title = getString(R.string.keep_alive_title),
-            subtitle = subtitle,
-            options = options,
-            selectedId = null,
-            searchable = false,
-        ) { chosen ->
+        fun handleOption(chosen: DarkSheets.SheetOption) {
             when (chosen.id) {
+                "enable" -> startControlsSetup()
+                "advanced" -> DarkSheets.showMenuSheet(
+                    this, getString(R.string.setup_advanced), advancedOptions, ::handleOption,
+                )
                 "reconnect" -> DarkSheets.showAccessibilityDisclosure(this) {
                     runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 }
@@ -1151,14 +1190,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                "battery" -> runCatching { startActivity(AccessibilityHealth.buildBatteryUnrestrictedIntent(this)) }
-                    .onFailure { openAppInfo() }
+                "battery" -> openBatterySettings()
                 "autostart" -> runCatching {
                     startActivity(autostartIntent ?: AccessibilityHealth.buildKeepAliveIntent(this))
                 }.onFailure { openAppInfo() }
                 "recents_lock", "app_info" -> openAppInfo()
             }
         }
+        DarkSheets.showPickerSheet(
+            context = this,
+            title = getString(R.string.keep_alive_title),
+            subtitle = getString(if (needsReconnect) R.string.keep_alive_killed_subtitle else R.string.keep_alive_subtitle),
+            options = options,
+            searchable = false,
+            onSelect = ::handleOption,
+        )
     }
 
     private fun beginLiveSession() {
@@ -1184,11 +1230,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             AccessibilityState.DISABLED -> {
-                DarkSheets.showAccessibilityDisclosure(this) {
-                    triedAccessibility = true
-                    showStage(Stage.ACCESS)
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
+                startControlsSetup()
                 return
             }
         }

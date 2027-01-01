@@ -470,7 +470,7 @@ internal object DarkSheets {
                     setTextColor(UiKit.TEXT)
                     textSize = 15f
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                    maxLines = 1
+                    maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 },
             )
@@ -478,7 +478,7 @@ internal object DarkSheets {
                 col.addView(
                     UiKit.caption(context, opt.subtitle).apply {
                         textSize = 12f
-                        maxLines = 1
+                        maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                     },
                 )
@@ -486,7 +486,7 @@ internal object DarkSheets {
             addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(
                 TextView(context).apply {
-                    text = "›"
+                    text = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) "‹" else "›"
                     setTextColor(opt.accentColor)
                     textSize = 22f
                 },
@@ -498,27 +498,20 @@ internal object DarkSheets {
     fun showGridMenuSheet(
         context: Context,
         title: String,
-        hero: GridOption,
+        highlights: List<GridOption>,
         gridItems: List<GridOption>,
         footerItems: List<GridOption>,
-        secondaryHero: GridOption? = null,
         onSelect: (String) -> Unit,
     ) {
         val dialog = newSheetDialog(context)
         val (shell, body) = sheetShell(context, title)
 
-        // Primary hero card (full width)
-        body.addView(
-            buildHeroBannerCard(context, dialog, hero, onSelect),
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                bottomMargin = UiKit.dp(context, 10)
-            },
-        )
-
-        // Optional secondary full-width banner card (keeps remaining grid symmetrical)
-        if (secondaryHero != null) {
+        // Keep the menu reachable on compact displays and at large font sizes.
+        shell.removeView(body)
+        shell.addView(ScrollView(context).apply { addView(body, MATCH_PARENT, WRAP_CONTENT) }, MATCH_PARENT, WRAP_CONTENT)
+        for (item in highlights) {
             body.addView(
-                buildHeroBannerCard(context, dialog, secondaryHero, onSelect),
+                buildHeroBannerCard(context, dialog, item, onSelect),
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     bottomMargin = UiKit.dp(context, 10)
                 },
@@ -559,7 +552,7 @@ internal object DarkSheets {
                         setTextColor(UiKit.TEXT)
                         textSize = 13f
                         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                        maxLines = 1
+                        maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                     },
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
@@ -571,7 +564,7 @@ internal object DarkSheets {
                             text = opt.subtitle
                             setTextColor(UiKit.MUTED)
                             textSize = 11f
-                            maxLines = 1
+                            maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                             setPadding(0, UiKit.dp(context, 4), 0, 0)
                         },
@@ -579,7 +572,7 @@ internal object DarkSheets {
                 }
                 row.addView(
                     tile,
-                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                    LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
                         if (idx == 0) marginEnd = UiKit.dp(context, 8)
                     },
                 )
@@ -596,12 +589,12 @@ internal object DarkSheets {
         }
 
         // Compact footer vector pills
-        if (footerItems.isNotEmpty()) {
+        for (group in footerItems.chunked(2)) {
             val footer = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, UiKit.dp(context, 4), 0, 0)
             }
-            footerItems.forEachIndexed { idx, opt ->
+            group.forEachIndexed { idx, opt ->
                 val pill = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
@@ -628,13 +621,13 @@ internal object DarkSheets {
                         setTextColor(UiKit.MUTED)
                         textSize = 12f
                         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        maxLines = 1
+                        maxLines = 2
                     },
                 )
                 footer.addView(
                     pill,
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                        if (idx < footerItems.lastIndex) marginEnd = UiKit.dp(context, 8)
+                        if (idx < group.lastIndex) marginEnd = UiKit.dp(context, 8)
                     },
                 )
             }

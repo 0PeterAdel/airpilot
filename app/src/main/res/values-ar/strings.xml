@@ -26,12 +26,11 @@
     <string name="setup_provider_body">سجّل الدخول عبر OpenRouter أو الصق مفتاح Gemini / Groq المجاني أو Ollama المحلي، وسيتم اختيار أفضل وأسرع الموديلات تلقائياً.</string>
 
     <string name="setup_access_title">اسمح بالتحكم في الهاتف</string>
-    <string name="setup_access_body">فعّل «تحكم AirPilot» في إمكانية الوصول ليتمكن من النقر والكتابة نيابة عنك. يمكنك إيقافه في أي لحظة.</string>
+    <string name="setup_access_body">في «إمكانية الوصول»، افتح «التطبيقات المثبّتة» أو «التطبيقات التي تم تنزيلها»، ثم فعّل «%1$s» للسماح بالنقر والكتابة نيابةً عنك. يمكنك إيقافه في أي وقت.</string>
     <string name="open_accessibility">فتح إمكانية الوصول</string>
     <string name="open_app_info">فتح معلومات التطبيق</string>
-    <string name="setup_restricted_title">تفعيل الإعداد المقيّد</string>
-    <string name="setup_restricted_body">يحمي أندرويد التطبيقات المثبّتة يدوياً. داخل معلومات التطبيق اضغط ⋮ ثم السماح بالإعدادات المقيّدة، وبعدها فعّل %1$s.</string>
-    <string name="setup_galaxy_body">على أجهزة Samsung Galaxy افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة، ثم إمكانية الوصول ← التطبيقات المثبّتة ← %1$s.</string>
+    <string name="setup_restricted_title">راجع معلومات التطبيق</string>
+    <string name="setup_restricted_body">في معلومات التطبيق، اضغط على ⋮. إذا كنت تثق بالتطبيق، اختر «السماح بالإعدادات المقيّدة» إن ظهر. ارجع هنا، واضغط «التالي» لو الدليل لسه ظاهر.</string>
 
     <!-- Home -->
     <string name="start">ابدأ</string>
@@ -54,10 +53,10 @@
     <!-- Menu -->
     <string name="menu_providers">مزوّد الذكاء الاصطناعي والموديلات</string>
     <string name="menu_memory">الذاكرة والتعلّم</string>
-    <string name="menu_keep_alive">إبقاء الخدمة نشطة</string>
+    <string name="menu_keep_alive">استمرار التحكم</string>
     <string name="menu_keep_alive_sub">التشغيل التلقائي والبطارية بلا قيود</string>
-    <string name="menu_widget">إضافة الأداة للشاشة الرئيسية</string>
-    <string name="menu_replay_setup">إعادة الإعداد</string>
+    <string name="menu_widget">إضافة أداة</string>
+    <string name="menu_replay_setup">دليل الإعداد</string>
     <string name="menu_github">صفحة المشروع على GitHub</string>
 
     <!-- Guide labels -->
@@ -66,8 +65,8 @@
     <string name="guide_accessibility">إمكانية الوصول</string>
     <string name="guide_installed_apps">التطبيقات المثبّتة</string>
     <string name="guide_off">إيقاف</string>
-    <string name="guide_step_info">إذا كان الخيار مقفلاً</string>
-    <string name="guide_step_access">ثم فعّل AirPilot</string>
+    <string name="guide_step_info">معلومات التطبيق · المزيد</string>
+    <string name="guide_step_access">فعّل تحكم AirPilot</string>
 
     <!-- Answer Card & Assistant opt-in -->
     <string name="answer_card_copy">نسخ</string>
@@ -97,13 +96,13 @@
     <string name="update_failed_prefix">فشل التحديث: %1$s</string>
 
     <!-- HyperOS / MIUI Keep-Alive checklist -->
-    <string name="keep_alive_title">حماية خدمة AirPilot من الإيقاف</string>
+    <string name="keep_alive_title">استمرار التحكم</string>
     <string name="keep_alive_subtitle">امنع زر التنظيف (X) وموفّر البطارية من إيقاف تحكم AirPilot.</string>
     <string name="keep_alive_killed_subtitle">أوقف نظام الهاتف تحكم AirPilot (مثلاً عند ضغط زر التنظيف X). أعد تفعيله أدناه ثم طبّق خطوات الحماية لمنع تكرار المشكلة.</string>
     <string name="keep_alive_reconnect_title">١. إعادة تنشيط تحكم AirPilot</string>
     <string name="keep_alive_reconnect_sub">افتح إمكانية الوصول ← أوقف «%1$s» ثم فعّله مجدداً لإزالة رسالة العطل.</string>
     <string name="keep_alive_battery_title">البطارية: بلا قيود</string>
-    <string name="keep_alive_battery_sub">بضغطة واحدة اسمح لـ AirPilot بالعمل في الخلفية بدون قيود البطارية.</string>
+    <string name="keep_alive_battery_sub">راجع استخدام البطارية في الخلفية. هذا اختياري.</string>
     <string name="keep_alive_autostart_title">التشغيل التلقائي في الخلفية</string>
     <string name="keep_alive_autostart_sub">تأكد من تفعيل AirPilot في التشغيل التلقائي لـ Xiaomi / HyperOS.</string>
     <string name="keep_alive_lock_title">قفل AirPilot في التطبيقات الأخيرة (🔒)</string>
@@ -270,7 +269,7 @@
     <string name="routines_run_btn">تشغيل</string>
     <string name="routines_schedule_btn">جدولة</string>
     <string name="routines_saved_toast">تم حفظ روتين «%1$s»</string>
-    <string name="routines_scheduled_toast">تمت جدولة «%1$s» يومياً الساعة 08:00</string>
+    <string name="routines_scheduled_toast">تمت جدولة «%1$s» يوميًا الساعة %2$s</string>
     <string name="routines_starter_work">وضع الشغل</string>
     <string name="routines_starter_sleep">وضع النوم</string>
     <string name="routines_starter_drive">وضع القيادة</string>
@@ -425,4 +424,32 @@
     <string name="permission_continue">أوافق، متابعة</string>
     <string name="permission_decline">ليس الآن</string>
     <string name="privacy_policy_link">سياسة الخصوصية</string>
+    <string name="setup_next">التالي</string>
+    <string name="setup_blocked">الخيار مقفل؟ راجع معلومات التطبيق</string>
+    <string name="setup_optional">اختياري</string>
+    <string name="setup_battery_body">لاستمرار التحكم في الخلفية، اختر «بلا قيود» أو اسمح باستثناء التطبيق من توفير البطارية. قد يزيد استهلاك الطاقة. اضغط «التالي» للمتابعة دون تغيير الإعدادات.</string>
+    <string name="setup_battery_open">مراجعة إعدادات البطارية</string>
+    <string name="setup_more_options">خيارات أخرى للتشغيل في الخلفية</string>
+    <string name="setup_advanced">خيارات متقدمة</string>
+    <string name="setup_advanced_hint">أدوات استعادة التحكم عبر ADB وShizuku</string>
+    <string name="guide_on">تشغيل</string>
+    <string name="menu_controls_active">التحكم يعمل · خيارات الخلفية</string>
+    <string name="menu_controls_disabled">التحكم متوقف · إعداد التحكم</string>
+    <string name="menu_controls_paused">التحكم متوقف مؤقتًا · إعادة الاتصال</string>
+    <string name="menu_provider_hint">اختر الخدمة وسجّل الدخول</string>
+    <string name="menu_wake_hint">اختر عبارة التنبيه</string>
+    <string name="menu_screen_hint">أوامر سريعة</string>
+    <string name="menu_automation">المهام والروتين</string>
+    <string name="menu_tasks_hint">تسجيل أو جدولة</string>
+    <string name="menu_memory_hint">تخصيص الردود</string>
+    <string name="menu_widget_hint">اختصار على الشاشة</string>
+    <string name="menu_replay_hint">إعادة الخطوات</string>
+    <string name="menu_soon">قريبًا</string>
+    <string name="routine_daily_time">اختر الموعد اليومي</string>
+    <string name="routine_schedule_failed">تم حفظ المهمة متوقفة. حاول تفعيلها مرة أخرى.</string>
+    <string name="setup_save_provider">حفظ ومتابعة</string>
+    <string name="guide_battery_title">تفاصيل استخدام البطارية</string>
+    <string name="guide_battery_saver">توفير البطارية</string>
+    <string name="guide_battery_unrestricted">بلا قيود</string>
+    <string name="guide_step_battery">مثال · اختر «بلا قيود»</string>
 </resources>
