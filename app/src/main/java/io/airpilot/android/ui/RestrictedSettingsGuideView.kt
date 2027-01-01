@@ -11,7 +11,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.os.Build
 import android.view.View
 import android.view.animation.LinearInterpolator
 import io.airpilot.android.R
@@ -20,8 +19,9 @@ import io.airpilot.android.R
  * Compact animated walkthrough showing users how to unlock Restricted Settings
  * and toggle AirPilot Controls in Android / Samsung One UI Accessibility settings.
  */
-internal class RestrictedSettingsGuideView(context: Context) : View(context) {
-    private val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+internal class RestrictedSettingsGuideView(context: Context, private val appInfo: Boolean) : View(context) {
+    constructor(context: Context) : this(context, appInfo = false)
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val metrics = Paint.FontMetrics()
     private val clipPath = Path()
@@ -33,13 +33,14 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
     private val accessLabel = context.getString(R.string.guide_accessibility)
     private val installedLabel = context.getString(R.string.guide_installed_apps)
     private val offLabel = context.getString(R.string.guide_off)
+    private val onLabel = context.getString(R.string.guide_on)
     private val stepInfoCaption = context.getString(R.string.guide_step_info)
     private val stepAccessCaption = context.getString(R.string.guide_step_access)
     private val appIcon = context.getDrawable(R.drawable.ic_cursor)
 
-    private var progress = 0f
-    private val animator = ValueAnimator.ofFloat(0f, 4f).apply {
-        duration = 8_000L
+    private var progress = 1.75f
+    private val animator = ValueAnimator.ofFloat(0f, 2f).apply {
+        duration = 4_000L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
@@ -71,7 +72,7 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val scale = minOf(w / 340f, h / 236f)
-        val step = progress.toInt().coerceIn(0, 3)
+        val step = progress.toInt().coerceIn(0, 1)
         val phase = progress - step
 
         canvas.save()
@@ -84,10 +85,9 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
         canvas.clipPath(clipPath)
         canvas.drawColor(0xff111318.toInt())
 
-        when (step) {
-            0 -> drawAppInfo(canvas, showMenu = false, phase = phase)
-            1 -> drawAppInfo(canvas, showMenu = true, phase = phase)
-            2 -> drawAccessibilityList(canvas, phase = phase)
+        when {
+            appInfo -> drawAppInfo(canvas, showMenu = step == 1, phase = phase)
+            step == 0 -> drawAccessibilityList(canvas, phase = phase)
             else -> drawToggleRow(canvas, phase = phase)
         }
         canvas.restore()
@@ -100,12 +100,11 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
 
         // Bottom caption + step dots
-        val caption = if (step < 2) stepInfoCaption else stepAccessCaption
-        val sub = if (isSamsung && step >= 2) "$caption (Samsung)" else caption
-        drawLabel(canvas, sub, 16f, 224f, 12.5f, 0xffa1a8b3.toInt(), bold = false)
-        for (i in 0 until 4) {
+        val caption = if (appInfo) stepInfoCaption else stepAccessCaption
+        drawLabel(canvas, caption, 16f, 224f, 12.5f, 0xffa1a8b3.toInt(), bold = false)
+        for (i in 0 until 2) {
             paint.color = if (i == step) 0xff22d3ee.toInt() else 0x55a1a8b3
-            canvas.drawCircle(276f + i * 14f, 224f, 3.2f, paint)
+            canvas.drawCircle(302f + i * 14f, 224f, 3.2f, paint)
         }
 
         canvas.restore()
@@ -116,7 +115,7 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
         appIcon?.setBounds(24, 62, 54, 92)
         appIcon?.draw(c)
         drawLabel(c, appName, 68f, 71f, 16f, Color.WHITE, bold = true)
-        drawLabel(c, if (isSamsung) "One UI App info" else "Android App info", 68f, 90f, 12f, 0xffa1a8b3.toInt(), false)
+        drawLabel(c, infoLabel, 68f, 90f, 12f, 0xffa1a8b3.toInt(), false)
 
         if (!showMenu) {
             drawPulse(c, 310f, 28f, phase)
@@ -141,8 +140,8 @@ internal class RestrictedSettingsGuideView(context: Context) : View(context) {
         drawHeader(c, controls, showOverflow = false)
         paint.color = 0xff181c24.toInt()
         c.drawRoundRect(16f, 68f, 324f, 128f, 18f, 18f, paint)
-        drawLabel(c, offLabel, 32f, 98f, 15f, Color.WHITE, bold = false)
         val slide = (phase * 1.4f).coerceIn(0f, 1f)
+        drawLabel(c, if (slide > 0.5f) onLabel else offLabel, 32f, 98f, 15f, Color.WHITE, bold = false)
         val trackColor = if (slide > 0.5f) 0xff3b82f6.toInt() else 0xff4b5563.toInt()
         paint.color = trackColor
         c.drawRoundRect(268f, 86f, 308f, 110f, 12f, 12f, paint)

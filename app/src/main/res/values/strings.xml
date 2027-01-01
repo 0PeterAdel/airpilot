@@ -26,12 +26,11 @@
     <string name="setup_provider_body">Sign in with OpenRouter or paste a free Gemini, Groq, or local Ollama setup. Models are picked automatically.</string>
 
     <string name="setup_access_title">Allow phone control</string>
-    <string name="setup_access_body">Turn on AirPilot Controls in Accessibility so it can tap and type for you. You can stop it at any moment.</string>
+    <string name="setup_access_body">In Accessibility, open Installed apps or Downloaded apps and turn on %1$s. This lets AirPilot tap and type for you. You can turn it off anytime.</string>
     <string name="open_accessibility">Open Accessibility</string>
     <string name="open_app_info">Open App info</string>
-    <string name="setup_restricted_title">Unlock restricted setting</string>
-    <string name="setup_restricted_body">Android protects sideloaded apps. In App info, tap ⋮ and choose Allow restricted settings, then enable %1$s.</string>
-    <string name="setup_galaxy_body">On Samsung Galaxy, open App info → ⋮ → Allow restricted settings, then return to Accessibility → Installed apps → %1$s.</string>
+    <string name="setup_restricted_title">Check App info</string>
+    <string name="setup_restricted_body">Open App info and tap ⋮. If you trust this app, choose Allow restricted settings if available. Return here and tap Next, even if the option is missing.</string>
 
     <!-- Home -->
     <string name="start">Start</string>
@@ -54,10 +53,10 @@
     <!-- Menu -->
     <string name="menu_providers">AI Provider &amp; Models</string>
     <string name="menu_memory">Memory &amp; Learning</string>
-    <string name="menu_keep_alive">Keep Controls alive</string>
+    <string name="menu_keep_alive">Keep Controls Alive</string>
     <string name="menu_keep_alive_sub">Autostart &amp; battery unrestricted</string>
-    <string name="menu_widget">Add Widget to Home</string>
-    <string name="menu_replay_setup">Replay setup</string>
+    <string name="menu_widget">Add Widget</string>
+    <string name="menu_replay_setup">Setup Guide</string>
     <string name="menu_github">GitHub repository</string>
 
     <!-- Guide labels -->
@@ -66,8 +65,8 @@
     <string name="guide_accessibility">Accessibility</string>
     <string name="guide_installed_apps">Installed apps</string>
     <string name="guide_off">Off</string>
-    <string name="guide_step_info">If toggle is blocked</string>
-    <string name="guide_step_access">Then enable AirPilot</string>
+    <string name="guide_step_info">App info · More options</string>
+    <string name="guide_step_access">Turn on AirPilot Controls</string>
 
     <!-- Answer Card & Assistant opt-in -->
     <string name="answer_card_copy">Copy</string>
@@ -97,13 +96,13 @@
     <string name="update_failed_prefix">Update failed: %1$s</string>
 
     <!-- HyperOS / MIUI Keep-Alive checklist -->
-    <string name="keep_alive_title">Keep Controls alive</string>
+    <string name="keep_alive_title">Keep Controls Alive</string>
     <string name="keep_alive_subtitle">Prevent Clear All (X) and battery saver from stopping AirPilot Controls.</string>
     <string name="keep_alive_killed_subtitle">Your phone killed AirPilot Controls (e.g. via Clear All / OneKeyClean). Reconnect below, then apply the protection steps so it does not happen again.</string>
     <string name="keep_alive_reconnect_title">1. Reconnect AirPilot Controls</string>
     <string name="keep_alive_reconnect_sub">Open Accessibility → turn %1$s OFF, then back ON to clear the malfunctioning state.</string>
     <string name="keep_alive_battery_title">Battery: No restrictions</string>
-    <string name="keep_alive_battery_sub">1-tap allow AirPilot to run in the background without sleep restrictions.</string>
+    <string name="keep_alive_battery_sub">Review background battery use. This is optional.</string>
     <string name="keep_alive_autostart_title">Background Autostart</string>
     <string name="keep_alive_autostart_sub">Keep AirPilot enabled in Xiaomi / HyperOS Background autostart.</string>
     <string name="keep_alive_lock_title">Lock AirPilot in Recents (🔒)</string>
@@ -270,7 +269,7 @@
     <string name="routines_run_btn">Run</string>
     <string name="routines_schedule_btn">Schedule</string>
     <string name="routines_saved_toast">Saved routine “%1$s”</string>
-    <string name="routines_scheduled_toast">Scheduled “%1$s” daily at 08:00</string>
+    <string name="routines_scheduled_toast">Scheduled “%1$s” daily at %2$s</string>
     <string name="routines_starter_work">Work Mode</string>
     <string name="routines_starter_sleep">Sleep Mode</string>
     <string name="routines_starter_drive">Drive Mode</string>
@@ -425,4 +424,31 @@
     <string name="permission_continue">I agree, continue</string>
     <string name="permission_decline">Not now</string>
     <string name="privacy_policy_link">Privacy policy</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_blocked">Still restricted? Check App info</string>
+    <string name="setup_optional">Optional</string>
+    <string name="setup_battery_body">Battery saver may pause controls in the background. You can allow unrestricted battery use or keep your current settings. Unrestricted use may drain the battery faster.</string>
+    <string name="setup_battery_allowed">AirPilot is already exempt from Android battery optimization. Other background settings are optional.</string>
+    <string name="setup_battery_open">Review battery settings</string>
+    <string name="setup_more_options">More background options</string>
+    <string name="setup_advanced">Advanced options</string>
+    <string name="setup_advanced_hint">ADB and Shizuku recovery tools</string>
+    <string name="guide_on">On</string>
+    <string name="menu_controls_active">Controls active · Background options</string>
+    <string name="menu_controls_disabled">Controls off · Set up phone control</string>
+    <string name="menu_controls_paused">Controls paused · Reconnect</string>
+    <string name="menu_provider_hint">Choose a service and sign in</string>
+    <string name="menu_wake_hint">Set your activation phrase</string>
+    <string name="menu_screen_hint">Quick commands</string>
+    <string name="menu_automation">Tasks &amp; Routines</string>
+    <string name="menu_tasks_hint">Record or schedule</string>
+    <string name="menu_memory_hint">Personalize replies</string>
+    <string name="menu_widget_hint">Home shortcut</string>
+    <string name="menu_replay_hint">Start again</string>
+    <string name="menu_soon">Coming soon</string>
+    <string name="routine_daily_time">Choose a daily time</string>
+    <string name="routine_schedule_failed">Saved as paused. Try enabling the task again.</string>
+    <string name="setup_save_provider">Save &amp; continue</string>
+    <string name="setup_keep_current">Keep my settings</string>
 </resources>

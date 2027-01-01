@@ -490,7 +490,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
-        val saveBtn = UiKit.pillButton(this, if (isOnboarding) "Save & continue" else "Save settings", primary = true).apply {
+        val saveBtn = UiKit.pillButton(this, if (isOnboarding) getString(R.string.setup_save_provider) else "Save settings", primary = true).apply {
             setOnClickListener { saveAndExit() }
         }
         content.addView(saveBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
