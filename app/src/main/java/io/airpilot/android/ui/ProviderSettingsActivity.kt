@@ -365,16 +365,19 @@ class ProviderSettingsActivity : ComponentActivity() {
         modelsCard.addView(testRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(modelsCard)
 
-        // Safety & Behavior (shown outside quick onboarding)
+        // Show the interactive action policy during setup too, without another dialog.
+        val safetyCard = UiKit.card(this)
+        safetyCard.addView(UiKit.sectionTitle(this, getString(R.string.safety_behavior_title)))
+        directActionsSwitch = Switch(this).apply {
+            text = getString(R.string.setting_direct_actions)
+            setTextColor(UiKit.TEXT)
+            isChecked = !currentConfig.confirmationsEnabled
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+        }
+        safetyCard.addView(directActionsSwitch)
+        safetyCard.addView(UiKit.caption(this, getString(R.string.setting_direct_actions_detail)))
+        content.addView(safetyCard)
         if (!isOnboarding) {
-            val safetyCard = UiKit.card(this)
-            safetyCard.addView(UiKit.sectionTitle(this, getString(R.string.safety_behavior_title)))
-            directActionsSwitch = Switch(this).apply {
-                text = getString(R.string.setting_direct_actions)
-                setTextColor(UiKit.TEXT)
-                isChecked = !currentConfig.confirmationsEnabled
-                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
-            }
             speakSwitch = Switch(this).apply {
                 text = "Speak replies aloud (Android TTS)"
                 setTextColor(UiKit.TEXT)
@@ -436,8 +439,6 @@ class ProviderSettingsActivity : ComponentActivity() {
                     }
                 }
             }
-            safetyCard.addView(directActionsSwitch)
-            safetyCard.addView(UiKit.caption(this, getString(R.string.setting_direct_actions_detail)))
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
@@ -476,9 +477,7 @@ class ProviderSettingsActivity : ComponentActivity() {
                 setText(currentConfig.maxSteps.toString())
             }
             safetyCard.addView(maxStepsInput)
-            content.addView(safetyCard)
         } else {
-            directActionsSwitch = Switch(this).apply { isChecked = !currentConfig.confirmationsEnabled }
             speakSwitch = Switch(this).apply { isChecked = currentConfig.speakReplies }
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
