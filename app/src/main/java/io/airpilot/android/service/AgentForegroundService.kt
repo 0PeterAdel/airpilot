@@ -522,8 +522,11 @@ class AgentForegroundService : Service() {
                     }.also { it.start() }
 
                     framePumpJob = scope.launch {
+                        var refreshNetworkAt = 0L
                         while (isActive) {
-                            networkMonitor?.let { nm ->
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now >= refreshNetworkAt) networkMonitor?.let { nm ->
+                                refreshNetworkAt = now + 1000L
                                 nm.refreshFromSystem()
                                 liveTransport?.queueSizeBytes()?.let(nm::recordQueueBytes)
                                 val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
@@ -532,7 +535,7 @@ class AgentForegroundService : Service() {
                             }
                             val suppressIdle = config.speedProfile == SpeedProfile.DATA_SAVER ||
                                 networkMonitor?.isSlowNetwork() == true
-                            if (!suppressIdle) {
+                            if (!suppressIdle && ax.currentTarget() != null) {
                                 liveScreen.sendIdle(cap) { frame ->
                                     liveTransport?.sendScreenFrame(
                                         jpeg = frame.jpeg,
@@ -541,7 +544,9 @@ class AgentForegroundService : Service() {
                                     )
                                 }
                             }
-                            delay(1000L)
+                            // Sample the latest video buffer more often than we transmit. The transport still
+                            // enforces the idle FPS limit, skips unchanged views and prioritizes microphone audio.
+                            delay(if (suppressIdle) 1000L else 250L)
                         }
                     }
                 }
