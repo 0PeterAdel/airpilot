@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
 
     private var currentStage = SetupStage.HOME
     private var triedAccessibility = false
-    private var batteryAllowedAtRender = false
+    private var restrictedBeforeAppInfo = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var axCheckStartedAtMs = 0L
     private var pendingStartAfterReconnect = false
@@ -138,10 +138,10 @@ class MainActivity : ComponentActivity() {
                 val shouldStart = pendingStartAfterReconnect
                 pendingStartAfterReconnect = false
                 val next = currentStage.onControlsChanged(connected = true)
-                if (next != currentStage) {
-                    showStage(next)
-                } else if (currentStage == SetupStage.HOME) {
-                    refreshHome()
+                when {
+                    next != currentStage -> showStage(next)
+                    canFinishSetup(currentStage) -> finishOnboarding()
+                    currentStage == SetupStage.HOME -> refreshHome()
                 }
                 if (shouldStart) {
                     beginLiveSession()
@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, setupBack)
         val restored = SetupStage.entries.firstOrNull { it.name == savedInstanceState?.getString("setup_stage") }
         triedAccessibility = savedInstanceState?.getBoolean("tried_accessibility") == true
+        restrictedBeforeAppInfo = savedInstanceState?.getBoolean("restricted_before_app_info") == true
         showStage(restored ?: if (store.isSetupComplete()) SetupStage.HOME else SetupStage.WELCOME)
 
         if (handleRoutineImportIntent(intent)) {
@@ -301,11 +302,15 @@ class MainActivity : ComponentActivity() {
         axCheckStartedAtMs = SystemClock.elapsedRealtime()
         leavingForExternalFlow = false
         syncRecentsShield()
+        val allowed = if (currentStage == SetupStage.APP_INFO && restrictedBeforeAppInfo) {
+            AccessibilityHealth.restrictedSettingsAllowed(this)
+        } else null
         val next = currentStage.onControlsChanged(ControlAccessibilityService.instance != null)
+            .onAppInfoReturn(restrictedBeforeAppInfo, allowed)
+        restrictedBeforeAppInfo = false
         when {
             next != currentStage -> showStage(next)
-            currentStage == SetupStage.KEEP_ALIVE && batteryAllowedAtRender !=
-                AccessibilityHealth.isIgnoringBatteryOptimizations(this) -> showStage(currentStage)
+            canFinishSetup(currentStage) -> finishOnboarding()
             currentStage == SetupStage.ACCESS && triedAccessibility -> showStage(currentStage)
             currentStage == SetupStage.HOME -> refreshHome()
         }
@@ -423,10 +428,21 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("setup_stage", currentStage.name)
         outState.putBoolean("tried_accessibility", triedAccessibility)
+        outState.putBoolean("restricted_before_app_info", restrictedBeforeAppInfo)
         super.onSaveInstanceState(outState)
     }
 
+    private fun canFinishSetup(stage: SetupStage): Boolean =
+        stage == SetupStage.KEEP_ALIVE && stage.canFinishAutomatically(
+            connected = ControlAccessibilityService.instance != null,
+            batteryExempt = AccessibilityHealth.isIgnoringBatteryOptimizations(this),
+        )
+
     private fun showStage(stage: SetupStage) {
+        if (canFinishSetup(stage)) {
+            finishOnboarding()
+            return
+        }
         currentStage = stage
         setupBack.isEnabled = stage != SetupStage.HOME && (stage != SetupStage.WELCOME || store.isSetupComplete())
         if (stage == SetupStage.HOME) leavingForExternalFlow = false
@@ -497,8 +513,6 @@ class MainActivity : ComponentActivity() {
     private fun buildControlsSetup(stage: SetupStage): View {
         val appInfo = stage == SetupStage.APP_INFO
         val keepAlive = stage == SetupStage.KEEP_ALIVE
-        val batteryAllowed = keepAlive && AccessibilityHealth.isIgnoringBatteryOptimizations(this)
-        batteryAllowedAtRender = batteryAllowed
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -519,19 +533,14 @@ class MainActivity : ComponentActivity() {
             setPadding(0, UiKit.dp(context, 14), 0, 0)
         }, MATCH_PARENT, WRAP_CONTENT)
 
-        val art = when {
-            keepAlive -> AppOrbitView(this)
-            appInfo -> RestrictedSettingsGuideView(this, appInfo = true)
-            else -> RestrictedSettingsGuideView(this)
-        }
-        art.minimumHeight = UiKit.dp(this, if (keepAlive) 150 else 208)
+        val art = SetupGuideView(this, stage)
+        art.minimumHeight = UiKit.dp(this, 208)
         col.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f).apply {
             topMargin = UiKit.dp(this@MainActivity, 12)
             bottomMargin = UiKit.dp(this@MainActivity, 12)
         })
         val body = when {
             appInfo -> getString(R.string.setup_restricted_body)
-            keepAlive && batteryAllowed -> getString(R.string.setup_battery_allowed)
             keepAlive -> getString(R.string.setup_battery_body)
             else -> getString(R.string.setup_access_body, getString(R.string.controls_name))
         }
@@ -547,17 +556,16 @@ class MainActivity : ComponentActivity() {
         }
         when {
             appInfo -> {
-                button(R.string.open_app_info, true) { openAppInfo() }
+                button(R.string.open_app_info, true) {
+                    restrictedBeforeAppInfo = AccessibilityHealth.restrictedSettingsAllowed(this) == false
+                    openAppInfo()
+                }
                 button(R.string.setup_next) { showStage(SetupStage.ACCESS) }
             }
             keepAlive -> {
-                if (!batteryAllowed) {
-                    button(R.string.setup_battery_open, true) { openBatterySettings() }
-                }
+                button(R.string.setup_battery_open, true) { openBatterySettings() }
                 button(R.string.setup_more_options) { showKeepAliveSheet(needsReconnect = false) }
-                button(if (batteryAllowed) R.string.setup_done else R.string.setup_keep_current, batteryAllowed) {
-                    finishOnboarding()
-                }
+                button(R.string.setup_next) { finishOnboarding() }
             }
             else -> {
                 button(R.string.open_accessibility, true) {

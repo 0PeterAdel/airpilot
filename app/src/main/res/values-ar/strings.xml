@@ -30,7 +30,7 @@
     <string name="open_accessibility">فتح إمكانية الوصول</string>
     <string name="open_app_info">فتح معلومات التطبيق</string>
     <string name="setup_restricted_title">راجع معلومات التطبيق</string>
-    <string name="setup_restricted_body">افتح معلومات التطبيق واضغط على ⋮. إذا كنت تثق بالتطبيق، اختر «السماح بالإعدادات المقيّدة» إن ظهر. ارجع هنا واضغط «التالي» حتى لو لم تجد الخيار.</string>
+    <string name="setup_restricted_body">في معلومات التطبيق، اضغط على ⋮. إذا كنت تثق بالتطبيق، اختر «السماح بالإعدادات المقيّدة» إن ظهر. ارجع هنا، واضغط «التالي» لو الدليل لسه ظاهر.</string>
 
     <!-- Home -->
     <string name="start">ابدأ</string>
@@ -425,11 +425,9 @@
     <string name="permission_decline">ليس الآن</string>
     <string name="privacy_policy_link">سياسة الخصوصية</string>
     <string name="setup_next">التالي</string>
-    <string name="setup_done">تم</string>
     <string name="setup_blocked">الخيار مقفل؟ راجع معلومات التطبيق</string>
     <string name="setup_optional">اختياري</string>
-    <string name="setup_battery_body">قد يوقف توفير البطارية التحكم في الخلفية. يمكنك اختيار «بلا قيود» أو الاحتفاظ بالإعدادات الحالية. قد يزيد تشغيل التطبيق في الخلفية من استهلاك البطارية.</string>
-    <string name="setup_battery_allowed">التطبيق مستثنى بالفعل من تحسين البطارية في أندرويد. إعدادات الخلفية الأخرى اختيارية.</string>
+    <string name="setup_battery_body">لاستمرار التحكم في الخلفية، اختر «بلا قيود» أو اسمح باستثناء التطبيق من توفير البطارية. قد يزيد استهلاك الطاقة. اضغط «التالي» للمتابعة دون تغيير الإعدادات.</string>
     <string name="setup_battery_open">مراجعة إعدادات البطارية</string>
     <string name="setup_more_options">خيارات أخرى للتشغيل في الخلفية</string>
     <string name="setup_advanced">خيارات متقدمة</string>
@@ -450,5 +448,8 @@
     <string name="routine_daily_time">اختر الموعد اليومي</string>
     <string name="routine_schedule_failed">تم حفظ المهمة متوقفة. حاول تفعيلها مرة أخرى.</string>
     <string name="setup_save_provider">حفظ ومتابعة</string>
-    <string name="setup_keep_current">الاحتفاظ بإعداداتي</string>
+    <string name="guide_battery_title">تفاصيل استخدام البطارية</string>
+    <string name="guide_battery_saver">توفير البطارية</string>
+    <string name="guide_battery_unrestricted">بلا قيود</string>
+    <string name="guide_step_battery">مثال · اختر «بلا قيود»</string>
 </resources>

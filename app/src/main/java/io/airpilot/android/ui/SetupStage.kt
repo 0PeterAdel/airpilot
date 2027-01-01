@@ -20,4 +20,10 @@ internal enum class SetupStage {
         connected && (this == ACCESS || this == APP_INFO) -> KEEP_ALIVE
         else -> this
     }
+
+    fun onAppInfoReturn(wasRestricted: Boolean, nowAllowed: Boolean?): SetupStage =
+        if (this == APP_INFO && wasRestricted && nowAllowed == true) ACCESS else this
+
+    fun canFinishAutomatically(connected: Boolean, batteryExempt: Boolean): Boolean =
+        this == KEEP_ALIVE && connected && batteryExempt
 }

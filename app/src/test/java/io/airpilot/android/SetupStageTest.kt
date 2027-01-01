@@ -6,6 +6,8 @@ package io.airpilot.android
 
 import io.airpilot.android.ui.SetupStage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupStageTest {
@@ -45,6 +47,33 @@ class SetupStageTest {
     fun lateConnectionDoesNotReopenSetupAfterSkip() {
         for (stage in listOf(SetupStage.WELCOME, SetupStage.KEEP_ALIVE, SetupStage.HOME)) {
             assertEquals(stage, stage.onControlsChanged(connected = true))
+        }
+    }
+
+    @Test
+    fun appInfoAdvancesOnlyAfterAConfirmedChange() {
+        val stage = SetupStage.APP_INFO
+        assertEquals(SetupStage.ACCESS, stage.onAppInfoReturn(wasRestricted = true, nowAllowed = true))
+        assertEquals(stage, stage.onAppInfoReturn(wasRestricted = true, nowAllowed = false))
+        assertEquals(stage, stage.onAppInfoReturn(wasRestricted = true, nowAllowed = null))
+        assertEquals(stage, stage.onAppInfoReturn(wasRestricted = false, nowAllowed = true))
+    }
+
+    @Test
+    fun appInfoResultCannotOverrideAConnectionOrReopenSetup() {
+        val connected = SetupStage.APP_INFO.onControlsChanged(connected = true)
+        assertEquals(SetupStage.KEEP_ALIVE, connected.onAppInfoReturn(wasRestricted = true, nowAllowed = true))
+        assertEquals(SetupStage.HOME, SetupStage.HOME.onAppInfoReturn(wasRestricted = true, nowAllowed = true))
+    }
+
+    @Test
+    fun onlyConnectedAndBatteryExemptControlsCompleteTheBatteryGuide() {
+        val stage = SetupStage.KEEP_ALIVE
+        assertTrue(stage.canFinishAutomatically(connected = true, batteryExempt = true))
+        assertFalse(stage.canFinishAutomatically(connected = true, batteryExempt = false))
+        assertFalse(stage.canFinishAutomatically(connected = false, batteryExempt = true))
+        for (other in SetupStage.entries - stage) {
+            assertFalse(other.canFinishAutomatically(connected = true, batteryExempt = true))
         }
     }
 }

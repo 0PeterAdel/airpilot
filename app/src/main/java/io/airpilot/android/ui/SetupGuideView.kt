@@ -15,12 +15,9 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import io.airpilot.android.R
 
-/**
- * Compact animated walkthrough showing users how to unlock Restricted Settings
- * and toggle AirPilot Controls in Android / Samsung One UI Accessibility settings.
- */
-internal class RestrictedSettingsGuideView(context: Context, private val appInfo: Boolean) : View(context) {
-    constructor(context: Context) : this(context, appInfo = false)
+/** Two-frame illustrations only. The user changes each setting in Android. */
+internal class SetupGuideView(context: Context, private val stage: SetupStage) : View(context) {
+    constructor(context: Context) : this(context, SetupStage.ACCESS)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val metrics = Paint.FontMetrics()
@@ -34,8 +31,16 @@ internal class RestrictedSettingsGuideView(context: Context, private val appInfo
     private val installedLabel = context.getString(R.string.guide_installed_apps)
     private val offLabel = context.getString(R.string.guide_off)
     private val onLabel = context.getString(R.string.guide_on)
-    private val stepInfoCaption = context.getString(R.string.guide_step_info)
-    private val stepAccessCaption = context.getString(R.string.guide_step_access)
+    private val batteryTitle = context.getString(R.string.guide_battery_title)
+    private val saverLabel = context.getString(R.string.guide_battery_saver)
+    private val unrestrictedLabel = context.getString(R.string.guide_battery_unrestricted)
+    private val caption = context.getString(
+        when (stage) {
+            SetupStage.APP_INFO -> R.string.guide_step_info
+            SetupStage.KEEP_ALIVE -> R.string.guide_step_battery
+            else -> R.string.guide_step_access
+        },
+    )
     private val appIcon = context.getDrawable(R.drawable.ic_cursor)
 
     private var progress = 1.75f
@@ -86,7 +91,8 @@ internal class RestrictedSettingsGuideView(context: Context, private val appInfo
         canvas.drawColor(0xff111318.toInt())
 
         when {
-            appInfo -> drawAppInfo(canvas, showMenu = step == 1, phase = phase)
+            stage == SetupStage.KEEP_ALIVE -> drawBattery(canvas, unrestricted = step == 1, phase = phase)
+            stage == SetupStage.APP_INFO -> drawAppInfo(canvas, showMenu = step == 1, phase = phase)
             step == 0 -> drawAccessibilityList(canvas, phase = phase)
             else -> drawToggleRow(canvas, phase = phase)
         }
@@ -100,7 +106,6 @@ internal class RestrictedSettingsGuideView(context: Context, private val appInfo
         paint.style = Paint.Style.FILL
 
         // Bottom caption + step dots
-        val caption = if (appInfo) stepInfoCaption else stepAccessCaption
         drawLabel(canvas, caption, 16f, 224f, 12.5f, 0xffa1a8b3.toInt(), bold = false)
         for (i in 0 until 2) {
             paint.color = if (i == step) 0xff22d3ee.toInt() else 0x55a1a8b3
@@ -125,6 +130,34 @@ internal class RestrictedSettingsGuideView(context: Context, private val appInfo
             drawLabel(c, allowLabel, 142f, 35f, 12.5f, Color.WHITE, false)
             drawPulse(c, 304f, 35f, phase)
         }
+    }
+
+    private fun drawBattery(c: Canvas, unrestricted: Boolean, phase: Float) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val blue = 0xff60a5fa.toInt()
+        val checkX = if (rtl) 43f else 297f
+        val checkY = if (unrestricted) 120f else 169f
+        paint.color = 0xff242424.toInt()
+        c.drawRoundRect(14f, 48f, 326f, 87f, 13f, 13f, paint)
+        c.drawRoundRect(14f, 96f, 326f, 193f, 16f, 16f, paint)
+        val iconX = if (rtl) 284 else 26
+        appIcon?.setBounds(iconX, 54, iconX + 27, 81)
+        appIcon?.draw(c)
+
+        paint.textAlign = if (rtl) Paint.Align.RIGHT else Paint.Align.LEFT
+        val labelX = if (rtl) 310f else 30f
+        drawLabel(c, batteryTitle, labelX, 25f, 17f, Color.WHITE, true)
+        drawLabel(c, appName, if (rtl) 274f else 66f, 68f, 14f, Color.WHITE, true)
+        drawLabel(c, unrestrictedLabel, labelX, 120f, 14f, if (unrestricted) blue else Color.WHITE, true)
+        drawLabel(c, saverLabel, labelX, 169f, 14f, if (unrestricted) Color.WHITE else blue, true)
+        paint.textAlign = Paint.Align.LEFT
+
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 3.2f
+        paint.color = blue
+        c.drawLine(checkX - 7f, checkY, checkX - 2f, checkY + 5f, paint)
+        c.drawLine(checkX - 2f, checkY + 5f, checkX + 8f, checkY - 6f, paint)
+        drawPulse(c, checkX, 120f, phase)
     }
 
     private fun drawAccessibilityList(c: Canvas, phase: Float) {

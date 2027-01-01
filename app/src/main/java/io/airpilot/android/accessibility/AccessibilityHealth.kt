@@ -5,6 +5,7 @@
 package io.airpilot.android.accessibility
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -126,6 +127,28 @@ object AccessibilityHealth {
     fun isXiaomiFamily(manufacturer: String = Build.MANUFACTURER.orEmpty()): Boolean {
         val m = manufacturer.lowercase()
         return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") || m.contains("blackshark")
+    }
+
+    // AOSP uses this operation for the App info menu on Android 13+. It is not
+    // readable on every OS build. Only query our own UID and treat failures as unknown.
+    @Suppress("DEPRECATION")
+    fun restrictedSettingsAllowed(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return null
+        val mode = try {
+            ops.unsafeCheckOpRawNoThrow(
+                "android:access_restricted_settings", context.applicationInfo.uid, context.packageName,
+            )
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return when (mode) {
+            AppOpsManager.MODE_ALLOWED -> true
+            AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> false
+            else -> null
+        }
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean = runCatching {

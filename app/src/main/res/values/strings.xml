@@ -30,7 +30,7 @@
     <string name="open_accessibility">Open Accessibility</string>
     <string name="open_app_info">Open App info</string>
     <string name="setup_restricted_title">Check App info</string>
-    <string name="setup_restricted_body">Open App info and tap ⋮. If you trust this app, choose Allow restricted settings if available. Return here and tap Next, even if the option is missing.</string>
+    <string name="setup_restricted_body">In App info, tap ⋮. If you trust this app, choose Allow restricted settings if available. Return here. If the guide stays open, tap Next.</string>
 
     <!-- Home -->
     <string name="start">Start</string>
@@ -425,11 +425,9 @@
     <string name="permission_decline">Not now</string>
     <string name="privacy_policy_link">Privacy policy</string>
     <string name="setup_next">Next</string>
-    <string name="setup_done">Done</string>
     <string name="setup_blocked">Still restricted? Check App info</string>
     <string name="setup_optional">Optional</string>
-    <string name="setup_battery_body">Battery saver may pause controls in the background. You can allow unrestricted battery use or keep your current settings. Unrestricted use may drain the battery faster.</string>
-    <string name="setup_battery_allowed">AirPilot is already exempt from Android battery optimization. Other background settings are optional.</string>
+    <string name="setup_battery_body">To keep controls available in the background, choose No restrictions or allow the battery exception. This may use more power. Tap Next to continue without changing anything.</string>
     <string name="setup_battery_open">Review battery settings</string>
     <string name="setup_more_options">More background options</string>
     <string name="setup_advanced">Advanced options</string>
@@ -450,5 +448,8 @@
     <string name="routine_daily_time">Choose a daily time</string>
     <string name="routine_schedule_failed">Saved as paused. Try enabling the task again.</string>
     <string name="setup_save_provider">Save &amp; continue</string>
-    <string name="setup_keep_current">Keep my settings</string>
+    <string name="guide_battery_title">Battery usage details</string>
+    <string name="guide_battery_saver">Battery saver</string>
+    <string name="guide_battery_unrestricted">No restrictions</string>
+    <string name="guide_step_battery">Example · Choose No restrictions</string>
 </resources>
