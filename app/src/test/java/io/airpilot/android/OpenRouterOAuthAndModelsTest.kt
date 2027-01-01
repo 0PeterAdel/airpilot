@@ -11,6 +11,7 @@ import io.airpilot.android.providers.Pkce
 import io.airpilot.android.providers.ProviderType
 import io.airpilot.android.providers.ResilientVisionProvider
 import io.airpilot.android.providers.SmartModelSelector
+import io.airpilot.android.providers.SpeedProfile
 import io.airpilot.android.providers.VisionProvider
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -86,10 +87,15 @@ class OpenRouterOAuthAndModelsTest {
             ),
         )
         val picked = SmartModelSelector.select(ProviderType.GEMINI, catalog)
-        assertEquals("gemini-3.5-flash-lite", picked.vision)
+        assertEquals("gemini-3.5-flash", picked.vision)
         assertEquals("gemini-3.5-pro", picked.thinking)
+        for (profile in listOf(SpeedProfile.TURBO, SpeedProfile.DATA_SAVER)) {
+            val fast = SmartModelSelector.select(ProviderType.GEMINI, catalog, profile)
+            assertEquals("gemini-3.5-flash-lite", fast.vision)
+            assertEquals(picked.live, fast.live)
+        }
         assertEquals("gemini-2.5-flash-native-audio-preview-12-2025", picked.live)
-        assertTrue(picked.fallbacks.contains("gemini-3.5-flash"))
+        assertTrue(picked.fallbacks.contains("gemini-3.5-flash-lite"))
         assertFalse(picked.fallbacks.contains("gemini-embedding-001"))
     }
 
@@ -108,11 +114,13 @@ class OpenRouterOAuthAndModelsTest {
                 ModelCatalog.ModelItem("gemini-4-live-translate"),
                 ModelCatalog.ModelItem("gemini-3.5-transcribe-live"),
                 ModelCatalog.ModelItem("gemini-4-live"),
+                ModelCatalog.ModelItem("gemini-4-live-lite"),
                 ModelCatalog.ModelItem("gemini-2.5-flash-native-audio-latest"),
             ),
         )
         val picked = SmartModelSelector.select(ProviderType.GEMINI, catalog)
-        assertEquals("gemini-3.5-flash-lite", picked.vision)
+        assertEquals("gemini-3.8-flash", picked.vision)
+        assertTrue(picked.thinking == null)
         assertEquals("gemini-4-live", picked.live)
         assertFalse(picked.fallbacks.any { "nano-banana" in it || "image" in it || "transcrib" in it })
     }
@@ -128,6 +136,8 @@ class OpenRouterOAuthAndModelsTest {
         )
         val picked = SmartModelSelector.select(ProviderType.OPENROUTER, catalog)
         assertEquals("google/gemma-4-26b-a4b-it:free", picked.vision)
+        assertFalse("openai/gpt-4o" in picked.fallbacks)
+        assertFalse(picked.thinking == "openai/gpt-4o")
     }
 
     @Test

@@ -975,11 +975,13 @@ class ProviderSettingsActivity : ComponentActivity() {
                 fetchedVisionModels = catalog.visionModels
                 if (catalog.liveModels.isNotEmpty()) fetchedLiveModels = catalog.liveModels
 
-                val picked = SmartModelSelector.select(draft.providerType, catalog)
+                val picked = SmartModelSelector.select(draft.providerType, catalog, draft.speedProfile)
                 if (autoPick || currentVisionModel.isBlank() || catalog.visionModels.none { it.id == currentVisionModel }) {
-                    picked.vision?.let { currentVisionModel = it }
-                    picked.thinking?.let { currentThinkingModel = it }
-                    autoFallbacks = picked.fallbacks
+                    picked.vision?.let {
+                        currentVisionModel = it
+                        currentThinkingModel = picked.thinking.orEmpty()
+                        autoFallbacks = picked.fallbacks
+                    }
                 } else if (autoFallbacks.isEmpty()) {
                     autoFallbacks = picked.fallbacks
                 }
@@ -995,7 +997,7 @@ class ProviderSettingsActivity : ComponentActivity() {
 
                 autoStatus.setTextColor(UiKit.GREEN)
                 val liveInfo = if (catalog.liveModels.isNotEmpty()) " · ${catalog.liveModels.size} live voice" else ""
-                autoStatus.text = "Ready — ${catalog.visionModels.size} models$liveInfo loaded. Fastest models selected."
+                autoStatus.text = "Ready — ${catalog.visionModels.size} models$liveInfo loaded."
                 renderAll()
             }.onFailure { err ->
                 autoStatus.setTextColor(UiKit.DANGER)

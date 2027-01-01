@@ -35,7 +35,7 @@ enum class ProviderType(
         id = "gemini",
         displayName = "Google Gemini (Free Tier)",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
-        defaultVisionModel = "gemini-3.5-flash-lite",
+        defaultVisionModel = "gemini-3.5-flash",
         requiresApiKey = true,
         keyHint = "Free key at aistudio.google.com/apikey (tap Fetch Models to list active models)",
     ),

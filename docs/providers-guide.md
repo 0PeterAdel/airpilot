@@ -6,7 +6,7 @@ AirPilot works with zero paid subscriptions. Open **AirPilot → ••• → A
 1. Get a free API key from `https://aistudio.google.com/apikey`.
 2. Select **Google Gemini**.
 3. Tap **Paste Google AI Studio key** (or paste into the encrypted API key field).
-4. AirPilot automatically fetches your active models and selects the best conversational Live Voice model (e.g. `gemini-4-live`), fast Vision model (`gemini-3.5-flash-lite`), and Thinking recovery model (`gemini-3.8-flash`).
+4. AirPilot checks the available models. Auto favors full Flash over comparable Lite models for screen control and ranks conversational models separately for Live Voice. Turbo and Data Saver favor lighter vision models. A stronger reasoning model can help when ordinary steps fail. To reselect models for the current profile, tap **Refresh list** and save. This replaces manual selections. Actual speed, cost and quotas depend on your provider.
 5. Tap **Verify connection**, then **Save settings**.
 
 > Your Google AI Studio key is stored encrypted inside `AndroidKeyStore` and shared automatically with **Gemini Live Voice**.
