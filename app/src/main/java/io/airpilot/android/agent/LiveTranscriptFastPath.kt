@@ -55,7 +55,7 @@ class LiveTranscriptFastPath(
         }
 
         private fun isAllowed(action: AgentAction, isFinal: Boolean): Boolean = when (action) {
-            is AgentAction.OpenApp,
+            is AgentAction.OpenApp -> isFinal || AppLauncher.resolveFastPackages(action.query).isNotEmpty()
             is AgentAction.OpenSettings,
             is AgentAction.PressKey,
             -> true

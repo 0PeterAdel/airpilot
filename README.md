@@ -89,6 +89,8 @@
   - Lazy per-app **`AppSkillsRegistry`** micro-skills + OEM hints (`HyperOS`, `OneUI`, `Pixel`, `ColorOS`), priority-ranked `UiTreeExtractor`, expanded bilingual `InstantCommands` v2, `LoopDetector` Anti-Loop recovery, and optional draggable OLED Answer Card + Digital Assistant gesture.
 - **Live Voice First (Free Gemini Live) &amp; Multi-Provider**
   - Real-time bidirectional voice + screen WebSocket (`BidiGenerateContent`) with barge-in audio flushing, `contextWindowCompression`, fast `450ms` VAD, safe minimal-setup fallback, and exponential-backoff reconnect.
+  - Live Voice requests a fresh view when speech starts, including in Data Saver. The assistant can inspect the screen without tapping. Smart Vision separates screen-changing actions from outcome reports. A dispatched gesture alone cannot guarantee that an app accepted it.
+  - Say “انزل شوية” for a short scroll. Normal and short scrolls move the finger about 22% and 11% of the screen respectively, then pause before lifting. Apps control how far their content moves.
   - Google AI Studio powers Live Voice by default; OpenRouter (`:free` models + 1-tap OAuth PKCE), Groq, local Ollama, and custom OpenAI-compatible endpoints are supported.
 - **On-Device Memory &amp; Safety Shield**
   - Private local SQLite database (`airpilot_memory.db`) storing user preferences, distilled **App Playbooks**, and rolling 14-day history — wrapped inside prompt-injection fence delimiters.

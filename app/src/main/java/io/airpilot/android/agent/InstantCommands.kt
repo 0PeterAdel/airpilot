@@ -89,9 +89,37 @@ object InstantCommands {
             (HOW_TO_SUFFIX.containsMatchIn(text) && (OPEN_APP_AR.matches(text) || OPEN_APP_EN.matches(text)))
     }
 
+    // References to visible content need the screen, even if the phrase resembles an app launch.
+    private val SCREEN_REFERENCE = Regex(
+        """(?:^|\s)(?:ده|دة|دي|دا|دول|هنا|اللي|قدامى|قدامي|قدامك|الشاشة|الشاشه|البوست|التعليق|الرسالة|الرابط|الصورة|الزرار|الفيديو|this|that|these|those|it|here|visible|on[- ]screen|the (?:post|link|photo|video|message|comment|button|first|second|last))(?:\s|$|[،,.!?؟])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val OPERATION = Regex(
+        """^(?:(?:please|can you|could you|ممكن|لو سمحت|عايزك)\s+)*(?:open|tap|press|send|post|write|reply|delete|scroll|switch|turn|share|set|ت?(?:افتح|فتح|ابعت|بعت|ارسل|أرسل|اضغط|ضغط|رد|اكتب|كتب|انشر|نشر|امسح|مسح|شغل|اقفل|قفل|غير|غيّر))(?=\s|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val COMPLETED = Regex(
+        """(?:^|[\s،,.!])(?:done|sent|posted|opened|deleted|completed|successfully|تم|تمام|خلصت|نفذت|فتحت|بعت|بعتها|بعته|مسحت|كتبت|نشرت|اتعمل|اتفتح|اتبعت)(?:[\s،,.!]|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    internal fun requestsOperation(raw: String) = !asksForInstructions(raw) && OPERATION.containsMatchIn(raw.trim())
+
+    internal fun claimsCompletion(action: AgentAction): Boolean = COMPLETED.containsMatchIn(
+        when (action) {
+            is AgentAction.Done -> action.summary
+            is AgentAction.Say -> action.message
+            is AgentAction.ShowAnswer -> action.text
+            else -> ""
+        },
+    )
+
+    internal fun refersToScreen(raw: String): Boolean = SCREEN_REFERENCE.containsMatchIn(raw)
+
     fun match(raw: String): List<AgentAction>? {
         val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
-        if (text.isEmpty() || text.length > 90 || asksForInstructions(text)) return null
+        if (text.isEmpty() || text.length > 90 || asksForInstructions(text) || refersToScreen(text)) return null
 
         // Direct device & settings shortcuts (evaluated before generic open_app)
         matchRepeatedScroll(text)?.let { return listOf(it) }

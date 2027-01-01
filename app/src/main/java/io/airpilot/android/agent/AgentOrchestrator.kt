@@ -13,7 +13,6 @@ import io.airpilot.android.accessibility.CoordinateMapper
 import io.airpilot.android.accessibility.UiElement
 import io.airpilot.android.accessibility.UiTreeExtractor
 import io.airpilot.android.capture.FrameCapturer
-import io.airpilot.android.capture.ScreenCapturer
 import io.airpilot.android.input.GestureDispatcher
 import io.airpilot.android.input.SafeTextEditor
 import io.airpilot.android.memory.FactSource
@@ -74,6 +73,8 @@ class AgentOrchestrator(
     private val liveLoopDetector = LoopDetector()
     private var previousLiveScreen: LiveScreen? = null
     private var liveImageHash: Long? = null
+    private var expandedLiveTable = false
+    @Volatile private var needsReferenceCheck = false
     private val recentFastLock = Any()
     private var recentFastKey: String? = null
     private var recentFastDetail: String = ""
@@ -96,6 +97,7 @@ class AgentOrchestrator(
      */
     fun onLiveUserUtterance(utterance: String) {
         val clean = utterance.trim()
+        needsReferenceCheck = InstantCommands.refersToScreen(clean)
         if (clean.length < 3) return
         flushLiveMemory()
         val mem = if (config.memoryEnabled) memory else null
@@ -217,6 +219,7 @@ class AgentOrchestrator(
             )
             updateLiveImage()
             previousLiveScreen = readLiveScreen()
+            expandedLiveTable = false
         }
         return outcome
     }
@@ -259,7 +262,7 @@ class AgentOrchestrator(
                 val res = executeAction(action)
                 if (!res.ok) return res.detail
             }
-            return "Done"
+            return if (task.any { it in 'ء'..'ي' }) "بعت الأمر للتطبيق" else "Command dispatched"
         }
 
         val initialApp = service.currentTarget()?.appPackage
@@ -273,7 +276,9 @@ class AgentOrchestrator(
         var lastApp = initialApp
         var consecutiveFailures = 0
         var lastLoopWarning: String? = null
-        var lastActionCompletedMs = 0L
+        var lastActionCompletedMs = System.currentTimeMillis()
+        var rechecking = false
+        var awaitingChangeFrom: Pair<String, List<UiElement>>? = null
 
         for (step in 1..config.maxSteps) {
             if (cancelled.get()) {
@@ -290,27 +295,23 @@ class AgentOrchestrator(
             val uiTable = UiTreeExtractor.formatTable(elements, screenBounds.width(), screenBounds.height())
             val preferTextFirst = config.speedProfile == SpeedProfile.DATA_SAVER ||
                 (config.speedProfile == SpeedProfile.AUTO && networkMonitor?.isSlowNetwork() == true)
-            val useTextFirst = preferTextFirst &&
+            val useTextFirst = preferTextFirst && !InstantCommands.refersToScreen(task) && !rechecking &&
                 consecutiveFailures == 0 &&
                 !useThinking &&
                 UiTreeExtractor.assessConfidence(pkg, elements) == UiTreeExtractor.TreeConfidence.HIGH
             val screenshotBytes = if (useTextFirst) {
                 null
             } else {
-                val frame = if (step > 1 && lastActionCompletedMs > 0L) {
-                    capturer.captureFreshFrame(afterMs = lastActionCompletedMs - 80L, timeoutMs = 420L) ?: waitForFrame()
-                } else {
-                    waitForFrame()
+                val frame = capturer.captureFreshFrame(afterMs = lastActionCompletedMs, timeoutMs = 420L)
+                frame?.takeIf { it.timestampMs >= lastActionCompletedMs }?.jpeg
+            }
+            val memBlockWithRuntime = buildString {
+                if (runtimeContextBlock.isNotBlank()) {
+                    appendLine(runtimeContextBlock)
+                    appendLine()
                 }
-                frame?.jpeg
-            }
-        val memBlockWithRuntime = buildString {
-            if (runtimeContextBlock.isNotBlank()) {
-                appendLine(runtimeContextBlock)
-                appendLine()
-            }
-            if (memoryBlock.isNotBlank()) append(memoryBlock)
-        }.trim()
+                if (memoryBlock.isNotBlank()) append(memoryBlock)
+            }.trim()
 
             val prompt = PromptBuilder.buildTurnPrompt(
                 task = task,
@@ -339,7 +340,7 @@ class AgentOrchestrator(
                 return "Stopped"
             }
             if (plan.actions.isEmpty()) {
-                val msg = plan.thought.ifBlank { "Model returned no actions" }
+                val msg = "No executable action returned"
                 recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
                 return msg
             }
@@ -349,9 +350,31 @@ class AgentOrchestrator(
                 history += "Instructions only. Respond with a done action containing the explanation."
                 continue
             }
+            val actions = plan.beforeNextObservation()
+            val currentTarget = service.currentTarget()
+            val screenMoved = currentTarget != target ||
+                (actions.any { it.needsLiveTarget() } && refreshUiElements() != elements)
+            val staleTarget = screenMoved && actions.any { it.needsLiveTarget() || it.isResponse() }
+            val missingImage = screenshotBytes == null && actions.any { it is AgentAction.TapPoint }
+            val unchanged = awaitingChangeFrom == (pkg to elements)
+            val uncertain = actions.all { it.isResponse() } && !instructionsOnly &&
+                (unchanged || consecutiveFailures > 0 || (elements.isEmpty() && screenshotBytes == null) ||
+                    (learnedSteps.isEmpty() && InstantCommands.requestsOperation(task)))
+            if (staleTarget || missingImage || (uncertain && !rechecking)) {
+                history += "Recheck the current view. Do not report success without evidence or repeat a submitted action."
+                lastActionCompletedMs = System.currentTimeMillis()
+                rechecking = true
+                continue
+            }
+            if (uncertain && actions.any { InstantCommands.claimsCompletion(it) }) {
+                val msg = if (task.any { it in 'ء'..'ي' }) "مش قادر أتأكد من النتيجة" else "I couldn't verify the result"
+                recordMemory(task, msg, lastApp, learnedSteps, success = false, matchedPlaybooks)
+                return msg
+            }
+            rechecking = false
             var turnHadFailure = false
             var lastActionSig = ""
-            for (action in plan.actions) {
+            for (action in actions) {
                 if (cancelled.get()) {
                     recordMemory(task, "Stopped", lastApp, learnedSteps, success = false, matchedPlaybooks)
                     return "Stopped"
@@ -361,14 +384,16 @@ class AgentOrchestrator(
                 val outcome = executeAction(action)
                 lastActionSig = actionSignature(action)
                 history += "${action.typeName} -> ${if (outcome.ok) "ok" else "failed"} (${outcome.detail})"
-                if (outcome.ok && action !is AgentAction.Wait && action !is AgentAction.Done && action !is AgentAction.Say) {
+                if (outcome.ok && action !is AgentAction.Wait && !action.isResponse()) {
                     learnedSteps += summarizeStep(action, outcome.detail)
                 }
                 if (outcome.terminal) {
-                    recordMemory(task, outcome.detail, lastApp, learnedSteps, success = outcome.ok, matchedPlaybooks)
+                    recordMemory(task, outcome.detail, lastApp, learnedSteps, success = outcome.ok && !uncertain, matchedPlaybooks)
                     return outcome.detail
                 }
                 if (!outcome.ok) {
+                    rechecking = false
+                    lastActionCompletedMs = System.currentTimeMillis()
                     turnHadFailure = true
                     break
                 }
@@ -381,6 +406,15 @@ class AgentOrchestrator(
                         maxWaitMs = if (appSwitch) 750L else 240L,
                     )
                     lastActionCompletedMs = System.currentTimeMillis()
+                    awaitingChangeFrom = if (action.needsLiveTarget() || action is AgentAction.Swipe || expectsAppSwitch(action)) {
+                        pkg to elements
+                    } else null
+                    history += "Command dispatched. Verify the requested result on the next screen before replying."
+                    break
+                } else if (action is AgentAction.Wait) {
+                    lastActionCompletedMs = System.currentTimeMillis()
+                    rechecking = true
+                    break
                 } else {
                     delay(25L)
                 }
@@ -466,11 +500,15 @@ class AgentOrchestrator(
         mutatesScreen = mutated, refreshRequired = true,
     )
 
-    private suspend fun executeLiveAction(action: AgentAction, screenChanged: Boolean): ActionOutcome {
+    private suspend fun executeLiveAction(
+        action: AgentAction,
+        screenChanged: Boolean,
+        observed: LiveScreen? = null,
+    ): ActionOutcome {
         if (action.needsLiveTarget() && action !is AgentAction.RunSteps) {
-            val current = readLiveScreen()
+            val current = observed ?: readLiveScreen()
             val imageMatches = liveImageHash != null && liveImageHash == capturer.latestFrame()?.visualHash
-            if (!current.allows(action, previousLiveScreen, screenChanged, imageMatches)) return staleTarget()
+            if (!current.allows(action, previousLiveScreen, screenChanged, imageMatches, expandedLiveTable)) return staleTarget()
         }
         if (action is AgentAction.RunSteps && screenChanged && action.needsLiveTarget()) return staleTarget()
         return executeAction(action, live = true)
@@ -479,27 +517,39 @@ class AgentOrchestrator(
     suspend fun executeLiveToolCall(name: String, args: JSONObject, screenChanged: Boolean = false): JSONObject {
         val action = ActionParser.parseToolCall(name, args)
             ?: return JSONObject().put("ok", false).put("error", "Unsupported tool or invalid args: $name")
-        val fastHit = checkRecentFastPathHit(action)
+        if (action is AgentAction.Say || action is AgentAction.Done) {
+            return JSONObject().put("ok", false).put("detail", "Check the result before speaking.")
+        }
+        val mustInspect = needsReferenceCheck && action !is AgentAction.Wait
+        needsReferenceCheck = false
+        val fastHit = if (mustInspect) null else checkRecentFastPathHit(action)
         if (fastHit != null) {
             var screen = readLiveScreen()
             if (previousLiveScreen != screen) {
                 updateLiveImage()
                 screen = readLiveScreen()
             }
+            expandedLiveTable = false
             previousLiveScreen = screen
-            val uiSummary = UiTreeExtractor.formatTable(screen.elements.take(30), screenBounds.width(), screenBounds.height())
+            val uiSummary = UiTreeExtractor.formatTable(screen.visibleTable(false), screenBounds.width(), screenBounds.height())
             return JSONObject()
                 .put("ok", true)
-                .put("detail", "Already completed via live fast-path: $fastHit")
+                .put("detail", "Gesture or command already dispatched locally. Verify the result before reporting success.")
                 .put("frame_queued", liveImageHash != null)
                 .put("fast_path_dedup", true)
                 .put("active_app", screen.app)
-                .put("screen_changed", true)
+                .put("status_scope", "tool_only")
                 .put("ui_elements", uiSummary)
         }
         val preRev = service.currentUiRevision()
         val prePkg = service.currentTarget()?.appPackage
-        val outcome = executeLiveAction(action, screenChanged)
+        val before = readLiveScreen()
+        val outcome = if (mustInspect) {
+            ActionOutcome(false, "No action taken. Resolve the user's reference from this screen first.",
+                mutatesScreen = false, refreshRequired = true)
+        } else {
+            executeLiveAction(action, screenChanged, before)
+        }
         if (outcome.mutatesScreen) {
             val appSwitch = expectsAppSwitch(action)
             service.awaitUiSettle(
@@ -509,16 +559,17 @@ class AgentOrchestrator(
                 maxWaitMs = if (appSwitch) 460L else 280L,
             )
         }
-        val needsImage = outcome.mutatesScreen || outcome.refreshRequired
+        val inspect = action is AgentAction.Wait
+        val needsImage = inspect || outcome.mutatesScreen || outcome.refreshRequired || !outcome.ok
         if (needsImage) updateLiveImage()
         val screen = readLiveScreen()
         if (!needsImage && previousLiveScreen != screen) liveImageHash = null
         previousLiveScreen = screen
         val refreshed = screen.elements
         val activePkg = screen.app
-        if (!outcome.ok) {
+        if (!outcome.ok && !mustInspect) {
             discardLiveTask()
-        } else if (outcome.mutatesScreen) {
+        } else if (outcome.ok && outcome.mutatesScreen) {
             recordLiveStep(action, outcome.detail, activePkg)
         }
         val obs = if (outcome.mutatesScreen) {
@@ -526,7 +577,8 @@ class AgentOrchestrator(
         } else {
             LoopDetector.Observation(screenChanged = true, unchangedStreak = 0, repeatedActionStreak = 0)
         }
-        val uiSummary = UiTreeExtractor.formatTable(refreshed.take(30), screenBounds.width(), screenBounds.height())
+        expandedLiveTable = inspect || !outcome.ok
+        val uiSummary = UiTreeExtractor.formatTable(screen.visibleTable(expandedLiveTable), screenBounds.width(), screenBounds.height())
         val skillHint = if (activePkg != lastSkillPackage) {
             lastSkillPackage = activePkg
             AppSkillsRegistry.skillFor(activePkg)
@@ -541,19 +593,27 @@ class AgentOrchestrator(
         } else {
             ""
         }
-        val screenState = if (refreshed.size <= 2) "loading_or_minimal_ui" else "ready"
+        val screenState = when {
+            refreshed.size > 2 -> "ready"
+            needsImage && liveImageHash != null -> "image_with_few_labels"
+            else -> "loading_or_minimal_ui"
+        }
         return JSONObject()
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
             .put("active_app", activePkg)
-            .put("screen_changed", obs.screenChanged)
+            .put("screen_changed", screen.changedSince(before))
+            .put("status_scope", "tool_only")
             .put("visible_elements_count", refreshed.size)
             .put("screen_state", screenState)
             .apply {
                 if (needsImage) put("frame_queued", liveImageHash != null)
-                if (outcome.refreshRequired) put("recheck_target", true)
+                if (outcome.refreshRequired || !outcome.ok) put("recheck_target", true)
+                if (outcome.mutatesScreen) {
+                    put("verification", "Tool status covers the attempt only. Verify the intended result in the new UI.")
+                }
                 if (refreshed.size <= 2) {
-                    put("grounding_note", "Screen is still loading or minimal; do NOT guess or describe unseen content.")
+                    put("grounding_note", "Few accessible labels. Check a fresh image for visible controls before assuming they are absent.")
                 }
                 if (!skillHint.isNullOrBlank()) put("app_skill", skillHint)
                 if (memoryHint.isNotBlank()) put("memory_hint", memoryHint)
@@ -921,7 +981,7 @@ class AgentOrchestrator(
             }
             is AgentAction.Wait -> {
                 delay(action.ms)
-                ActionOutcome(true, "Waited ${action.ms}ms", mutatesScreen = false)
+                ActionOutcome(true, if (action.ms == 0L) "Screen inspection" else "Wait complete", mutatesScreen = false)
             }
             is AgentAction.Say -> {
                 announce(action.message)
@@ -1106,10 +1166,13 @@ class AgentOrchestrator(
         for (step in action.steps.take(4)) {
             if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = mutated)
             if (step is AgentAction.RunSteps) continue
+            if (step.isResponse()) {
+                return ActionOutcome(false, "Review the current screen before responding.", mutatesScreen = mutated)
+            }
             val preRev = service.currentUiRevision()
             val prePkg = service.currentTarget()?.appPackage
             // A later step cannot target controls on a screen Gemini has not seen yet.
-            if (live && mutated && step.needsLiveTarget()) return staleTarget(mutated = true)
+            if (mutated && step.needsLiveTarget()) return staleTarget(mutated = true)
             val res = if (live) executeLiveAction(step, screenChanged = false) else executeAction(step)
             summary += "${step.typeName}:${if (res.ok) "ok" else "fail"}"
             if (res.mutatesScreen) mutated = true
@@ -1180,14 +1243,6 @@ class AgentOrchestrator(
                 ActionOutcome(ok, if (ok) "Pressed $rawKey" else "Key $rawKey not accepted")
             }
         }
-    }
-
-    private suspend fun waitForFrame(): ScreenCapturer.CapturedFrame? {
-        repeat(20) {
-            capturer.latestFrame()?.let { return it }
-            delay(50L)
-        }
-        return capturer.latestFrame()
     }
 
     private fun findElementNearNormalized(normX: Double, normY: Double): UiElement? {

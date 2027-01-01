@@ -392,7 +392,7 @@ class AgentForegroundService : Service() {
             ).also { orchestrator = it }
 
             val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true ||
-                config.stayInCurrentApp || InstantCommands.asksForInstructions(task)
+                config.stayInCurrentApp || InstantCommands.asksForInstructions(task) || InstantCommands.refersToScreen(task)
             val preHomeRev = ax.currentUiRevision()
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -552,8 +552,23 @@ class AgentForegroundService : Service() {
                 }
 
                 private var instructionsOnly = false
+                private var awaitingSpeech = true
 
                 override fun onUserTranscript(text: String, isFinal: Boolean) {
+                    // Refresh once per spoken request, including Data Saver where idle video is off.
+                    // Never run capture on the audio or websocket callback thread.
+                    if (awaitingSpeech && text.isNotBlank()) {
+                        awaitingSpeech = false
+                        val started = System.currentTimeMillis()
+                        liveScreen.submit(scope) { changed ->
+                            if (!changed && ax.currentTarget() != null) {
+                                liveScreen.refresh(cap, started, observationOnly = true) { frame ->
+                                    liveTransport?.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash) == true
+                                }
+                            }
+                        }
+                    }
+                    if (isFinal) awaitingSpeech = true
                     val utterance = fastPath.appendChunk(text, isFinal)
                     instructionsOnly = !isFinal && InstantCommands.asksForInstructions(utterance)
                     if (utterance.isBlank()) return
@@ -588,6 +603,7 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onInterrupted() {
+                    awaitingSpeech = true
                     instructionsOnly = false
                     fastPathJob?.cancel()
                     fastPath.reset()
@@ -599,7 +615,7 @@ class AgentForegroundService : Service() {
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
                     fastPathJob?.cancel()
-                    if (instructionsOnly) {
+                    if (instructionsOnly && name != "inspect_screen") {
                         val response = JSONObject().put("ok", false)
                             .put("detail", "Explain how in the user's language without taking action.")
                         liveTransport?.sendToolResponse(callId, name, response)

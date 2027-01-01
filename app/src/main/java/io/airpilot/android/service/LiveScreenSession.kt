@@ -40,8 +40,14 @@ internal class LiveScreenSession {
     }
 
     /** Called inside submit. A timeout or a rejected send invalidates the previous image too. */
-    suspend fun refresh(cap: FrameCapturer, settledAtMs: Long, send: (CapturedFrame) -> Boolean): Long? {
-        refreshing = true
+    suspend fun refresh(
+        cap: FrameCapturer,
+        settledAtMs: Long,
+        observationOnly: Boolean = false,
+        send: (CapturedFrame) -> Boolean,
+    ): Long? {
+        // A speech-onset capture doesn't move controls or invalidate a queued shortcut.
+        if (!observationOnly) refreshing = true
         earliestFrameMs = maxOf(earliestFrameMs, settledAtMs)
         val frame = withTimeoutOrNull(captureBudgetMs) {
             val first = cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = captureBudgetMs)

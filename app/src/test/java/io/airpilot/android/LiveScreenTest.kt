@@ -5,7 +5,15 @@
 package io.airpilot.android
 
 import io.airpilot.android.accessibility.UiElement
+import io.airpilot.android.agent.ActionParser
 import io.airpilot.android.agent.AgentAction
+import io.airpilot.android.agent.AgentPlan
+import io.airpilot.android.agent.InstantCommands
+import io.airpilot.android.agent.LiveTranscriptFastPath
+import io.airpilot.android.agent.PromptBuilder
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import io.airpilot.android.agent.LiveScreen
 import io.airpilot.android.agent.needsLiveTarget
 import org.junit.Assert.assertFalse
@@ -20,6 +28,50 @@ class LiveScreenTest {
     private val post = button.copy(id = 1, label = "First post", centerY = 50, clickable = false)
     private val screen = LiveScreen("example.feed", 7, listOf(post, button))
     private val tap = AgentAction.TapElement(2)
+
+    @Test
+    fun screenReferencesDoNotLaunchAppsOrSearchForLiteralPronouns() {
+        for (task in listOf("افتح ده", "افتح البوست ده", "افتح اللي قدامي", "open this", "open the first photo", "search for that")) {
+            assertTrue(task, InstantCommands.refersToScreen(task))
+            assertNull(task, InstantCommands.match(task))
+            assertNull(task, LiveTranscriptFastPath().tryMatchCandidate(task, isFinal = false))
+        }
+        assertNull(LiveTranscriptFastPath().tryMatchCandidate("open the", isFinal = false))
+        assertEquals(listOf(AgentAction.OpenApp("Maps")), InstantCommands.match("open Maps"))
+    }
+
+    @Test
+    fun inspectReadsWithoutTouchingAndExposesOnlyReturnedIds() {
+        assertEquals(AgentAction.Wait(0L), ActionParser.parseToolCall("inspect_screen", JSONObject()))
+        val tools = ActionParser.liveToolDeclarations()
+        assertTrue((0 until tools.length()).any { tools.getJSONObject(it).getString("name") == "inspect_screen" })
+        val list = screen.copy(elements = (1..44).map { button.copy(id = it) })
+        val last = AgentAction.TapElement(44)
+        assertFalse(list.allows(last, list, false, false))
+        assertTrue(list.allows(last, list, false, false, expandedTable = true))
+        assertFalse(list.allows(last, list, true, false, expandedTable = true))
+        assertFalse(list.changedSince(null))
+        assertFalse(list.changedSince(list))
+        assertTrue(list.changedSince(screen))
+    }
+
+    @Test
+    fun responseCannotPrecedeOrCoexistWithAnUnverifiedAction() {
+        val done = AgentAction.Done("Done")
+        val say = AgentAction.Say("بعتها")
+        val card = AgentAction.ShowAnswer("Status", "Sent")
+        val plan = AgentPlan(actions = listOf(say, tap, card, done))
+        assertEquals(listOf(tap), plan.beforeNextObservation())
+        assertEquals(listOf(done), AgentPlan(actions = listOf(done)).beforeNextObservation())
+        assertTrue(InstantCommands.requestsOperation("ابعت لمريم"))
+        assertFalse(InstantCommands.requestsOperation("إزاي أفتح واتساب؟"))
+        for (reply in listOf(done, say, card)) assertTrue(InstantCommands.claimsCompletion(reply))
+        assertFalse(InstantCommands.claimsCompletion(AgentAction.Done("مش متأكد من النتيجة")))
+        for (prompt in listOf(PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT, PromptBuilder.SMART_VISION_SYSTEM_PROMPT)) {
+            assertTrue(prompt.contains("Read the current screen FIRST"))
+            assertTrue(prompt.contains("Remain silent until"))
+        }
+    }
 
     @Test
     fun changedPostCannotReuseIdenticalButtonIdOrLabel() {

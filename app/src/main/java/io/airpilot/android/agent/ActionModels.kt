@@ -217,10 +217,17 @@ sealed class AgentAction {
     }
 }
 
+internal fun AgentAction.isResponse(): Boolean =
+    this is AgentAction.Done || this is AgentAction.Say || this is AgentAction.ShowAnswer
+
 data class AgentPlan(
     val thought: String = "",
     val actions: List<AgentAction>,
-)
+) {
+    // A prediction in the same plan as an action cannot be evidence of its result.
+    internal fun beforeNextObservation(): List<AgentAction> =
+        if (actions.any { !it.isResponse() }) actions.filterNot { it.isResponse() } else actions
+}
 
 /**
  * Parses model replies (raw JSON, Markdown-fenced JSON, or Gemini Live function calls)
@@ -464,6 +471,7 @@ object ActionParser {
                 val target = obj.optString("notification_id", obj.optString("target", obj.optString("sender", ""))).trim()
                 if (target.isNotEmpty()) AgentAction.DismissNotification(target) else null
             }
+            "inspect_screen" -> AgentAction.Wait(0L)
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -525,7 +533,7 @@ object ActionParser {
         put(tool("list_notifications", "Read active incoming notifications (WhatsApp, Telegram, SMS, Gmail, etc.) from RAM without opening the app. Banking and OTP codes are filtered automatically.", mapOf("app_filter" to prop("string", "Optional app or sender filter")), emptyList()))
         put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Only for an explicit reply request. Use the exact ID from list_notifications.", mapOf("notification_id" to prop("string", "Exact notification ID from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
         put(tool("dismiss_notification", "Dismiss an active notification by ID or sender name.", mapOf("notification_id" to prop("string", "Notification ID or sender name")), listOf("notification_id")))
-        put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
+        put(tool("inspect_screen", "Read the current screen without touching it. Use before resolving a reference, reporting a missing target or verifying an uncertain result.", emptyMap(), emptyList()))
     }
 
     private fun prop(type: String, description: String) = JSONObject()

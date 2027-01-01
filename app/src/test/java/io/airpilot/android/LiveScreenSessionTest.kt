@@ -62,6 +62,22 @@ class LiveScreenSessionTest {
     }
 
     @Test
+    fun requestSnapshotDoesNotInvalidateAQueuedShortcut() = runTest {
+        val session = LiveScreenSession()
+        val camera = Camera(105L, latency = 15L)
+        val events = mutableListOf<String>()
+        session.submit(this) {
+            session.refresh(camera, 100L, observationOnly = true) { events.add("fresh") }
+        }
+        session.submit(this) { changed ->
+            assertFalse(changed)
+            events.add("shortcut")
+        }
+        advanceUntilIdle()
+        assertEquals(listOf("fresh", "shortcut"), events)
+    }
+
+    @Test
     fun cachedFallbackCannotEscapeThroughForcedOrIdleSend() = runTest {
         val session = LiveScreenSession()
         val camera = Camera(99L)
