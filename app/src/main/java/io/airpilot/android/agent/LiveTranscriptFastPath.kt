@@ -115,6 +115,9 @@ class LiveTranscriptFastPath(
         return action
     }
 
+    // A Gemini tool call can arrive before turnComplete. Consume the request once.
+    fun takePendingUtterance(): String = appendChunk("", isFinal = true)
+
     fun reset() = synchronized(lock) {
         buffer = ""
     }

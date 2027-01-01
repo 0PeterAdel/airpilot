@@ -9,6 +9,12 @@ import java.util.UUID
 /** Text utilities for memory: tokenizing (Arabic + Latin), similarity, privacy redaction. */
 object MemoryText {
     private val TOKEN_SPLIT = Regex("[^\\p{L}\\p{N}]+")
+    private val ARABIC_MARKS = Regex("[ـً-ْٰ]")
+    private val APP_NAMES = mapOf(
+        Regex("(?<!\\p{L})واتس\\s*اب(?!\\p{L})") to "whatsapp",
+        Regex("(?<!\\p{L})فيس\\s*بوك(?!\\p{L})") to "facebook",
+        Regex("(?<!\\p{L})ت[ي]?ل[ي]?جرام(?!\\p{L})") to "telegram",
+    )
     private val STOPWORDS = setOf(
         "the", "a", "an", "to", "of", "in", "on", "and", "or", "for", "with", "my", "me", "please", "and",
         "is", "it", "this", "that", "then", "now", "open", "go", "can", "you", "i",
@@ -24,7 +30,7 @@ object MemoryText {
         "(password|passwd|pin code|\\bpin\\b|cvv|cvc|iban|seed phrase|private key|api key|كلمة السر|كلمة المرور|الباسورد|الرقم السري)",
         RegexOption.IGNORE_CASE,
     )
-    private val LONG_DIGITS = Regex("\\d[\\d\\s-]{5,}\\d")
+    private val LONG_DIGITS = Regex("\\p{Nd}[\\p{Nd}\\s-]{5,}\\p{Nd}")
     private val SECRET_TOKEN = Regex("\\b(sk|gsk|AIza|ghp|xox[bp])[-_A-Za-z0-9]{12,}\\b")
     private val SENSITIVE_PACKAGE_HINTS = listOf(
         "bank", "wallet", "pay", "finance", "authenticator", "authy", "1password", "bitwarden", "lastpass",
@@ -40,8 +46,10 @@ object MemoryText {
     fun newId(): String = UUID.randomUUID().toString().substring(0, 12)
 
     fun tokens(text: String): Set<String> =
-        text.lowercase()
-            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي')
+        APP_NAMES.entries.fold(text.lowercase().replace(ARABIC_MARKS, "").replace('أ', 'ا').replace('آ', 'ا')) { value, (pattern, app) ->
+            value.replace(pattern, app)
+        }
+            .replace('إ', 'ا').replace('ة', 'ه').replace('ى', 'ي')
             .split(TOKEN_SPLIT)
             .map { it.removePrefix("ال").ifEmpty { it } }
             .filter { it.length >= 2 && it !in STOPWORDS }
@@ -54,8 +62,10 @@ object MemoryText {
         return shared.toDouble() / minOf(a.size, b.size)
     }
 
-    fun isSensitiveText(text: String): Boolean =
-        OTP_HINT.containsMatchIn(text) || SECRET_HINT.containsMatchIn(text) || SECRET_TOKEN.containsMatchIn(text)
+    fun isSensitiveText(text: String): Boolean {
+        val plain = text.replace(ARABIC_MARKS, "")
+        return OTP_HINT.containsMatchIn(plain) || SECRET_HINT.containsMatchIn(plain) || SECRET_TOKEN.containsMatchIn(plain)
+    }
 
     fun isSensitivePackage(pkg: String?): Boolean {
         val p = pkg?.lowercase() ?: return false

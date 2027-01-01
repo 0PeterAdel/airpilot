@@ -20,6 +20,25 @@ import org.junit.Test
 
 class MemoryEngineTest {
     @Test
+    fun sameAppRecallUsesTheCurrentTaskAndArabicAliases() {
+        val engine = MemoryEngine(InMemoryStorage())
+        val pkg = "com.whatsapp"
+        repeat(3) {
+            engine.recordTask("WhatsApp المكالمات", "ok", pkg, listOf("Calls"), true)
+        }
+        engine.recordTask("واتس آب الأرشيف", "ok", pkg, listOf("Archived"), true)
+        engine.addFact("واتس اب للشغل", FactSource.USER, pinned = true)
+        val hint = engine.recallForApp(pkg, "افتح الأَرْشِيف في واتساب")
+        assertTrue(hint.contains("Archived"))
+        assertTrue(hint.contains("للشغل"))
+        assertFalse(hint.contains("Calls"))
+        assertEquals("", engine.recallForApp(pkg, "كَلِمة المرور"))
+        assertEquals("[#]", MemoryText.redact("٠١٢٣٤٥٦٧٨٩"))
+        engine.recordTask("Facebook settings", "password: sample", pkg, listOf("Sensitive"), true)
+        assertEquals(2, engine.snapshot().playbooks.size)
+    }
+
+    @Test
     fun parsesEnglishAndArabicRememberCommands() {
         assertEquals("reply in Egyptian Arabic", MemoryText.parseRememberCommand("Remember that reply in Egyptian Arabic."))
         assertEquals("استخدم واتساب للعائلة", MemoryText.parseRememberCommand("افتكر إن استخدم واتساب للعائلة"))

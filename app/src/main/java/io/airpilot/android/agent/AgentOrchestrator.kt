@@ -110,11 +110,19 @@ class AgentOrchestrator(
             }
         }
         synchronized(liveMemoryLock) {
+            lastMemoryHintPackage = ""
             liveCurrentTask = clean
             liveActiveApp = null
             liveLastOutcome = ""
             liveLearnedSteps.clear()
         }
+    }
+
+    fun discardLiveTask() = synchronized(liveMemoryLock) {
+        liveCurrentTask = ""
+        liveLearnedSteps.clear()
+        liveLastOutcome = ""
+        liveActiveApp = null
     }
 
     /** Persists the latest live-voice task and its successful tool chain as an episode/playbook. */
@@ -150,10 +158,16 @@ class AgentOrchestrator(
 
     private fun recordLiveStep(action: AgentAction, detail: String, activePkg: String?) {
         if (action is AgentAction.SaveMemory || action is AgentAction.RecallMemory || action is AgentAction.ForgetMemory) return
+        // Don't turn dictated content or a sensitive screen into a reusable navigation hint.
+        if (MemoryText.isSensitivePackage(activePkg) || action is AgentAction.TypeText ||
+            action is AgentAction.TapAndType || action is AgentAction.ReplyNotification || action is AgentAction.RunSteps) {
+            discardLiveTask()
+            return
+        }
         val pkg = activePkg?.takeIf { it.isNotBlank() && it != "unknown" && it != service.packageName }
         synchronized(liveMemoryLock) {
             if (liveCurrentTask.isEmpty()) return
-            if (pkg != null && !MemoryText.isSensitivePackage(pkg)) {
+            if (pkg != null) {
                 liveActiveApp = pkg
             }
             if (liveLearnedSteps.size < 8) {
@@ -190,6 +204,8 @@ class AgentOrchestrator(
         if (outcome.ok) {
             recordFastPathExecution(action, outcome.detail)
             recordLiveStep(action, outcome.detail, service.currentTarget()?.appPackage)
+        } else {
+            discardLiveTask()
         }
         if (outcome.mutatesScreen) {
             val appSwitch = expectsAppSwitch(action)
@@ -500,7 +516,9 @@ class AgentOrchestrator(
         previousLiveScreen = screen
         val refreshed = screen.elements
         val activePkg = screen.app
-        if (outcome.ok && outcome.mutatesScreen) {
+        if (!outcome.ok) {
+            discardLiveTask()
+        } else if (outcome.mutatesScreen) {
             recordLiveStep(action, outcome.detail, activePkg)
         }
         val obs = if (outcome.mutatesScreen) {
@@ -518,7 +536,8 @@ class AgentOrchestrator(
         val mem = if (config.memoryEnabled) memory else null
         val memoryHint = if (mem != null && activePkg != lastMemoryHintPackage && activePkg != "unknown") {
             lastMemoryHintPackage = activePkg
-            runCatching { mem.recallForApp(activePkg) }.getOrDefault("")
+            val task = synchronized(liveMemoryLock) { liveCurrentTask }
+            runCatching { mem.recallForApp(activePkg, task) }.getOrDefault("")
         } else {
             ""
         }

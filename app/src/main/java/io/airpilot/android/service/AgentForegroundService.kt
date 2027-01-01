@@ -573,6 +573,7 @@ class AgentForegroundService : Service() {
                                 ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
                             }
                             try {
+                                if (!isFinal) brain.onLiveUserUtterance(utterance)
                                 brain.executeFastPathAction(action)
                             } finally {
                                 main.post {
@@ -590,6 +591,7 @@ class AgentForegroundService : Service() {
                     instructionsOnly = false
                     fastPathJob?.cancel()
                     fastPath.reset()
+                    brain.discardLiveTask()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
                     main.post { ov.setCursorBusy(false) }
@@ -603,13 +605,14 @@ class AgentForegroundService : Service() {
                         liveTransport?.sendToolResponse(callId, name, response)
                         return
                     }
-                    fastPath.reset()
+                    val pending = fastPath.takePendingUtterance()
                     main.post {
                         ov.setCursorBusy(true)
                         ov.setPillState("Acting…", 0xff22c55e.toInt())
                     }
                     liveScreen.submit(scope) { screenChanged ->
                         try {
+                            if (pending.isNotBlank()) brain.onLiveUserUtterance(pending)
                             val response = brain.executeLiveToolCall(name, args, screenChanged)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
