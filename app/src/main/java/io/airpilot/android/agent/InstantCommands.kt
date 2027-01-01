@@ -96,8 +96,8 @@ object InstantCommands {
         // Direct device & settings shortcuts (evaluated before generic open_app)
         matchRepeatedScroll(text)?.let { return listOf(it) }
         when {
-            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L))
-            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L))
+            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe.scroll("down", small = text.endsWith("شوية")))
+            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe.scroll("up", small = text.endsWith("شوية")))
             GO_BACK.matches(text) -> return listOf(AgentAction.PressKey("back"))
             GO_HOME.matches(text) -> return listOf(AgentAction.PressKey("home"))
             OPEN_DRAWER.matches(text) -> return listOf(AgentAction.PressKey("app_drawer"))
@@ -159,11 +159,7 @@ object InstantCommands {
             val count = parseRepeatCount(m.groupValues[2]) ?: return null
             val isSwipe = normalized.lowercase().startsWith("swipe")
             val isUp = if (isSwipe) dirRaw == "down" else dirRaw == "up"
-            return if (isUp) {
-                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
-            } else {
-                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
-            }
+            return AgentAction.Swipe.scroll(if (isUp) "up" else "down", count)
         }
         REPEATED_SCROLL_AR.matchEntire(normalized)?.let { m ->
             val verb = m.groupValues[1]
@@ -171,11 +167,7 @@ object InstantCommands {
             val countToken = m.groupValues[3].replace(Regex("\\s+مرات$"), "").trim()
             val count = parseRepeatCount(countToken) ?: return null
             val isUp = verb == "اطلع" || dirWord in setOf("لفوق", "فوق", "للأعلى", "لاعلى")
-            return if (isUp) {
-                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
-            } else {
-                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
-            }
+            return AgentAction.Swipe.scroll(if (isUp) "up" else "down", count)
         }
         return null
     }

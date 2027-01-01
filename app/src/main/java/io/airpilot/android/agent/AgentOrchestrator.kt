@@ -891,9 +891,9 @@ class AgentOrchestrator(
                         return ActionOutcome(false, "Cancelled after $done/$repeats scrolls", mutatesScreen = done > 0)
                     }
                     val preRev = service.currentUiRevision()
-                    val ok = gestures.swipe(sx, sy, ex, ey, action.durationMs)
+                    val ok = gestures.swipe(sx, sy, ex, ey, action.durationMs, action.measured)
                     if (!ok) {
-                        return ActionOutcome(done > 0, if (done > 0) "Scrolled $done/$repeats times" else "Swipe failed", mutatesScreen = done > 0)
+                        return ActionOutcome(false, "Swipe failed after $done/$repeats gestures", mutatesScreen = true)
                     }
                     done++
                     if (i < repeats - 1) {
@@ -901,7 +901,7 @@ class AgentOrchestrator(
                         service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 150L, maxWaitMs = 340L)
                     }
                 }
-                val detail = if (repeats > 1) "Scrolled $done/$repeats times" else "Swiped"
+                val detail = "Dispatched $done/$repeats gestures. Check the visible content for movement."
                 ActionOutcome(true, detail, mutatesScreen = true)
             }
             is AgentAction.TypeText -> {
@@ -1065,16 +1065,14 @@ class AgentOrchestrator(
     }
 
     private suspend fun executeScrollToText(action: AgentAction.ScrollToText, live: Boolean): ActionOutcome {
-        val (fx, fy, tx, ty) = when (action.direction.lowercase()) {
-            "up" -> listOf(500.0, 260.0, 500.0, 740.0)
-            "left" -> listOf(800.0, 500.0, 200.0, 500.0)
-            "right" -> listOf(200.0, 500.0, 800.0, 500.0)
-            else -> listOf(500.0, 740.0, 500.0, 260.0)
-        }
-        val (sx, sy) = CoordinateMapper.norm1000ToScreen(fx, fy, screenBounds.width(), screenBounds.height())
-        val (ex, ey) = CoordinateMapper.norm1000ToScreen(tx, ty, screenBounds.width(), screenBounds.height())
+        val move = AgentAction.Swipe.scroll(action.direction.lowercase())
+        val (sx, sy) = CoordinateMapper.norm1000ToScreen(move.fromX, move.fromY, screenBounds.width(), screenBounds.height())
+        val (ex, ey) = CoordinateMapper.norm1000ToScreen(move.toX, move.toY, screenBounds.width(), screenBounds.height())
+        val initialTarget = service.currentTarget()
+        var previous: List<UiElement>? = null
         for (attempt in 0..action.maxSwipes) {
             if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
+            if (initialTarget == null || service.currentTarget() != initialTarget) return staleTarget(attempt > 0)
             val elements = refreshUiElements()
             val found = AppLauncher.findBestElement(action.label, elements)
             if (found != null) {
@@ -1088,8 +1086,15 @@ class AgentOrchestrator(
             }
             if (attempt < action.maxSwipes) {
                 val preRev = service.currentUiRevision()
-                gestures.swipe(sx, sy, ex, ey, 200L)
-                service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 65L, maxWaitMs = 260L)
+                if (elements.isEmpty() || elements == previous) {
+                    return ActionOutcome(false, "No new accessible labels. Inspect the image before continuing.",
+                        mutatesScreen = attempt > 0, refreshRequired = true)
+                }
+                previous = elements
+                if (!gestures.swipe(sx, sy, ex, ey, move.durationMs, measured = true)) {
+                    return ActionOutcome(false, "Scroll interrupted. Recheck location.")
+                }
+                service.awaitUiSettle(sinceRevision = preRev, minSettleMs = 100L, maxWaitMs = 320L)
             }
         }
         return ActionOutcome(false, "Could not find \"${action.label}\" after ${action.maxSwipes} swipes")

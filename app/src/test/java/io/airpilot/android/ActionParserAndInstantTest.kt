@@ -102,7 +102,7 @@ class ActionParserAndInstantTest {
             "scroll",
             JSONObject().put("direction", "down").put("count", 5),
         )
-        assertEquals(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = 5), five)
+        assertEquals(AgentAction.Swipe(500.0, 610.0, 500.0, 390.0, 260L, count = 5, measured = true), five)
 
         val clampedHigh = ActionParser.parseToolCall(
             "scroll",
@@ -115,6 +115,21 @@ class ActionParserAndInstantTest {
             JSONObject().put("direction", "down").put("count", 0),
         ) as AgentAction.Swipe
         assertEquals(1, clampedLow.count)
+    }
+
+    @Test
+    fun measuredScrollOverlapsAndPreservesExplicitDrags() {
+        val small = ActionParser.parseToolCall("scroll", JSONObject().put("distance", "small")) as AgentAction.Swipe
+        assertEquals(small, InstantCommands.match("انزل شوية")?.single())
+        assertEquals(110.0, small.fromY - small.toY, 0.0)
+        val normal = InstantCommands.match("scroll down")?.single() as AgentAction.Swipe
+        assertEquals(220.0, normal.fromY - normal.toY, 0.0)
+        assertTrue(normal.measured && small.measured)
+        val left = AgentAction.Swipe.scroll("left")
+        assertEquals(220.0, left.fromX - left.toX, 0.0)
+        val drag = ActionParser.parseToolCall("swipe", JSONObject()
+            .put("from_x", 50).put("from_y", 100).put("to_x", 950).put("to_y", 900))
+        assertEquals(AgentAction.Swipe(50.0, 100.0, 950.0, 900.0), drag)
     }
 
     @Test

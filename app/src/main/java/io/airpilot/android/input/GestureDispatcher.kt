@@ -42,7 +42,7 @@ class GestureDispatcher(
         return dispatchStroke(stroke)
     }
 
-    suspend fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 200L): Boolean {
+    suspend fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 200L, measured: Boolean = false): Boolean {
         val maxX = (screenBounds.width() - 2).coerceAtLeast(1).toFloat()
         val maxY = (screenBounds.height() - 2).coerceAtLeast(1).toFloat()
         val sx = fromX.coerceIn(1f, maxX)
@@ -52,7 +52,11 @@ class GestureDispatcher(
         val clampedDuration = durationMs.coerceIn(80L, 1200L)
         main.post { overlay.drag(sx, sy, ex, ey, clampedDuration) }
         val path = pathAt(sx, sy).apply { lineTo(ex, ey) }
-        return dispatchStroke(StrokeDescription(path, 0L, clampedDuration))
+        if (!measured) return dispatchStroke(StrokeDescription(path, 0L, clampedDuration))
+        // Release at rest so Android's velocity tracker doesn't turn a short scroll into a fling.
+        val move = StrokeDescription(path, 0L, clampedDuration, true)
+        val hold = move.continueStroke(pathAt(ex, ey), 0L, 110L, false)
+        return dispatchStroke(move, hold)
     }
 
     fun moveCursorOnly(x: Float, y: Float) {
@@ -63,7 +67,7 @@ class GestureDispatcher(
 
     private fun pathAt(x: Float, y: Float) = Path().apply { moveTo(x, y) }
 
-    private suspend fun dispatchStroke(stroke: StrokeDescription): Boolean =
+    private suspend fun dispatchStroke(stroke: StrokeDescription, hold: StrokeDescription? = null): Boolean =
         suspendCancellableCoroutine { cont ->
             main.post {
                 val finished = AtomicBoolean(false)
@@ -73,10 +77,18 @@ class GestureDispatcher(
                     }
                 }
                 val gesture = GestureDescription.Builder().addStroke(stroke).build()
+                var remaining = hold
                 val callback = object : AccessibilityService.GestureResultCallback() {
                     override fun onCompleted(description: GestureDescription) {
+                        // Finish the touch even when the requesting coroutine has been cancelled.
+                        val next = remaining
+                        remaining = null
+                        if (next != null) {
+                            val end = GestureDescription.Builder().addStroke(next).build()
+                            if (runCatching { service.dispatchGesture(end, this, main) }.getOrDefault(false)) return
+                        }
                         release()
-                        if (cont.isActive) cont.resume(true)
+                        if (cont.isActive) cont.resume(next == null)
                     }
 
                     override fun onCancelled(description: GestureDescription) {
