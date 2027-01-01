@@ -11,6 +11,7 @@ import io.airpilot.android.agent.AgentPlan
 import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
+import io.airpilot.android.agent.PostReaction
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,6 +72,33 @@ class LiveScreenTest {
             assertTrue(prompt.contains("Read the current screen FIRST"))
             assertTrue(prompt.contains("Remain silent until"))
         }
+    }
+
+    @Test
+    fun likesRequireAnActiveControlOnTheSamePost() {
+        val like = button.copy(label = "Like", checked = false)
+        val before = screen.copy(elements = listOf(post, like))
+        fun matches(control: UiElement) = PostReaction.verified(before, like, before.copy(elements = listOf(post, control)))
+        assertTrue(matches(like.copy(selected = true)))
+        assertTrue(matches(like.copy(checked = true)))
+        assertTrue(matches(like.copy(label = "Unlike", id = 22)))
+        assertTrue(matches(like.copy(label = "إلغاء الإعجاب")))
+        assertFalse(matches(like))
+        assertFalse(matches(like.copy(label = "12 likes")))
+        assertFalse(matches(like.copy(label = "Unlike", centerY = 870)))
+        assertFalse(PostReaction.verified(before, like, before.copy(elements = listOf(post.copy(label = "Other"), like.copy(selected = true)))))
+        assertFalse(PostReaction.verified(before, like, before.copy(window = 23, elements = listOf(post, like.copy(selected = true)))))
+    }
+
+    @Test
+    fun longPressAcceptsLabelIdAndCoordinatesWithoutChangingNormalTaps() {
+        val id = JSONObject().put("element_id", 2)
+        assertEquals(AgentAction.TapElement(2, likePost = true), ActionParser.parseToolCall("like_post", id))
+        assertEquals(tap, ActionParser.parseToolCall("tap_element", id))
+        assertEquals(AgentAction.TapElement(2, longPress = true), ActionParser.parseToolCall("long_press", id))
+        assertEquals(AgentAction.FindAndTap("Photo", true), ActionParser.parseToolCall("long_press", JSONObject().put("label", "Photo")))
+        assertEquals(AgentAction.TapPoint(20.0, 80.0, true), ActionParser.parseToolCall("long_press", JSONObject().put("x", 20).put("y", 80)))
+        assertNull(ActionParser.parseToolCall("long_press", JSONObject()))
     }
 
     @Test

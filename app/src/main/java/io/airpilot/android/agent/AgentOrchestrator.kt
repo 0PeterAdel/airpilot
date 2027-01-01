@@ -67,6 +67,7 @@ class AgentOrchestrator(
         val terminal: Boolean = false,
         val mutatesScreen: Boolean = true,
         val refreshRequired: Boolean = false,
+        val likeVerified: Boolean? = null,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -76,6 +77,8 @@ class AgentOrchestrator(
     private var liveImageHash: Long? = null
     private var expandedLiveTable = false
     @Volatile private var needsReferenceCheck = false
+    @Volatile private var pendingLike: UiElement? = null
+    @Volatile private var unlikeRequested = false
     private val periodicRequested = AtomicBoolean(false)
     private val recentFastLock = Any()
     private var recentFastKey: String? = null
@@ -99,6 +102,7 @@ class AgentOrchestrator(
      */
     fun onLiveUserUtterance(utterance: String) {
         val clean = utterance.trim()
+        beginReactionRequest(clean)
         periodicRequested.set(ScrollPlanner.periodicRequest(clean))
         needsReferenceCheck = InstantCommands.refersToScreen(clean)
         if (clean.length < 3) return
@@ -248,6 +252,7 @@ class AgentOrchestrator(
         provider: VisionProvider,
         thinkingProvider: VisionProvider? = null,
     ): String {
+        beginReactionRequest(task)
         val rememberBody = MemoryText.parseRememberCommand(task)
         if (rememberBody != null && memory != null) {
             val saved = memory.addFact(rememberBody, source = FactSource.USER, pinned = false)
@@ -612,7 +617,10 @@ class AgentOrchestrator(
             .apply {
                 if (needsImage) put("frame_queued", liveImageHash != null)
                 if (outcome.refreshRequired || !outcome.ok) put("recheck_target", true)
-                if (outcome.mutatesScreen) {
+                if (outcome.likeVerified != null) {
+                    put("like_verified", outcome.likeVerified)
+                    put("status_scope", "like_state")
+                } else if (outcome.mutatesScreen) {
                     put("verification", "Tool status covers the attempt only. Verify the intended result in the new UI.")
                 }
                 if (refreshed.size <= 2) {
@@ -633,6 +641,38 @@ class AgentOrchestrator(
             action is AgentAction.SearchInApp ||
             (action is AgentAction.DeviceShortcut && action.kind.lowercase() in setOf("set_timer", "set_alarm", "open_dialer")) ||
             (action is AgentAction.PressKey && action.key.equals("home", ignoreCase = true))
+
+    private fun beginReactionRequest(task: String) {
+        pendingLike = null
+        unlikeRequested = Regex("""(?:\bunlike\b|remove (?:the )?like|شيل اللايك|الغي الاعجاب|إلغاء الإعجاب)""",
+            RegexOption.IGNORE_CASE).containsMatchIn(task)
+    }
+
+    private suspend fun likeOnce(control: UiElement): ActionOutcome {
+        val before = readLiveScreen()
+        if (before.window < 0 || control !in before.elements || !PostReaction.isLike(control)) return staleTarget()
+        if (PostReaction.isActive(control)) {
+            return ActionOutcome(true, "Already liked. No tap made.", mutatesScreen = false, likeVerified = true)
+        }
+        if (pendingLike?.let { PostReaction.sameLocation(it, control) } == true) {
+            return ActionOutcome(false, "Like still unverified. Do not toggle again.", mutatesScreen = false, likeVerified = false)
+        }
+        val revision = service.currentUiRevision()
+        pendingLike = control
+        if (!gestures.tap(control.centerX.toFloat(), control.centerY.toFloat())) {
+            return ActionOutcome(false, "Like gesture failed. Inspect again.", likeVerified = false)
+        }
+        service.awaitUiSettle(sinceRevision = revision, minSettleMs = 120L, maxWaitMs = 360L)
+        for (attempt in 0..2) {
+            if (attempt > 0) delay(140L)
+            val after = readLiveScreen()
+            if (PostReaction.verified(before, control, after)) {
+                return ActionOutcome(true, "Like state verified on this post.", likeVerified = true)
+            }
+            if (before.app != after.app || before.window != after.window || cancelled.get()) break
+        }
+        return ActionOutcome(false, "Like unverified. Inspect again without another tap. Do not claim success.", likeVerified = false)
+    }
 
     suspend fun executeAction(action: AgentAction, live: Boolean = false): ActionOutcome {
         if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
@@ -683,6 +723,22 @@ class AgentOrchestrator(
             }
             OnDeviceSafetyGate.Decision.ALLOW -> Unit
         }
+
+        val control = when (action) {
+            is AgentAction.FindAndTap -> matchedFindElement?.takeUnless { action.longPress }
+            is AgentAction.TapElement -> latestElements.find { it.id == action.elementId && !action.longPress }
+            is AgentAction.TapPoint -> if (action.longPress) null else {
+                val (px, py) = CoordinateMapper.norm1000ToScreen(action.normX, action.normY, screenBounds.width(), screenBounds.height())
+                latestElements.singleOrNull { el -> PostReaction.isLike(el) &&
+                    px.toInt() in el.left..el.right && py.toInt() in el.top..el.bottom }
+            }
+            else -> null
+        }
+        if (action is AgentAction.TapElement && action.likePost) {
+            if (control == null || !PostReaction.isLike(control)) return staleTarget()
+            return likeOnce(control)
+        }
+        if (!unlikeRequested && control != null && PostReaction.isLike(control)) return likeOnce(control)
 
         return when (action) {
             is AgentAction.OpenApp -> {
@@ -936,7 +992,7 @@ class AgentOrchestrator(
             is AgentAction.TapElement -> {
                 val el = latestElements.firstOrNull { it.id == action.elementId }
                     ?: return ActionOutcome(false, "Element #${action.elementId} not found", mutatesScreen = false)
-                val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = false)
+                val ok = gestures.tap(el.centerX.toFloat(), el.centerY.toFloat(), longPress = action.longPress)
                 ActionOutcome(ok, if (ok) "Tapped #${el.id} ${el.label}" else "Tap failed")
             }
             is AgentAction.TapPoint -> {
