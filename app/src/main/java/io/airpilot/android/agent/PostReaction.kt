@@ -35,9 +35,13 @@ internal object PostReaction {
         if (before.window < 0 || before.window != after.window || before.app != after.app) return false
         val same = after.elements.singleOrNull { isLike(it) && sameLocation(button, it) } ?: return false
         if (!isActive(same)) return false
-        fun anchor(screen: LiveScreen) = screen.elements.lastOrNull {
-            it.bottom <= button.top && it.label.length >= 4 && !isLike(it) && !it.scrollable
-        }?.label
-        return anchor(before) == anchor(after)
+        // A card can enclose the button, so its bottom is not a reliable boundary.
+        // Matching two missing labels is never evidence of the same post.
+        fun context(screen: LiveScreen) = screen.elements.filter {
+            it.centerY < button.top && it.label.length >= 4 && it.label != it.resource &&
+                !isLike(it) && !it.scrollable && !it.editable
+        }.sortedByDescending { it.centerY }.take(2).map { it.label }
+        val original = context(before)
+        return original.isNotEmpty() && original == context(after)
     }
 }

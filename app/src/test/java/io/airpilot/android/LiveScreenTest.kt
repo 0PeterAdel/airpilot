@@ -106,6 +106,8 @@ class LiveScreenTest {
         assertTrue(matches(like.copy(label = "Unlike", id = 22)))
         assertTrue(matches(like.copy(label = "إلغاء الإعجاب")))
         assertFalse(matches(like))
+        val missing = before.copy(elements = listOf(like))
+        assertFalse(PostReaction.verified(missing, like, missing.copy(elements = listOf(like.copy(selected = true)))))
         assertFalse(matches(like.copy(label = "12 likes")))
         assertFalse(matches(like.copy(label = "Unlike", centerY = 870)))
         assertFalse(PostReaction.verified(before, like, before.copy(elements = listOf(post.copy(label = "Other"), like.copy(selected = true)))))
