@@ -299,8 +299,10 @@ class SpotlightCopilotActivity : ComponentActivity() {
             textColor = UiKit.TEXT,
             actionLabel = getString(R.string.copilot_enable_btn),
             onAction = {
-                runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                dismissAnimated()
+                DarkSheets.showAccessibilityDisclosure(this) {
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    dismissAnimated()
+                }
             },
         )
         panel.addView(noControlsBanner, topMarginParams(10))

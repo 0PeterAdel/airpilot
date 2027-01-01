@@ -1112,12 +1112,32 @@ class WakeWordSetupActivity : ComponentActivity() {
         VoiceprintMatcher.WakeSensitivity.SENSITIVE -> getString(R.string.wake_sens_sensitive)
     }
 
+    private var wakeDisclosureAccepted = false
+
     private fun ensureMicAndRun(action: () -> Unit) {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            action()
+        val requestMicOrRun = {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                action()
+            } else {
+                pendingActionAfterMic = action
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        if (wakeDisclosureAccepted) {
+            requestMicOrRun()
         } else {
-            pendingActionAfterMic = action
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            syncUi()
+            DarkSheets.showConfirmSheet(
+                context = this,
+                title = getString(R.string.permission_wake_title),
+                message = getString(R.string.permission_wake_disclosure),
+                confirmLabel = getString(R.string.permission_continue),
+                cancelLabel = getString(R.string.permission_decline),
+                onCancel = { syncUi() },
+            ) {
+                wakeDisclosureAccepted = true
+                requestMicOrRun()
+            }
         }
     }
 }

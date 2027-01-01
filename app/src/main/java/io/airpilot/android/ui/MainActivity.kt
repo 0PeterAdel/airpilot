@@ -529,8 +529,10 @@ class MainActivity : ComponentActivity() {
         } else {
             UiKit.pillButton(this, getString(R.string.open_accessibility), primary = true).apply {
                 setOnClickListener {
-                    triedAccessibility = true
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
+                        triedAccessibility = true
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
                 }
             }
         }
@@ -543,7 +545,9 @@ class MainActivity : ComponentActivity() {
         ).apply {
             setOnClickListener {
                 if (showRestrictedGuide) {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    DarkSheets.showAccessibilityDisclosure(this@MainActivity) {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
                 } else {
                     showStage(finishOnboarding())
                 }
@@ -886,6 +890,7 @@ class MainActivity : ComponentActivity() {
         val footerItems = listOf(
             DarkSheets.GridOption("check_update", R.drawable.ic_menu_update, "v$currentVer"),
             DarkSheets.GridOption("github", R.drawable.ic_menu_code, "GitHub"),
+            DarkSheets.GridOption("privacy", R.drawable.ic_menu_shield, getString(R.string.privacy_policy_link)),
         )
         DarkSheets.showGridMenuSheet(
             this,
@@ -896,6 +901,9 @@ class MainActivity : ComponentActivity() {
             secondaryHero = secondaryHero,
         ) { id ->
             when (id) {
+                "privacy" -> runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://0peteradel.github.io/airpilot/privacy.html")))
+                }
                 "providers" -> openProviderSettings()
                 "copilot" -> {
                     io.airpilot.android.copilot.CopilotContextHolder.captureBeforeLaunch(this, ControlAccessibilityService.instance)
@@ -1096,7 +1104,9 @@ class MainActivity : ComponentActivity() {
             searchable = false,
         ) { chosen ->
             when (chosen.id) {
-                "reconnect" -> runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "reconnect" -> DarkSheets.showAccessibilityDisclosure(this) {
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                }
                 "standby" -> {
                     val next = !store.load().alwaysReadyKeepAlive
                     store.setAlwaysReadyKeepAlive(next)
@@ -1174,12 +1184,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             AccessibilityState.DISABLED -> {
-                DarkSheets.showConfirmSheet(
-                    context = this,
-                    title = getString(R.string.setup_access_title),
-                    message = getString(R.string.setup_access_body),
-                    confirmLabel = getString(R.string.open_accessibility),
-                ) {
+                DarkSheets.showAccessibilityDisclosure(this) {
                     triedAccessibility = true
                     showStage(Stage.ACCESS)
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -1195,15 +1200,29 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            DarkSheets.showConfirmSheet(
+                context = this,
+                title = getString(R.string.permission_mic_title),
+                message = getString(R.string.permission_mic_disclosure),
+                confirmLabel = getString(R.string.permission_continue),
+                cancelLabel = getString(R.string.permission_decline),
+            ) { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
             return
         }
         startCaptureOrLaunch()
     }
 
     private fun requestScreenCapture() {
-        val mgr = getSystemService(MediaProjectionManager::class.java)
-        screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+        DarkSheets.showConfirmSheet(
+            context = this,
+            title = getString(R.string.permission_screen_title),
+            message = getString(R.string.permission_screen_disclosure),
+            confirmLabel = getString(R.string.permission_continue),
+            cancelLabel = getString(R.string.permission_decline),
+        ) {
+            val mgr = getSystemService(MediaProjectionManager::class.java)
+            screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+        }
     }
 
     private fun shortProviderName(type: ProviderType): String = when (type) {

@@ -325,6 +325,17 @@ internal object DarkSheets {
         )
     }
 
+    fun showAccessibilityDisclosure(context: Context, onConfirm: () -> Unit) {
+        showConfirmSheet(
+            context = context,
+            title = context.getString(R.string.permission_access_title),
+            message = context.getString(R.string.permission_access_disclosure),
+            confirmLabel = context.getString(R.string.permission_continue),
+            cancelLabel = context.getString(R.string.permission_decline),
+            onConfirm = onConfirm,
+        )
+    }
+
     /** Displays a Dark OLED confirmation sheet (replaces white `AlertDialog`). */
     fun showConfirmSheet(
         context: Context,
