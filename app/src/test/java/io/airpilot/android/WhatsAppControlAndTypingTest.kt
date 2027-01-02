@@ -10,6 +10,7 @@ import io.airpilot.android.agent.ActionEvidence
 import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.LiveScreen
+import io.airpilot.android.agent.canRunVisualOnly
 import io.airpilot.android.input.SafeTextEditor
 import io.airpilot.android.service.ControlAccessibilityService
 import io.airpilot.android.service.ControlAccessibilityService.TargetWindow
@@ -378,5 +379,159 @@ class WhatsAppControlAndTypingTest {
         assertTrue(extractor.looksLikeTimestampOrBadge("A"))
         assertFalse(extractor.looksLikeTimestampOrBadge("Personal notes"))
         assertFalse(extractor.looksLikeTimestampOrBadge("ShiftCore-Team👾"))
+    }
+
+    @Test
+    fun classifyWindowCandidatesAllowsVisualOnlyForUnexposedAppWithThinSystemBars() {
+        val xiaomiDump = listOf(
+            WindowCandidate(
+                windowId = 3450,
+                type = AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
+                appPackage = null,
+                isFocused = false,
+                isActive = false,
+                layer = 2,
+                hasRoot = false,
+            ),
+            WindowCandidate(
+                windowId = 3443,
+                type = AccessibilityWindowInfo.TYPE_SYSTEM,
+                appPackage = null,
+                isFocused = false,
+                isActive = false,
+                layer = 1,
+                hasRoot = false,
+                isLargeOverlay = false,
+            ),
+            WindowCandidate(
+                windowId = 3444,
+                type = AccessibilityWindowInfo.TYPE_SYSTEM,
+                appPackage = null,
+                isFocused = false,
+                isActive = false,
+                layer = 0,
+                hasRoot = false,
+                isLargeOverlay = false,
+            ),
+        )
+        val result = ControlAccessibilityService.classifyWindowCandidates(
+            windows = xiaomiDump,
+            ownPackage = "io.airpilot.android.debug",
+            fallbackPackage = "io.airpilot.android.debug",
+            fallbackWindowId = null,
+            isKeyguardLocked = false,
+        )
+        assertTrue(
+            "Expected VisualOnlyWindow for unexposed foreground app dump, got $result",
+            result is ControlAccessibilityService.WindowClassification.VisualOnlyWindow,
+        )
+    }
+
+    @Test
+    fun classifyWindowCandidatesBlocksSensitiveAndSystemSurfacesWhileKeepingAccessibleApp() {
+        val thinSystemBars = listOf(
+            WindowCandidate(1, AccessibilityWindowInfo.TYPE_SYSTEM, null, isFocused = false, isActive = false, layer = 1, hasRoot = false, isLargeOverlay = false),
+            WindowCandidate(2, AccessibilityWindowInfo.TYPE_SYSTEM, null, isFocused = false, isActive = false, layer = 0, hasRoot = false, isLargeOverlay = false),
+        )
+
+        // Keyguard locked
+        assertTrue(
+            ControlAccessibilityService.classifyWindowCandidates(
+                thinSystemBars, "io.airpilot.android.debug", null, null, isKeyguardLocked = true,
+            ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+        )
+
+        // Focused or large TYPE_SYSTEM overlay (notification shade / biometric / power menu)
+        val largeShade = listOf(
+            WindowCandidate(10, AccessibilityWindowInfo.TYPE_SYSTEM, null, isFocused = false, isActive = false, layer = 3, hasRoot = false, isLargeOverlay = true),
+        )
+        val focusedSystem = listOf(
+            WindowCandidate(11, AccessibilityWindowInfo.TYPE_SYSTEM, null, isFocused = true, isActive = true, layer = 3, hasRoot = false, isLargeOverlay = false),
+        )
+        assertTrue(
+            ControlAccessibilityService.classifyWindowCandidates(
+                largeShade, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+            ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+        )
+        assertTrue(
+            ControlAccessibilityService.classifyWindowCandidates(
+                focusedSystem, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+            ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+        )
+
+        // Secure password keyboard (Arabic and English titles)
+        for (title in listOf("لوحة مفاتيح كلمات المرور", "Password keyboard", "Secure Keyboard")) {
+            val secureIme = thinSystemBars + WindowCandidate(
+                20, AccessibilityWindowInfo.TYPE_INPUT_METHOD, "com.google.android.inputmethod.latin",
+                isFocused = true, isActive = true, layer = 4, hasRoot = false, title = title,
+            )
+            assertTrue(
+                "Expected BlockedWindow for secure keyboard '$title'",
+                ControlAccessibilityService.classifyWindowCandidates(
+                    secureIme, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+                ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+            )
+        }
+
+        // imeSensitiveOrBlocked flag
+        assertTrue(
+            ControlAccessibilityService.classifyWindowCandidates(
+                thinSystemBars, "io.airpilot.android.debug", null, null, isKeyguardLocked = false, imeSensitiveOrBlocked = true,
+            ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+        )
+
+        // Unrooted blocked security package or own app
+        for (pkg in listOf("com.android.permissioncontroller", "com.miui.packageinstaller", "io.airpilot.android.debug")) {
+            val unrooted = thinSystemBars + WindowCandidate(
+                30, AccessibilityWindowInfo.TYPE_APPLICATION, pkg,
+                isFocused = false, isActive = false, layer = 2, hasRoot = false,
+            )
+            assertTrue(
+                "Expected BlockedWindow for unrooted app '$pkg'",
+                ControlAccessibilityService.classifyWindowCandidates(
+                    unrooted, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+                ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+            )
+        }
+
+        // Unrooted blocked system title
+        val installerTitle = thinSystemBars + WindowCandidate(
+            31, AccessibilityWindowInfo.TYPE_APPLICATION, null,
+            isFocused = false, isActive = false, layer = 2, hasRoot = false, title = "Package installer",
+        )
+        assertTrue(
+            ControlAccessibilityService.classifyWindowCandidates(
+                installerTitle, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+            ) is ControlAccessibilityService.WindowClassification.BlockedWindow,
+        )
+
+        // Accessible normal app (WhatsApp with root)
+        val waAccessible = thinSystemBars + WindowCandidate(
+            40, AccessibilityWindowInfo.TYPE_APPLICATION, "com.whatsapp",
+            isFocused = true, isActive = true, layer = 2, hasRoot = true,
+        )
+        val picked = ControlAccessibilityService.classifyWindowCandidates(
+            waAccessible, "io.airpilot.android.debug", null, null, isKeyguardLocked = false,
+        )
+        assertEquals(ControlAccessibilityService.WindowClassification.AccessibleWindow(40, "com.whatsapp"), picked)
+    }
+
+    @Test
+    fun canRunVisualOnlyAllowsDirectGesturesAndImeTypingOnly() {
+        assertTrue(AgentAction.TapPoint(500.0, 400.0).canRunVisualOnly())
+        assertTrue(AgentAction.TapPoint(500.0, 400.0, longPress = true).canRunVisualOnly())
+        assertTrue(AgentAction.Swipe.scroll("down").canRunVisualOnly())
+        assertTrue(AgentAction.TypeText("Hello").canRunVisualOnly())
+        assertTrue(
+            AgentAction.RunSteps(listOf(AgentAction.TapPoint(500.0, 900.0), AgentAction.TypeText("Hi"))).canRunVisualOnly(),
+        )
+
+        assertFalse(AgentAction.FindAndTap("Personal Notes").canRunVisualOnly())
+        assertFalse(AgentAction.TapElement(3).canRunVisualOnly())
+        assertFalse(AgentAction.TapAndType("Message", "Hi").canRunVisualOnly())
+        assertFalse(AgentAction.ScrollToText("Settings").canRunVisualOnly())
+        assertFalse(
+            AgentAction.RunSteps(listOf(AgentAction.TapPoint(500.0, 500.0), AgentAction.FindAndTap("Send"))).canRunVisualOnly(),
+        )
     }
 }

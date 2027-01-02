@@ -8,9 +8,11 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -48,6 +50,18 @@ class ControlAccessibilityService : AccessibilityService() {
             other != null && windowId == other.windowId && appPackage == other.appPackage
     }
 
+    sealed class ScreenControlState {
+        data class Accessible(val root: AccessibilityNodeInfo, val target: TargetWindow) : ScreenControlState()
+        data class VisualOnly(val reason: String) : ScreenControlState()
+        data class Blocked(val reason: String) : ScreenControlState()
+    }
+
+    internal sealed class WindowClassification {
+        data class AccessibleWindow(val windowId: Int, val appPackage: String) : WindowClassification()
+        data class VisualOnlyWindow(val reason: String) : WindowClassification()
+        data class BlockedWindow(val reason: String) : WindowClassification()
+    }
+
     internal data class WindowCandidate(
         val windowId: Int,
         val type: Int,
@@ -56,6 +70,8 @@ class ControlAccessibilityService : AccessibilityService() {
         val isActive: Boolean,
         val layer: Int,
         val hasRoot: Boolean,
+        val isLargeOverlay: Boolean = false,
+        val title: String? = null,
     )
 
     companion object {
@@ -64,6 +80,22 @@ class ControlAccessibilityService : AccessibilityService() {
             private set
 
         private val statusListeners = CopyOnWriteArraySet<() -> Unit>()
+
+        private val SECURE_KEYBOARD_HINTS = listOf(
+            "password",
+            "كلمات المرور",
+            "كلمة المرور",
+            "كلمة السر",
+            "secure keyboard",
+            "لوحة مفاتيح آمنة",
+            "pin keyboard",
+        )
+
+        private val BLOCKED_SYSTEM_TITLE_HINTS = listOf(
+            "package installer",
+            "permission",
+            "airpilot",
+        )
 
         fun addStatusListener(listener: () -> Unit) {
             statusListeners.add(listener)
@@ -75,6 +107,86 @@ class ControlAccessibilityService : AccessibilityService() {
 
         private fun notifyStatusChanged() {
             statusListeners.forEach { listener -> runCatching { listener() } }
+        }
+
+        private fun isSecureKeyboardTitle(title: String?): Boolean {
+            val lower = title?.trim()?.lowercase().orEmpty()
+            if (lower.isEmpty()) return false
+            return SECURE_KEYBOARD_HINTS.any { it in lower }
+        }
+
+        private fun isBlockedSystemTitle(title: String?): Boolean {
+            val lower = title?.trim()?.lowercase().orEmpty()
+            if (lower.isEmpty()) return false
+            return BLOCKED_SYSTEM_TITLE_HINTS.any { it in lower }
+        }
+
+        internal fun classifyWindowCandidates(
+            windows: List<WindowCandidate>,
+            ownPackage: String,
+            fallbackPackage: String?,
+            fallbackWindowId: Int?,
+            isKeyguardLocked: Boolean,
+            imeSensitiveOrBlocked: Boolean = false,
+        ): WindowClassification {
+            if (isKeyguardLocked) return WindowClassification.BlockedWindow("keyguard_locked")
+            if (imeSensitiveOrBlocked) return WindowClassification.BlockedWindow("sensitive_or_blocked_ime")
+
+            if (windows.any {
+                    it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
+                        (SystemGuards.isBlockedPackage(it.appPackage) || isSecureKeyboardTitle(it.title))
+                }
+            ) {
+                return WindowClassification.BlockedWindow("secure_keyboard")
+            }
+
+            val allAppWindows = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            if (allAppWindows.any { (it.isFocused || it.isActive) && SystemGuards.isBlockedPackage(it.appPackage) }) {
+                return WindowClassification.BlockedWindow("blocked_app")
+            }
+
+            val appWindows = allAppWindows.filter { it.hasRoot }
+            val chosen = appWindows.firstOrNull { it.isFocused && it.isActive }
+                ?: appWindows.firstOrNull { it.isFocused }
+                ?: appWindows.firstOrNull { it.isActive }
+                ?: appWindows.maxByOrNull { it.layer }
+
+            if (chosen != null) {
+                val pkg = chosen.appPackage?.takeIf { it.isNotBlank() } ?: fallbackPackage
+                return when {
+                    pkg.isNullOrBlank() -> WindowClassification.BlockedWindow("unknown_app")
+                    pkg == ownPackage -> WindowClassification.BlockedWindow("own_app")
+                    SystemGuards.isBlockedPackage(pkg) -> WindowClassification.BlockedWindow("blocked_app")
+                    else -> WindowClassification.AccessibleWindow(chosen.windowId, pkg)
+                }
+            }
+
+            if (fallbackWindowId != null && !fallbackPackage.isNullOrBlank()) {
+                return when {
+                    fallbackPackage == ownPackage -> WindowClassification.BlockedWindow("own_app_fallback")
+                    SystemGuards.isBlockedPackage(fallbackPackage) -> WindowClassification.BlockedWindow("blocked_fallback")
+                    else -> WindowClassification.AccessibleWindow(fallbackWindowId, fallbackPackage)
+                }
+            }
+
+            if (allAppWindows.any {
+                    it.appPackage == ownPackage ||
+                        SystemGuards.isBlockedPackage(it.appPackage) ||
+                        isBlockedSystemTitle(it.title)
+                }
+            ) {
+                return WindowClassification.BlockedWindow("unrooted_blocked_app")
+            }
+
+            if (windows.any {
+                    it.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                        (it.isFocused || it.isActive || it.isLargeOverlay)
+                }
+            ) {
+                return WindowClassification.BlockedWindow("system_overlay")
+            }
+
+            return WindowClassification.VisualOnlyWindow("no_app_accessibility_window")
         }
 
         /**
@@ -90,35 +202,28 @@ class ControlAccessibilityService : AccessibilityService() {
             fallbackWindowId: Int?,
             isKeyguardLocked: Boolean,
         ): Pair<Int, String>? {
-            if (isKeyguardLocked) return null
-            val appWindows = windows.filter {
-                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.hasRoot
+            return when (
+                val result = classifyWindowCandidates(
+                    windows = windows,
+                    ownPackage = ownPackage,
+                    fallbackPackage = fallbackPackage,
+                    fallbackWindowId = fallbackWindowId,
+                    isKeyguardLocked = isKeyguardLocked,
+                )
+            ) {
+                is WindowClassification.AccessibleWindow -> result.windowId to result.appPackage
+                is WindowClassification.VisualOnlyWindow,
+                is WindowClassification.BlockedWindow,
+                -> null
             }
-            if (appWindows.any { (it.isFocused || it.isActive) && SystemGuards.isBlockedPackage(it.appPackage) }) {
-                return null
-            }
-            val chosen = appWindows.firstOrNull { it.isFocused && it.isActive }
-                ?: appWindows.firstOrNull { it.isFocused }
-                ?: appWindows.firstOrNull { it.isActive }
-                ?: appWindows.maxByOrNull { it.layer }
-
-            if (chosen != null) {
-                val pkg = chosen.appPackage?.takeIf { it.isNotBlank() } ?: fallbackPackage
-                if (pkg.isNullOrBlank() || pkg == ownPackage || SystemGuards.isBlockedPackage(pkg)) {
-                    return null
-                }
-                return chosen.windowId to pkg
-            }
-
-            if (fallbackWindowId == null || fallbackPackage.isNullOrBlank()) return null
-            if (fallbackPackage == ownPackage || SystemGuards.isBlockedPackage(fallbackPackage)) return null
-            return fallbackWindowId to fallbackPackage
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var endNoticeView: View? = null
     private val endNoticeRemover = Runnable { dismissEndAlert() }
+    @Volatile
+    private var lastLoggedStateKey: String = ""
 
     @Volatile
     private var focusedPackage: String? = null
@@ -243,6 +348,14 @@ class ControlAccessibilityService : AccessibilityService() {
         return info
     }
 
+    fun activeVisualOnlyEditorInfo(): EditorInfo? {
+        val info = focusedInputInfo ?: return null
+        if (SystemGuards.isSensitiveInputType(info.inputType)) return null
+        if (SystemGuards.isBlockedPackage(info.packageName)) return null
+        if (info.packageName == packageName) return null
+        return info
+    }
+
     fun commitImeText(target: TargetWindow, text: String, pressEnter: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val editor = activeEditorInfo(target) ?: return false
@@ -250,9 +363,25 @@ class ControlAccessibilityService : AccessibilityService() {
         return Api33ImeHelper.commitText(bridge, editor, text, pressEnter)
     }
 
+    fun commitImeTextVisualOnly(text: String, pressEnter: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (currentControlState() !is ScreenControlState.VisualOnly) return false
+        val editor = activeVisualOnlyEditorInfo() ?: return false
+        val bridge = inputBridge ?: return false
+        return Api33ImeHelper.commitText(bridge, editor, text, pressEnter)
+    }
+
     fun performImeKey(target: TargetWindow, normalizedKey: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val editor = activeEditorInfo(target) ?: return false
+        val bridge = inputBridge ?: return false
+        return Api33ImeHelper.performKey(bridge, editor, normalizedKey)
+    }
+
+    fun performImeKeyVisualOnly(normalizedKey: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (currentControlState() !is ScreenControlState.VisualOnly) return false
+        val editor = activeVisualOnlyEditorInfo() ?: return false
         val bridge = inputBridge ?: return false
         return Api33ImeHelper.performKey(bridge, editor, normalizedKey)
     }
@@ -276,19 +405,64 @@ class ControlAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun resolveAppWindow(): Pair<AccessibilityNodeInfo, TargetWindow>? {
-        if (instance !== this) return null
+    private fun logStateTransition(
+        state: ScreenControlState,
+        windowCount: Int,
+        appWindowCount: Int,
+        hasFallbackRoot: Boolean,
+    ) {
+        val stateKey = when (state) {
+            is ScreenControlState.Accessible -> "Accessible(${state.target.appPackage})"
+            is ScreenControlState.VisualOnly -> "VisualOnly(${state.reason})"
+            is ScreenControlState.Blocked -> "Blocked(${state.reason})"
+        }
+        val key = "$stateKey|w=$windowCount|a=$appWindowCount|fb=$hasFallbackRoot"
+        if (key == lastLoggedStateKey) return
+        lastLoggedStateKey = key
+        Log.i(
+            "AirPilot",
+            "ControlState -> $stateKey windows=$windowCount appWin=$appWindowCount rootActive=$hasFallbackRoot",
+        )
+    }
+
+    private fun resolveControlState(): ScreenControlState {
+        if (instance !== this) {
+            return ScreenControlState.Blocked("service_unbound").also {
+                logStateTransition(it, windowCount = 0, appWindowCount = 0, hasFallbackRoot = false)
+            }
+        }
         val isLocked = runCatching {
             getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         }.getOrDefault(false)
-        if (isLocked) return null
+        if (isLocked) {
+            return ScreenControlState.Blocked("keyguard_locked").also {
+                logStateTransition(it, windowCount = 0, appWindowCount = 0, hasFallbackRoot = false)
+            }
+        }
+
+        val displayBounds = runCatching {
+            getSystemService(WindowManager::class.java)?.maximumWindowMetrics?.bounds
+        }.getOrNull()
+        val displayWidth = displayBounds?.width()?.takeIf { it > 0 } ?: 1080
+        val displayHeight = displayBounds?.height()?.takeIf { it > 0 } ?: 2400
+        val displayArea = displayWidth.toLong() * displayHeight.toLong()
 
         val allWindows = runCatching { windows.orEmpty() }.getOrDefault(emptyList())
         val rootsById = HashMap<Int, AccessibilityNodeInfo>(allWindows.size)
         val candidates = ArrayList<WindowCandidate>(allWindows.size)
+        var appWindowCount = 0
         for (w in allWindows) {
             val r = runCatching { w.root }.getOrNull()
             if (r != null) rootsById[w.id] = r
+            if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) appWindowCount++
+            val isLargeOverlay = if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                val rect = Rect()
+                runCatching { w.getBoundsInScreen(rect) }
+                val area = rect.width().coerceAtLeast(0).toLong() * rect.height().coerceAtLeast(0).toLong()
+                rect.height() > displayHeight / 4 || area > displayArea / 5
+            } else {
+                false
+            }
             candidates += WindowCandidate(
                 windowId = w.id,
                 type = w.type,
@@ -297,33 +471,72 @@ class ControlAccessibilityService : AccessibilityService() {
                 isActive = w.isActive,
                 layer = w.layer,
                 hasRoot = r != null,
+                isLargeOverlay = isLargeOverlay,
+                title = runCatching { w.title?.toString() }.getOrNull(),
             )
         }
 
         val fallbackRoot = runCatching { rootInActiveWindow }.getOrNull()
         val fallbackPkg = fallbackRoot?.packageName?.toString()?.takeIf { it.isNotBlank() } ?: focusedPackage
-        val selected = selectForegroundAppWindow(
+        val info = focusedInputInfo
+        val imeSensitiveOrBlocked = info != null && (
+            SystemGuards.isSensitiveInputType(info.inputType) ||
+                SystemGuards.isBlockedPackage(info.packageName) ||
+                info.packageName == packageName
+            )
+        val classification = classifyWindowCandidates(
             windows = candidates,
             ownPackage = packageName,
             fallbackPackage = fallbackPkg,
             fallbackWindowId = fallbackRoot?.windowId,
             isKeyguardLocked = false,
-        ) ?: return null
-
-        val (windowId, pkg) = selected
-        val root = rootsById[windowId] ?: fallbackRoot?.takeIf { it.windowId == windowId } ?: return null
-        if (!SystemGuards.isNavigationAllowed(AccessibilityWindowInfo.TYPE_APPLICATION, pkg, root)) return null
-
-        val inputNode = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
-        if (inputNode != null && (inputNode.isPassword || SystemGuards.isSensitiveInputType(inputNode.inputType))) {
-            return null
-        }
-        return root to TargetWindow(
-            windowId = windowId,
-            appPackage = pkg,
-            inputType = inputNode?.inputType ?: 0,
+            imeSensitiveOrBlocked = imeSensitiveOrBlocked,
         )
+
+        val state: ScreenControlState = when (classification) {
+            is WindowClassification.BlockedWindow -> ScreenControlState.Blocked(classification.reason)
+            is WindowClassification.VisualOnlyWindow -> ScreenControlState.VisualOnly(classification.reason)
+            is WindowClassification.AccessibleWindow -> {
+                val windowId = classification.windowId
+                val pkg = classification.appPackage
+                val root = rootsById[windowId] ?: fallbackRoot?.takeIf { it.windowId == windowId }
+                when {
+                    root == null -> ScreenControlState.Blocked("missing_root")
+                    !SystemGuards.isNavigationAllowed(AccessibilityWindowInfo.TYPE_APPLICATION, pkg, root) ->
+                        ScreenControlState.Blocked("nav_disallowed")
+                    else -> {
+                        val inputNode = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+                        if (inputNode != null && (inputNode.isPassword || SystemGuards.isSensitiveInputType(inputNode.inputType))) {
+                            ScreenControlState.Blocked("sensitive_input")
+                        } else {
+                            ScreenControlState.Accessible(
+                                root = root,
+                                target = TargetWindow(
+                                    windowId = windowId,
+                                    appPackage = pkg,
+                                    inputType = inputNode?.inputType ?: 0,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        logStateTransition(
+            state = state,
+            windowCount = allWindows.size,
+            appWindowCount = appWindowCount,
+            hasFallbackRoot = fallbackRoot != null,
+        )
+        return state
     }
+
+    private fun resolveAppWindow(): Pair<AccessibilityNodeInfo, TargetWindow>? =
+        (resolveControlState() as? ScreenControlState.Accessible)?.let { it.root to it.target }
+
+    fun currentControlState(): ScreenControlState = resolveControlState()
+
+    fun canControlScreen(): Boolean = resolveControlState() !is ScreenControlState.Blocked
 
     fun currentRootAndTarget(): Pair<AccessibilityNodeInfo, TargetWindow>? = resolveAppWindow()
 

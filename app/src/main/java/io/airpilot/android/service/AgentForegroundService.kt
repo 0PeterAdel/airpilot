@@ -162,8 +162,7 @@ class AgentForegroundService : Service() {
             svc.liveScreen.submit(svc.scope) {
                 val brain = svc.orchestrator ?: return@submit
                 val visible = svc.liveScreen.awaitPanelDismissal {
-                    val foreground = svc.ax.currentRootNode()?.packageName?.toString()
-                    foreground == null || foreground == svc.packageName
+                    !svc.ax.canControlScreen()
                 }
                 if (ticket != svc.liveRequest.ticket() || active !== svc) return@submit
                 if (!visible) {
@@ -546,10 +545,10 @@ class AgentForegroundService : Service() {
                         liveTransport?.sendAudioChunk(pcm)
                     }.also { it.start() }
 
-                    if (ax.currentTarget() != null) {
+                    if (ax.canControlScreen()) {
                         val connectedAt = System.currentTimeMillis()
                         liveScreen.submit(scope) { changed ->
-                            if (!changed && ax.currentTarget() != null) {
+                            if (!changed && ax.canControlScreen()) {
                                 liveScreen.refresh(cap, connectedAt, observationOnly = true) { frame ->
                                     if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                                 }
@@ -571,7 +570,7 @@ class AgentForegroundService : Service() {
                             }
                             val suppressIdle = config.speedProfile == SpeedProfile.DATA_SAVER ||
                                 networkMonitor?.isSlowNetwork() == true
-                            if (!suppressIdle && ax.currentTarget() != null) {
+                            if (!suppressIdle && ax.canControlScreen()) {
                                 liveScreen.sendIdle(cap) { frame ->
                                     if (!frame.isBlankBlack) {
                                         liveTransport?.sendScreenFrame(
@@ -611,7 +610,7 @@ class AgentForegroundService : Service() {
                         val started = System.currentTimeMillis()
                         liveScreen.submit(scope) { changed ->
                             brain.beginLiveRequest()
-                            if (!changed && ax.currentTarget() != null) {
+                            if (!changed && ax.canControlScreen()) {
                                 liveScreen.refresh(cap, started, observationOnly = true) { frame ->
                                     if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                                 }
@@ -731,7 +730,7 @@ class AgentForegroundService : Service() {
 
     fun onWindowStateChanged() {
         if (active !== this) return
-        val hasTarget = runCatching { ax.currentTarget() != null }.getOrDefault(false)
+        val hasTarget = runCatching { ax.canControlScreen() }.getOrDefault(false)
         main.post { overlay?.targetChanged(hasTarget) }
         val cap = capturer
         val live = liveTransport
@@ -739,12 +738,12 @@ class AgentForegroundService : Service() {
             windowFrameJob?.cancel()
             windowFrameJob = scope.launch {
                 delay(220L)
-                if (active !== this@AgentForegroundService || liveTransport !== live || ax.currentTarget() == null) {
+                if (active !== this@AgentForegroundService || liveTransport !== live || !ax.canControlScreen()) {
                     return@launch
                 }
                 val settledAt = System.currentTimeMillis()
                 liveScreen.submit(scope) { changed ->
-                    if (!changed && active === this@AgentForegroundService && liveTransport === live && ax.currentTarget() != null) {
+                    if (!changed && active === this@AgentForegroundService && liveTransport === live && ax.canControlScreen()) {
                         liveScreen.refresh(cap, settledAt, observationOnly = true) { frame ->
                             if (frame.isBlankBlack) false else live.sendObservation(frame.jpeg, frame.visualHash)
                         }
@@ -793,12 +792,22 @@ class AgentForegroundService : Service() {
 
     private suspend fun saveScreenshot(): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val camera = capturer ?: return@withContext false to "No active screen capture."
-        val target = ax.currentTarget() ?: return@withContext false to "No accessible app."
+        val initialState = ax.currentControlState()
+        if (initialState is ControlAccessibilityService.ScreenControlState.Blocked) {
+            return@withContext false to "No accessible app."
+        }
+        val initialTarget = (initialState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target
         val now = System.currentTimeMillis()
         val bytes = if (camera is AccessibilityScreenCapturer) camera.takePhoto() else {
             camera.captureFreshFrame(now, 1_400L)?.takeIf { it.timestampMs >= now }?.jpeg
         }
-        if (bytes == null || bytes.isEmpty() || active !== this@AgentForegroundService || ax.currentTarget() != target) {
+        val afterState = ax.currentControlState()
+        val stillValid = when {
+            afterState is ControlAccessibilityService.ScreenControlState.Blocked -> false
+            initialTarget != null -> (afterState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target == initialTarget
+            else -> true
+        }
+        if (bytes == null || bytes.isEmpty() || active !== this@AgentForegroundService || !stillValid) {
             return@withContext false to "No fresh image for this window. Nothing saved."
         }
         val values = ContentValues().apply {
@@ -823,7 +832,9 @@ class AgentForegroundService : Service() {
     private fun scheduleScroll(move: AgentAction.Swipe?) {
         periodicJob?.cancel()
         if (move == null) return
-        val target = ax.currentTarget() ?: return
+        val initialState = ax.currentControlState()
+        if (initialState is ControlAccessibilityService.ScreenControlState.Blocked) return
+        val initialTarget = (initialState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target
         val brain = orchestrator ?: return
         periodicJob = scope.launch {
             val owner = coroutineContext[Job] ?: return@launch
@@ -831,8 +842,14 @@ class AgentForegroundService : Service() {
                 delay(move.intervalSeconds * 1000L)
                 val moved = kotlinx.coroutines.CompletableDeferred<Boolean>()
                 liveScreen.submit(scope) { changed ->
+                    val currentState = ax.currentControlState()
+                    val sameSurface = when {
+                        currentState is ControlAccessibilityService.ScreenControlState.Blocked -> false
+                        initialTarget != null -> (currentState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target == initialTarget
+                        else -> currentState is ControlAccessibilityService.ScreenControlState.VisualOnly
+                    }
                     val allowed = owner.isActive && !changed && active === this@AgentForegroundService &&
-                        ax.currentTarget() == target && !brain.isCancelled()
+                        sameSurface && !brain.isCancelled()
                     moved.complete(allowed && brain.periodicStep(move))
                 }
                 if (!moved.await()) return@launch

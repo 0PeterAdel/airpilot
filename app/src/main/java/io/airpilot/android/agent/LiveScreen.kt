@@ -9,7 +9,12 @@ import io.airpilot.android.accessibility.UiTreeExtractor
 
 // Element IDs are positions in a freshly sorted list. The same ID and label can
 // belong to a different post after a scroll, so compare surrounding content too.
-internal data class LiveScreen(val app: String, val window: Int, val elements: List<UiElement>) {
+internal data class LiveScreen(
+    val app: String,
+    val window: Int,
+    val elements: List<UiElement>,
+    val visualOnly: Boolean = false,
+) {
     companion object {
         private val LAUNCHER_PACKAGES = setOf(
             "com.miui.home",
@@ -206,5 +211,11 @@ internal fun AgentAction.needsLiveTarget(): Boolean = when (this) {
     is AgentAction.FindAndTap, is AgentAction.TapAndType, is AgentAction.TapPoint,
     is AgentAction.TapElement, is AgentAction.TypeText, is AgentAction.ScrollToText -> true
     is AgentAction.RunSteps -> steps.any { it.needsLiveTarget() }
+    else -> false
+}
+
+internal fun AgentAction.canRunVisualOnly(): Boolean = when (this) {
+    is AgentAction.TapPoint, is AgentAction.Swipe, is AgentAction.TypeText -> true
+    is AgentAction.RunSteps -> steps.all { !it.needsLiveTarget() || it.canRunVisualOnly() }
     else -> false
 }
