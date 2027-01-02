@@ -677,7 +677,8 @@ object AppLauncher {
 
     internal fun normalizeText(raw: String): String {
         val nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC)
-        val noDiacritics = ARABIC_DIACRITICS.replace(nfkc, "")
+        // Mixed RTL/LTR titles may carry directional marks absent from speech.
+        val noDiacritics = ARABIC_DIACRITICS.replace(nfkc, "").replace("\u200e", "").replace("\u200f", "")
         val unified = buildString(noDiacritics.length) {
             for (ch in noDiacritics.lowercase()) {
                 when (ch) {

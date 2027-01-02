@@ -15,7 +15,7 @@ object AppSkillsRegistry {
         if (pkg.isEmpty()) return null
         return when {
             pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b" ->
-                "WhatsApp: Use search_in_app(\"WhatsApp\", contact) or find_and_tap(\"Search\"/\"بحث\"). Use tap_and_type(\"Message\", text, false) to compose. Check the chat header and tap Send/إرسال only for an explicit send request."
+                "WhatsApp: Tap a visible chat title or its row directly. Count pinned chats, skip filters and headers. Only for an offscreen chat use search_in_app(\"WhatsApp\", contact) or find_and_tap(\"Search\"/\"بحث\"). Use tap_and_type(\"Message\", text, false) to compose. Check the chat header and tap Send/إرسال only for an explicit send request."
             pkg == "com.google.android.youtube" ->
                 "YouTube: Always prefer search_in_app(\"YouTube\", query) deep-link over manual typing. Tap \"Skip\"/\"تخطي\" on ads. Swipe up/down inside Shorts."
             pkg == "com.google.android.apps.maps" ->
@@ -25,7 +25,7 @@ object AppSkillsRegistry {
             pkg == "com.android.settings" || pkg == "com.miui.securitycenter" ->
                 "Settings: Prefer open_settings(section) first. Inside Settings use top search (\"Search settings\"/\"البحث في الإعدادات\") via tap_and_type instead of long scrolling."
             pkg == "org.telegram.messenger" || pkg == "org.telegram.messenger.web" ->
-                "Telegram: Use search_in_app(\"Telegram\", query) or the Search icon to jump straight to chats/channels. Check the chat header. Send only when requested."
+                "Telegram: Tap a visible conversation directly. Otherwise use search_in_app(\"Telegram\", query) or the Search icon to jump straight to chats/channels. Check the chat header. Send only when requested."
             pkg == "com.twitter.android" || pkg == "com.twitter.android.lite" ->
                 "X: timeline_post opens a feed item. Match author and text, distinguish a quoted post from its parent. Expand Show more if needed. For a reply use Reply on that item, verify the handle and submit once only if asked. Post starts a new thread."
             pkg == "com.google.android.gm" ->
