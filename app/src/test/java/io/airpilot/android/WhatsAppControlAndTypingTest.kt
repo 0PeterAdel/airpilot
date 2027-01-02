@@ -225,4 +225,158 @@ class WhatsAppControlAndTypingTest {
         assertTrue("xml-v33/accessibility.xml must include typeViewClicked", xml.contains("typeViewClicked"))
         assertTrue("xml-v33/accessibility.xml must include typeViewScrolled", xml.contains("typeViewScrolled"))
     }
+
+    @Test
+    fun openAppRedirectsToVisibleChatOnlyInsideNonLauncherApps() {
+        val personalNotes = UiElement(
+            id = 14, role = "ViewGroup", label = "Personal notes",
+            centerX = 540, centerY = 760, left = 24, top = 670, right = 1056, bottom = 850,
+            clickable = true, editable = false, scrollable = false, focused = false,
+            resource = "contact_row_container",
+        )
+        val waScreen = LiveScreen("com.whatsapp", 12, listOf(personalNotes))
+        assertEquals(
+            AgentAction.TapElement(14),
+            waScreen.resolve(AgentAction.OpenApp("Personal Notes"), requested = null),
+        )
+        assertEquals(
+            AgentAction.OpenApp("YouTube"),
+            waScreen.resolve(AgentAction.OpenApp("YouTube"), requested = null),
+        )
+        val homeScreen = LiveScreen("com.miui.home", 2, listOf(personalNotes))
+        assertEquals(
+            AgentAction.OpenApp("Personal Notes"),
+            homeScreen.resolve(AgentAction.OpenApp("Personal Notes"), requested = null),
+        )
+    }
+
+    @Test
+    fun emojiAndCompoundChatTitlesMatchSpokenQueries() {
+        val avatar = UiElement(
+            id = 1, role = "Image", label = "ShiftCore-Team👾",
+            centerX = 110, centerY = 960, left = 40, top = 890, right = 180, bottom = 1030,
+            clickable = true, editable = false, scrollable = false, focused = false,
+            resource = "contact_photo",
+        )
+        val row = UiElement(
+            id = 2, role = "ViewGroup", label = "ShiftCore-Team👾",
+            centerX = 540, centerY = 960, left = 24, top = 870, right = 1056, bottom = 1050,
+            clickable = true, editable = false, scrollable = false, focused = false,
+            resource = "contact_row_container",
+        )
+        assertEquals(row, AppLauncher.findBestElement("Shift Core Team", listOf(avatar, row)))
+        val screen = LiveScreen("com.whatsapp", 12, listOf(avatar, row))
+        assertEquals(row, screen.uniqueLabel("Shift Core Team"))
+        assertEquals(
+            AgentAction.TapElement(2),
+            screen.resolve(AgentAction.OpenApp("Shift Core Team"), requested = null),
+        )
+    }
+
+    @Test
+    fun realisticWhatsAppChatListRetainsAllSevenChatsAfterPrioritizeAndCompactTable() {
+        val elements = mutableListOf<UiElement>()
+        var id = 1
+        fun add(
+            role: String,
+            label: String,
+            top: Int,
+            bottom: Int,
+            left: Int = 24,
+            right: Int = 1056,
+            clickable: Boolean = false,
+            resource: String = "",
+        ): UiElement {
+            val el = UiElement(
+                id = id++, role = role, label = label,
+                centerX = (left + right) / 2, centerY = (top + bottom) / 2,
+                left = left, top = top, right = right, bottom = bottom,
+                clickable = clickable, editable = false, scrollable = false, focused = false,
+                resource = resource,
+            )
+            elements += el
+            return el
+        }
+
+        // Top audio bar
+        add("Button", "Play voice note", 120, 200, 24, 120, clickable = true, resource = "audio_play")
+        add("Text", "Fady Esaam", 120, 200, 140, 860, clickable = false, resource = "audio_title")
+        add("Button", "Close", 120, 200, 920, 1040, clickable = true, resource = "audio_close")
+        // Search bar
+        add("ViewGroup", "Ask Meta AI or Search", 230, 330, clickable = true, resource = "search_bar")
+        // 5 filter chips
+        listOf("All", "Unread", "Favorites", "Groups", "+").forEachIndexed { i, chip ->
+            add("Button", chip, 350, 420, 24 + i * 200, 200 + i * 200, clickable = true, resource = "filter_chip")
+        }
+
+        // 7 realistic chats with row container, contact_photo avatar, title, snippet, timestamp
+        val chatNames = listOf(
+            "Cognitive AI Runtime Platform",
+            "Personal notes",
+            "ShiftCore-Team👾",
+            "Red Nexus Community 3",
+            "حاسبات ومعلومات مستوي 4_3",
+            "Cs Level 4",
+            "HackToLive Academy",
+        )
+        val chatRows = mutableListOf<UiElement>()
+        chatNames.forEachIndexed { idx, name ->
+            val top = 460 + idx * 190
+            val bottom = top + 170
+            add("Image", name, top + 20, top + 140, 30, 150, clickable = true, resource = "contact_photo")
+            val title = add("Text", name, top + 20, top + 80, 180, 820, clickable = false, resource = "conversations_row_contact_name")
+            add("Text", "Last preview message snippet for chat row $idx", top + 90, top + 145, 180, 820, clickable = false, resource = "single_msg_tv")
+            add("Text", "12:0${idx} PM", top + 20, top + 70, 860, 1030, clickable = false, resource = "conversations_row_date")
+            chatRows += title
+        }
+
+        // Floating Meta AI + New Chat FAB + 4 bottom tabs
+        add("Button", "Meta AI", 1780, 1900, 900, 1030, clickable = true, resource = "meta_ai_fab")
+        add("Button", "New chat", 1930, 2070, 890, 1040, clickable = true, resource = "fab")
+        listOf("Chats", "Updates", "Communities", "Calls").forEachIndexed { i, tab ->
+            add("Button", tab, 2120, 2280, i * 270, (i + 1) * 270, clickable = true, resource = "tab_$i")
+        }
+
+        val prioritized = io.airpilot.android.accessibility.UiTreeExtractor.prioritize(elements)
+        val prioritizedLabels = prioritized.map { it.label }.toSet()
+        for (name in chatNames) {
+            assertTrue("Expected chat '$name' in prioritized elements", name in prioritizedLabels)
+        }
+
+        val compact = LiveScreen("com.whatsapp", 12, prioritized).visibleTable(expanded = false)
+        val compactNonAvatarLabels = compact
+            .filterNot { io.airpilot.android.accessibility.UiTreeExtractor.isAvatarElement(it) }
+            .map { it.label }
+            .toSet()
+        for (name in chatNames) {
+            assertTrue("Expected chat '$name' in compact visibleTable", name in compactNonAvatarLabels)
+        }
+        assertNotNull(LiveScreen("com.whatsapp", 12, prioritized).uniqueLabel("Shift Core Team"))
+    }
+
+    @Test
+    fun namedDestinationHandlesArabicChatConnectors() {
+        assertEquals("Shift Core Team", ActionEvidence.namedDestination("افتح الشات بتاع Shift Core Team"))
+        assertEquals("Personal Notes", ActionEvidence.namedDestination("افتح شات بتاع Personal Notes"))
+        assertNull(ActionEvidence.namedDestination("افتح تاني شات"))
+    }
+
+    @Test
+    fun titleResourceAndTimestampBadgeHelpersClassifyCommonViews() {
+        val extractor = io.airpilot.android.accessibility.UiTreeExtractor
+        assertTrue(extractor.isTitleResource("conversations_row_contact_name"))
+        assertTrue(extractor.isTitleResource("chat_title"))
+        assertTrue(extractor.isTitleResource("display_name"))
+        assertFalse(extractor.isTitleResource("badge_name"))
+        assertFalse(extractor.isTitleResource("contact_photo_name"))
+        assertFalse(extractor.isTitleResource("date_time"))
+
+        assertTrue(extractor.looksLikeTimestampOrBadge("5"))
+        assertTrue(extractor.looksLikeTimestampOrBadge("99+"))
+        assertTrue(extractor.looksLikeTimestampOrBadge("12:08 PM"))
+        assertTrue(extractor.looksLikeTimestampOrBadge("23:45"))
+        assertTrue(extractor.looksLikeTimestampOrBadge("A"))
+        assertFalse(extractor.looksLikeTimestampOrBadge("Personal notes"))
+        assertFalse(extractor.looksLikeTimestampOrBadge("ShiftCore-Team👾"))
+    }
 }

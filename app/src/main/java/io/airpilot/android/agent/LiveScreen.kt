@@ -10,6 +10,43 @@ import io.airpilot.android.accessibility.UiTreeExtractor
 // Element IDs are positions in a freshly sorted list. The same ID and label can
 // belong to a different post after a scroll, so compare surrounding content too.
 internal data class LiveScreen(val app: String, val window: Int, val elements: List<UiElement>) {
+    companion object {
+        private val LAUNCHER_PACKAGES = setOf(
+            "com.miui.home",
+            "com.mi.android.globallauncher",
+            "com.poco.home",
+            "com.google.android.apps.nexuslauncher",
+            "com.android.launcher3",
+            "com.android.launcher",
+            "com.sec.android.app.launcher",
+            "com.oneplus.launcher",
+            "com.oppo.launcher",
+            "com.huawei.android.launcher",
+            "ch.deletescape.lawnchair.plah",
+            "app.lawnchair",
+            "com.teslacoilsw.launcher",
+            "ginlemon.flowerfree",
+            "bitpit.launcher",
+        )
+
+        internal fun isHomeLauncherPackage(pkg: String): Boolean {
+            val lower = pkg.trim().lowercase()
+            if (lower.isEmpty() || lower == "unknown") return true
+            if (lower in LAUNCHER_PACKAGES) return true
+            return lower.endsWith(".launcher") ||
+                lower.contains("nexuslauncher") ||
+                lower.contains("quickstep") ||
+                lower.contains("trebuchet") ||
+                lower.contains("lawnchair") ||
+                lower.contains("novalauncher") ||
+                lower.contains("smartlauncher") ||
+                lower.contains("niagara") ||
+                lower.contains("miui.home") ||
+                lower.contains("poco.home") ||
+                lower.contains("launcher")
+        }
+    }
+
     fun visibleTable(expanded: Boolean): List<UiElement> {
         if (expanded || elements.size <= 30) return elements
         val targetCap = 30
@@ -38,10 +75,11 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
                 .maxByOrNull { idx ->
                     val el = elements[idx]
                     when {
-                        el.focused || el.checked != null || el.selected -> 4
+                        UiTreeExtractor.isAvatarElement(el) -> 0
+                        el.focused || el.checked != null || el.selected -> 5
                         el.label.isBlank() || el.label == el.resource -> 0
+                        el.clickable && el.label.length >= 2 -> 4
                         el.label.length >= 12 -> 3
-                        el.clickable -> 2
                         else -> 1
                     }
                 }
@@ -67,8 +105,45 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
         if (label.isEmpty()) return null
         val nonAvatars = elements.filterNot { UiTreeExtractor.isAvatarElement(it) }
         val pool = nonAvatars.ifEmpty { elements }
-        pool.singleOrNull { AppLauncher.normalizeText(it.label) == label }?.let { return it }
-        return pool.singleOrNull { AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(it.label)) == label }
+
+        val exact = pool.filter { AppLauncher.normalizeText(it.label) == label }
+        if (exact.isNotEmpty()) return exact.singleOrNull()
+
+        val noSelf = pool.filter {
+            AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(it.label)) == label
+        }
+        if (noSelf.isNotEmpty()) return noSelf.singleOrNull()
+
+        val cleanTarget = AppLauncher.stripNonWordSymbols(AppLauncher.stripSelfChatSuffix(label))
+        if (cleanTarget.length >= 2) {
+            val cleanMatches = pool.filter {
+                AppLauncher.stripNonWordSymbols(
+                    AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(it.label)),
+                ) == cleanTarget
+            }
+            if (cleanMatches.isNotEmpty()) return cleanMatches.singleOrNull()
+        }
+
+        val compactTarget = AppLauncher.compactWordKey(label)
+        if (compactTarget.length >= 3) {
+            val compactMatches = pool.filter {
+                AppLauncher.compactWordKey(AppLauncher.normalizeText(it.label)) == compactTarget
+            }
+            if (compactMatches.isNotEmpty()) return compactMatches.singleOrNull()
+        }
+        return null
+    }
+
+    internal fun matchVisibleTarget(query: String): UiElement? {
+        uniqueLabel(query)
+            ?.takeIf { !it.editable && !it.scrollable && it.checked == null }
+            ?.let { return it }
+        val candidates = elements.filter {
+            !it.editable && !it.scrollable && it.checked == null && !UiTreeExtractor.isAvatarElement(it)
+        }
+        return AppLauncher.findBestElementScored(query, candidates)
+            ?.takeIf { it.second >= 82 }
+            ?.first
     }
 
     // If a row moved between the model observation and the tap, follow its
@@ -77,9 +152,23 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
         if (action is AgentAction.Swipe && action.reveal && previous != null) {
             return action.copy(anchorId = continuedAnchor(previous, action.anchorId)?.id)
         }
-        if (window < 0 || requested == null) return action
+        if (window < 0) return action
+        if (action is AgentAction.OpenApp) {
+            if (requested != null && AppLauncher.normalizeText(action.query) == AppLauncher.normalizeText(requested)) {
+                val row = uniqueLabel(requested)
+                if (row != null && !row.editable && !row.scrollable && row.checked == null) {
+                    return AgentAction.TapElement(row.id)
+                }
+            }
+            if (!isHomeLauncherPackage(app) && AppLauncher.resolveFastPackages(action.query).isEmpty()) {
+                matchVisibleTarget(action.query)?.let { row ->
+                    return AgentAction.TapElement(row.id)
+                }
+            }
+            return action
+        }
+        if (requested == null) return action
         val label = when (action) {
-            is AgentAction.OpenApp -> action.query
             is AgentAction.TapElement -> {
                 if (previous == null || previous.app != app || previous.window != window) return action
                 previous.elements.find { it.id == action.elementId }?.label ?: return action
@@ -89,7 +178,7 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
         if (AppLauncher.normalizeText(label) != AppLauncher.normalizeText(requested)) return action
         val row = uniqueLabel(requested) ?: return action
         if (row.editable || row.scrollable || row.checked != null) return action
-        return AgentAction.TapElement(row.id, (action as? AgentAction.TapElement)?.longPress == true)
+        return AgentAction.TapElement(row.id, action.longPress)
     }
 
     // Include the nearest text above an icon (e.g. card title) and other text in

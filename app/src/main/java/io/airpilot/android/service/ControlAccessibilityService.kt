@@ -202,7 +202,7 @@ class ControlAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        AgentForegroundService.active?.onHumanTouchTakeover()
+        AgentForegroundService.active?.onHumanTouchTakeover(fromTouchEvent = false)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -223,7 +223,7 @@ class ControlAccessibilityService : AccessibilityService() {
                 uiRevisionFlow.value = uiRevisionCounter.incrementAndGet()
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
-                AgentForegroundService.active?.onHumanTouchTakeover()
+                AgentForegroundService.active?.onHumanTouchTakeover(fromTouchEvent = true)
             }
         }
     }
@@ -324,6 +324,8 @@ class ControlAccessibilityService : AccessibilityService() {
             inputType = inputNode?.inputType ?: 0,
         )
     }
+
+    fun currentRootAndTarget(): Pair<AccessibilityNodeInfo, TargetWindow>? = resolveAppWindow()
 
     fun currentTarget(): TargetWindow? = resolveAppWindow()?.second
 

@@ -251,10 +251,10 @@ class AgentOrchestrator(
     fun isCancelled(): Boolean = cancelled.get()
 
     fun refreshUiElements(): List<UiElement> {
-        val root = service.currentRootNode()
-        val extracted = UiTreeExtractor.extract(root, screenBounds.width(), screenBounds.height())
+        val snap = service.currentRootAndTarget()
+        val extracted = UiTreeExtractor.extract(snap?.first, screenBounds.width(), screenBounds.height())
         latestElements = extracted
-        val pkg = service.currentTarget()?.appPackage ?: "unknown"
+        val pkg = snap?.second?.appPackage ?: "unknown"
         lastUiFingerprint = LoopDetector.fingerprint(pkg, extracted)
         return extracted
     }
@@ -477,11 +477,11 @@ class AgentOrchestrator(
     }
 
     private fun readLiveScreen(): LiveScreen {
-        val root = service.currentRootNode()
+        val snap = service.currentRootAndTarget()
+        val root = snap?.first
+        val target = snap?.second
         val elements = UiTreeExtractor.extract(root, screenBounds.width(), screenBounds.height())
-        val target = service.currentTarget()
         val app = target?.appPackage ?: "unknown"
-        // Never associate elements from the departing window with the arriving app.
         val window = target?.windowId?.takeIf { it == root?.windowId } ?: -1
         latestElements = if (window < 0) emptyList() else elements
         lastUiFingerprint = LoopDetector.fingerprint(app, latestElements)
@@ -656,10 +656,20 @@ class AgentOrchestrator(
         longPress: Boolean,
         target: ControlAccessibilityService.TargetWindow?,
     ): ActionOutcome {
-        if (target == null) return staleTarget()
-        val root = service.currentRootNode() ?: return staleTarget()
-        if (root.windowId != target.windowId || root.packageName?.toString() != target.appPackage) return staleTarget()
-        val preClickRev = service.currentUiRevision()
+        val (root, liveTarget) = service.currentRootAndTarget() ?: return staleTarget()
+        if (target == null || !target.sameWindow(liveTarget) || cancelled.get()) return staleTarget()
+        if (UiTreeExtractor.isTargetSensitive(root, screenBounds.width(), screenBounds.height(), element)) {
+            return staleTarget()
+        }
+        val inBounds = element.centerX in 1 until screenBounds.width() &&
+            element.centerY in 1 until screenBounds.height()
+        val underHud = overlay.isOverHudPill(element.centerX.toFloat(), element.centerY.toFloat())
+        if (inBounds && !underHud) {
+            val tapped = gestures.tap(element.centerX.toFloat(), element.centerY.toFloat(), longPress)
+            if (tapped) {
+                return ActionOutcome(true, "Control tapped")
+            }
+        }
         val activation = UiTreeExtractor.activate(root, screenBounds.width(), screenBounds.height(), element, longPress) {
             !cancelled.get() && target.sameWindow(service.currentTarget())
         }
@@ -667,35 +677,10 @@ class AgentOrchestrator(
             UiTreeExtractor.Activation.STALE -> return staleTarget()
             UiTreeExtractor.Activation.ACCEPTED -> {
                 gestures.moveCursorOnly(element.centerX.toFloat(), element.centerY.toFloat())
-                // If ACTION_CLICK returned true on a non-risky, non-toggle control but nothing moved,
-                // follow up with a real touch gesture once instead of getting stuck.
-                if (!longPress && element.checked == null && !OnDeviceSafetyGate.isRiskyText(element.label)) {
-                    val settled = if (service.currentUiRevision() == preClickRev) {
-                        service.awaitUiSettle(sinceRevision = preClickRev, minSettleMs = 0L, maxWaitMs = 150L)
-                    } else {
-                        true
-                    }
-                    val inputFocused = if (element.editable) {
-                        runCatching {
-                            service.currentRootNode()
-                                ?.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
-                                ?.isEditable == true
-                        }.getOrDefault(false)
-                    } else {
-                        false
-                    }
-                    val noEffect = !settled && service.currentUiRevision() == preClickRev && !inputFocused
-                    if (noEffect && !cancelled.get() && target.sameWindow(service.currentTarget())) {
-                        gestures.tap(element.centerX.toFloat(), element.centerY.toFloat(), longPress = false)
-                    } else {
-                        true
-                    }
-                } else {
-                    true
-                }
+                true
             }
             UiTreeExtractor.Activation.USE_GESTURE -> {
-                if (cancelled.get() || !target.sameWindow(service.currentTarget())) return staleTarget()
+                if (!inBounds || cancelled.get() || !target.sameWindow(service.currentTarget())) return staleTarget()
                 gestures.tap(element.centerX.toFloat(), element.centerY.toFloat(), longPress)
             }
         }
@@ -761,6 +746,24 @@ class AgentOrchestrator(
                     runCatching { memory?.preferredPackageFor(action.query) }.getOrNull()
                 } else null
                 val (ok, detail) = AppLauncher.openApp(service, action.query, preferredPackage = preferredPkg)
+                if (!ok) {
+                    val liveScreen = readLiveScreen()
+                    if (liveScreen.window >= 0 && !LiveScreen.isHomeLauncherPackage(liveScreen.app)) {
+                        val onScreen = liveScreen.matchVisibleTarget(action.query)
+                        if (onScreen != null) {
+                            val tapVerdict = OnDeviceSafetyGate.evaluate(
+                                actionType = "find_and_tap",
+                                targetPackage = liveScreen.app,
+                                targetLabel = onScreen.label,
+                                confirmationsEnabled = config.confirmationsEnabled,
+                            )
+                            if (enforceVerdict(tapVerdict, "Tap \"${onScreen.label}\"")) {
+                                return activate(onScreen, false, service.currentTarget())
+                            }
+                            return ActionOutcome(false, "Blocked or declined: ${tapVerdict.reason}", mutatesScreen = false)
+                        }
+                    }
+                }
                 ActionOutcome(ok, detail, mutatesScreen = ok)
             }
             is AgentAction.SaveMemory -> {
@@ -1163,6 +1166,7 @@ class AgentOrchestrator(
             text = action.text,
             pressEnter = action.pressEnter,
             preferredBounds = Rect(el.left, el.top, el.right, el.bottom),
+            alreadyTapped = true,
             tapToFocus = { x, y -> gestures.tap(x, y, longPress = false) },
         )
         return ActionOutcome(

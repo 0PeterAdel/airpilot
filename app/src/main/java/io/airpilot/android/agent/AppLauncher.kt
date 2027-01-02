@@ -656,6 +656,15 @@ object AppLauncher {
             .replace(Regex("\\s+(?:you|انت)\\s*$"), "")
             .trim()
 
+    internal fun stripNonWordSymbols(normalized: String): String =
+        normalized
+            .replace(Regex("[^\\p{L}\\p{N}\\s]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    internal fun compactWordKey(normalized: String): String =
+        stripNonWordSymbols(stripSelfChatSuffix(normalized)).replace(" ", "")
+
     internal fun expandControlSynonyms(normalizedQuery: String): Set<String> {
         val groups = listOf(
             setOf("send", "ارسال", "ارسل"),
@@ -675,9 +684,14 @@ object AppLauncher {
         return out
     }
 
-    internal fun findBestElement(query: String, elements: List<UiElement>): UiElement? {
+    internal fun findBestElement(query: String, elements: List<UiElement>): UiElement? =
+        findBestElementScored(query, elements)?.first
+
+    internal fun findBestElementScored(query: String, elements: List<UiElement>): Pair<UiElement, Int>? {
         val target = normalizeText(query)
         if (target.isEmpty() || elements.isEmpty()) return null
+        val targetClean = stripNonWordSymbols(stripSelfChatSuffix(target))
+        val targetCompact = compactWordKey(target)
         val wantsPhoto = setOf("photo", "picture", "avatar", "صوره", "صورة").any {
             target == it || target.contains(it)
         }
@@ -687,18 +701,26 @@ object AppLauncher {
         for (el in elements) {
             val label = normalizeText(el.label)
             val labelNoSelf = stripSelfChatSuffix(label)
+            val labelClean = stripNonWordSymbols(labelNoSelf)
+            val labelCompact = compactWordKey(label)
             val res = normalizeText(el.resource)
             if (label.isEmpty() && res.isEmpty()) continue
             var score = when {
                 label == target -> 100
-                labelNoSelf.isNotEmpty() && labelNoSelf == target -> 98
+                (labelNoSelf.isNotEmpty() && labelNoSelf == target) ||
+                    (targetClean.length >= 2 && labelClean == targetClean) -> 98
+                targetCompact.length >= 3 && labelCompact == targetCompact -> 96
                 synonyms.any { it != target && (label == it || labelNoSelf == it || res == it) } -> 94
-                label.startsWith(target) -> 88
+                label.startsWith(target) ||
+                    (targetClean.length >= 2 && labelClean.startsWith(targetClean)) ||
+                    (targetCompact.length >= 4 && labelCompact.startsWith(targetCompact)) -> 88
                 res.length >= 3 && res == target -> 82
-                label.contains(target) -> 78
+                label.contains(target) ||
+                    (targetClean.length >= 2 && labelClean.contains(targetClean)) ||
+                    (targetCompact.length >= 4 && labelCompact.contains(targetCompact)) -> 80
                 res.length >= 3 && res.contains(target) -> 72
-                target.contains(label) && label.length >= 3 -> 70
-                label.isNotEmpty() -> (bigramSimilarity(target, label) * 68).toInt()
+                targetClean.length >= 3 && labelClean.length >= 3 && targetClean.contains(labelClean) -> 70
+                labelClean.isNotEmpty() && targetClean.isNotEmpty() -> (bigramSimilarity(targetClean, labelClean) * 68).toInt()
                 else -> 0
             }
             if (score < 55) continue
@@ -714,7 +736,7 @@ object AppLauncher {
                 best = el
             }
         }
-        return best
+        return best?.let { it to bestScore }
     }
 
     internal fun normalizeText(raw: String): String {

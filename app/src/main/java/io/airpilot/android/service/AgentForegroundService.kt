@@ -807,14 +807,13 @@ class AgentForegroundService : Service() {
         }
     }
 
-    fun onHumanTouchTakeover() {
+    fun onHumanTouchTakeover(fromTouchEvent: Boolean = true) {
         if (active !== this) return
+        if (fromTouchEvent && activeGestures?.isDispatchingOrRecent() == true) return
         // Immediately stop assistant audio playback and politely yield the cursor when the user touches the screen.
         audioStreamer?.flushPlayback()
-        if (activeGestures?.isDispatching() != true) {
-            periodicJob?.cancel()
-            main.post { overlay?.returnCursorToDock() }
-        }
+        periodicJob?.cancel()
+        main.post { overlay?.returnCursorToDock() }
         if (liveTransport == null) {
             orchestrator?.cancel()
             main.post { overlay?.announce("Paused: human touch detected") }

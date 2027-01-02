@@ -70,6 +70,15 @@ object UiTreeExtractor {
         "send", "إرسال", "ارسال", "message", "مراسلة", "رسالة",
         "reply", "رد", "entry", "compose",
     )
+    private val TITLE_RESOURCE_HINTS = listOf(
+        "contact_name", "chat_name", "conversation_name", "display_name",
+        "row_title", "item_title", "header_title", "title", "subject", "sender", "author",
+    )
+    private val TITLE_RESOURCE_EXCLUDES = listOf(
+        "badge", "count", "date", "time", "photo", "avatar", "icon", "button",
+    )
+    private val BARE_COUNTER_REGEX = Regex("^\\d+\\+?$")
+    private val BARE_TIME_REGEX = Regex("^\\d{1,2}:\\d{2}(?:\\s*(?:am|pm|ص|م))?$", RegexOption.IGNORE_CASE)
     private val VISUAL_HEAVY_KEYWORDS = listOf(
         "camera", "gallery", "photos", "youtube", "tiktok", "musically", "trill",
         "instagram", "facebook.katana", "facebook.lite", "netflix", "chrome", "firefox", "browser", "emmx", "maps",
@@ -88,10 +97,58 @@ object UiTreeExtractor {
         return looksLikePhotoRes || looksLikePhotoLabel
     }
 
+    internal fun isTitleResource(raw: String): Boolean {
+        if (raw.isBlank()) return false
+        val lower = raw.lowercase()
+        if (TITLE_RESOURCE_HINTS.any { it in lower }) return true
+        return "name" in lower && TITLE_RESOURCE_EXCLUDES.none { it in lower }
+    }
+
+    internal fun looksLikeTimestampOrBadge(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.length <= 1) return true
+        return BARE_COUNTER_REGEX.matches(trimmed) || BARE_TIME_REGEX.matches(trimmed)
+    }
+
     internal fun isActionPriorityHint(raw: String): Boolean {
         if (raw.isBlank()) return false
         val lower = raw.lowercase()
         return ACTION_PRIORITY_HINTS.any { it in lower }
+    }
+
+    fun isTargetSensitive(
+        root: AccessibilityNodeInfo,
+        width: Int,
+        height: Int,
+        target: UiElement,
+    ): Boolean {
+        var exactMatch: AccessibilityNodeInfo? = null
+        var nearMatch: AccessibilityNodeInfo? = null
+        var nearDist = Int.MAX_VALUE
+        scan(root, width, height) { el, node ->
+            val dx = kotlin.math.abs(el.centerX - target.centerX)
+            val dy = kotlin.math.abs(el.centerY - target.centerY)
+            if (el.role == target.role && el.resource == target.resource && el.label == target.label &&
+                dx == 0 && dy == 0
+            ) {
+                exactMatch = node
+            } else {
+                val maxDelta = maxOf(dx, dy)
+                if (el.role == target.role && el.resource == target.resource && el.label == target.label &&
+                    maxDelta <= 36 && maxDelta < nearDist
+                ) {
+                    nearDist = maxDelta
+                    nearMatch = node
+                }
+            }
+        }
+        var candidate: AccessibilityNodeInfo? = exactMatch ?: nearMatch ?: return false
+        repeat(4) {
+            val node = candidate ?: return false
+            if (node.isPassword || SystemGuards.isSensitiveInputType(node.inputType)) return true
+            candidate = node.parent
+        }
+        return false
     }
 
     fun extract(root: AccessibilityNodeInfo?, screenWidth: Int, screenHeight: Int): List<UiElement> =
@@ -163,6 +220,7 @@ object UiTreeExtractor {
         queue.add(root)
         var visited = 0
         var nextId = 1
+        val synthesizedContainers = mutableListOf<UiElement>()
 
         while (queue.isNotEmpty() && visited < MAX_VISITED_NODES) {
             val node = queue.removeFirst()
@@ -178,9 +236,23 @@ object UiTreeExtractor {
                 bounds.right > 0 && bounds.bottom > 0 &&
                 bounds.left < screenWidth && bounds.top < screenHeight
 
-            val rawLabel = extractLabel(node)
+            val ownLabel = extractOwnLabel(node)
             val rawResource = node.viewIdResourceName?.substringAfterLast('/')?.take(60).orEmpty()
             val interactive = node.isLongClickable || node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
+            val synthesizedLabel = if (
+                validBounds &&
+                ownLabel.isEmpty() &&
+                node.isClickable &&
+                !node.isScrollable &&
+                !node.isEditable &&
+                node.childCount > 0 &&
+                bounds.height() <= (screenHeight * 0.45).toInt()
+            ) {
+                extractContainerChildLabel(node)
+            } else {
+                ""
+            }
+            val rawLabel = ownLabel.ifEmpty { synthesizedLabel }.ifEmpty { rawResource }
             val highPriority = node.isEditable ||
                 (node.isClickable && (isActionPriorityHint(rawLabel) || isActionPriorityHint(rawResource)))
             val withinCap = out.size < RAW_ELEMENT_CAP || (highPriority && out.size < RAW_ELEMENT_CAP + HIGH_PRIORITY_EXTRA_CAP)
@@ -193,18 +265,24 @@ object UiTreeExtractor {
                 val clippedBottom = bounds.bottom.coerceIn(clippedTop, screenHeight)
                 val cx = (clippedLeft + clippedRight) / 2
                 val cy = (clippedTop + clippedBottom) / 2
+                val truncatedLabel = rawLabel.take(80)
 
+                val redundantChild = !interactive && synthesizedContainers.any { parent ->
+                    parent.label == truncatedLabel &&
+                        cx in parent.left..parent.right &&
+                        cy in parent.top..parent.bottom
+                }
                 // Deduplicate identical center+label items from nested containers.
-                val duplicate = out.any {
-                    it.label == rawLabel &&
+                val duplicate = redundantChild || out.any {
+                    it.label == truncatedLabel &&
                         kotlin.math.abs(it.centerX - cx) < 12 &&
                         kotlin.math.abs(it.centerY - cy) < 12
                 }
                 if (!duplicate && (interactive || rawLabel.length >= 2)) {
-                    out += UiElement(
+                    val created = UiElement(
                         id = nextId++,
                         role = role,
-                        label = rawLabel.take(80),
+                        label = truncatedLabel,
                         centerX = cx,
                         centerY = cy,
                         left = clippedLeft,
@@ -220,7 +298,11 @@ object UiTreeExtractor {
                         selected = node.isSelected,
                         longClickable = node.isLongClickable,
                     )
-                    onElement?.invoke(out.last(), node)
+                    out += created
+                    if (synthesizedLabel.isNotEmpty()) {
+                        synthesizedContainers += created
+                    }
+                    onElement?.invoke(created, node)
                 }
             }
 
@@ -255,6 +337,9 @@ object UiTreeExtractor {
         if (el.clickable) score += 50
         if (el.scrollable) score += 20
         if (el.label.trim().length >= 2) score += 12
+        if (isTitleResource(el.resource) && el.label.trim().length >= 2) score += 35
+        if (el.clickable && el.label.isNotBlank() && el.label != el.resource && !isAvatarElement(el)) score += 15
+        if (isAvatarElement(el)) score -= 25
         return score
     }
 
@@ -323,18 +408,58 @@ object UiTreeExtractor {
         }
     }
 
-    private fun extractLabel(node: AccessibilityNodeInfo): String {
+    private fun extractOwnLabel(node: AccessibilityNodeInfo): String {
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         val text = if (node.isShowingHintText) "" else node.text?.toString()?.trim().orEmpty()
         val hint = node.hintText?.toString()?.trim().orEmpty()
-        val resId = node.viewIdResourceName?.substringAfterLast('/')?.trim().orEmpty()
         return when {
             text.isNotEmpty() && desc.isNotEmpty() && !desc.equals(text, ignoreCase = true) -> "$text ($desc)"
             text.isNotEmpty() -> text
             desc.isNotEmpty() -> desc
             hint.isNotEmpty() -> hint
-            resId.isNotEmpty() -> resId
             else -> ""
         }
+    }
+
+    private fun extractContainerChildLabel(container: AccessibilityNodeInfo): String {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in 0 until container.childCount) {
+            container.getChild(i)?.let(queue::addLast)
+        }
+        var visited = 0
+        var fallback = ""
+        while (queue.isNotEmpty() && visited < 24) {
+            val child = queue.removeFirst()
+            visited++
+            if (!child.isVisibleToUser) continue
+            if (child.isPassword || SystemGuards.isSensitiveInputType(child.inputType)) continue
+            if (child.isScrollable || child.isEditable) continue
+
+            val childRes = child.viewIdResourceName?.substringAfterLast('/')?.trim().orEmpty()
+            val childResLower = childRes.lowercase()
+            val childOwn = extractOwnLabel(child)
+            val childOwnLower = childOwn.lowercase()
+            val isAvatarChild = childResLower.contains("contact_photo") ||
+                childResLower.contains("profile_photo") ||
+                childResLower.contains("avatar") ||
+                childResLower.contains("profile_pic") ||
+                childOwnLower.contains("profile photo") ||
+                childOwnLower.contains("profile picture") ||
+                childOwnLower.contains("صورة الملف الشخصي") ||
+                childOwnLower.contains("الصورة الشخصية")
+            if (isAvatarChild) continue
+            if (child.isClickable && child.childCount == 0) continue
+
+            if (!child.isClickable && childOwn.length >= 2) {
+                if (isTitleResource(childRes)) return childOwn
+                if (fallback.isEmpty() && !looksLikeTimestampOrBadge(childOwn)) {
+                    fallback = childOwn
+                }
+            }
+            for (i in 0 until child.childCount) {
+                child.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return fallback
     }
 }

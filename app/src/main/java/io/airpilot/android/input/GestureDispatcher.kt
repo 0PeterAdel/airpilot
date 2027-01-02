@@ -30,13 +30,17 @@ class GestureDispatcher(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val activeGestures = AtomicInteger(0)
+    @Volatile private var lastGestureEndMs: Long = 0L
 
     fun isDispatching(): Boolean = activeGestures.get() > 0
+
+    fun isDispatchingOrRecent(graceMs: Long = 220L): Boolean =
+        activeGestures.get() > 0 || (android.os.SystemClock.elapsedRealtime() - lastGestureEndMs) <= graceMs
 
     suspend fun tap(x: Float, y: Float, longPress: Boolean = false): Boolean {
         val clampedX = x.coerceIn(1f, (screenBounds.width() - 2).coerceAtLeast(1).toFloat())
         val clampedY = y.coerceIn(1f, (screenBounds.height() - 2).coerceAtLeast(1).toFloat())
-        val duration = if (longPress) android.view.ViewConfiguration.getLongPressTimeout().toLong() + 120L else 45L
+        val duration = if (longPress) android.view.ViewConfiguration.getLongPressTimeout().toLong() + 120L else 55L
         main.post { overlay.point(clampedX, clampedY, press = true, travelMs = 65L) }
         val stroke = StrokeDescription(pathAt(clampedX, clampedY), 0L, duration)
         return dispatchStroke(stroke)
@@ -73,6 +77,7 @@ class GestureDispatcher(
                 val finished = AtomicBoolean(false)
                 fun release() {
                     if (finished.compareAndSet(false, true)) {
+                        lastGestureEndMs = android.os.SystemClock.elapsedRealtime()
                         activeGestures.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
                     }
                 }

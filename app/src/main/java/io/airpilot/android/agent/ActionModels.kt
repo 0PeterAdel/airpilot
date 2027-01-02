@@ -503,7 +503,7 @@ object ActionParser {
     }
 
     fun liveToolDeclarations(): JSONArray = JSONArray().apply {
-        put(tool("open_app", "Launch an installed Android app directly by English or Arabic name (e.g. 'WhatsApp', 'واتساب', 'YouTube', 'يوتيوب', 'Settings'). ALWAYS prefer this over swiping home screens.", mapOf("query" to prop("string", "App name in English or Arabic")), listOf("query")))
+        put(tool("open_app", "Launch another installed Android app directly by English or Arabic name (e.g. 'WhatsApp', 'واتساب', 'YouTube', 'يوتيوب', 'Settings'). ONLY for launching apps — NEVER use open_app for chats, contacts, tabs, or items visible inside the current app (use find_and_tap, tap_element, or tap instead).", mapOf("query" to prop("string", "App name in English or Arabic")), listOf("query")))
         put(tool("list_installed_apps", "List installed launcher apps (optionally filtered by keyword) when unsure of an app's exact name.", mapOf("filter" to prop("string", "Optional keyword filter")), emptyList()))
         put(tool("open_settings", "Jump directly to an Android Settings page (wifi, bluetooth, battery, display, sound, alarms, apps, location, notifications, storage, language, network, airplane, or settings).", mapOf("section" to prop("string", "Settings section name in English or Arabic")), listOf("section")))
         put(tool("web_search", "Open a Google web search directly in the browser for a query.", mapOf("query" to prop("string", "Search query")), listOf("query")))
@@ -533,7 +533,7 @@ object ActionParser {
         put(tool("start_screen_recording", "Start a silent local video only on explicit user request. Android asks for approval.", emptyMap(), emptyList()))
         put(tool("stop_screen_recording", "Stop AirPilot recording and finalize its MP4.", emptyMap(), emptyList()))
         put(tool("stop_auto_scroll", "Stop periodic scrolling immediately", emptyMap(), emptyList()))
-        put(tool("type_text", "Type text into the currently focused input field.", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
+        put(tool("type_text", "Type text into the focused input field (auto-focuses the visible input field on screen if not yet focused).", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
         put(tool("press_back", "Press Android system Back.", emptyMap(), emptyList()))
         put(tool("press_home", "Return to Android Home screen.", emptyMap(), emptyList()))
         put(tool("open_app_drawer", "Open the phone's app drawer.", emptyMap(), emptyList()))

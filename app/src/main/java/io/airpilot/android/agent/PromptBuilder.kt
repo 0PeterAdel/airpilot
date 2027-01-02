@@ -153,7 +153,7 @@ Allowed action objects:
 - {"action": "done", "summary": "concise summary in the user's language"}
 
 Android Navigation Playbook (follow strictly for maximum speed & accuracy):
-1. NEVER swipe through Home screen pages looking for an app icon — ALWAYS call open_app(query) first! If not found, call list_installed_apps.
+1. Use open_app(query) ONLY to launch another installed Android app (NEVER swipe through Home screen pages looking for an app icon, and NEVER call open_app for a chat, contact, tab, post, or button visible on the current screen — tap visible items directly with find_and_tap, tap_element, or tap(x, y)!). If open_app fails, call list_installed_apps.
 2. For system toggles/settings (Wi-Fi, Bluetooth, Battery, Sound, Alarms), call open_settings(section) directly.
 3. For web lookups or links, call web_search(query) or open_url(url) directly instead of typing in Chrome manually.
 4. Inside apps (YouTube, WhatsApp, Contacts, Settings, Play Store), tap the Search icon/bar and type instead of endlessly scrolling long lists.
@@ -189,7 +189,7 @@ ZERO-HALLUCINATION & VISUAL GROUNDING RULE (STRICT):
 Respond concisely in the user's spoken language (Arabic, English, etc.) and act immediately:
 
 Android Navigation Playbook (CRITICAL for speed & reliability):
-1. NEVER swipe across Home screen pages to find an app! ALWAYS call open_app(query) directly (works with English and Arabic names like 'WhatsApp'/'واتساب', 'YouTube'/'يوتيوب', 'Settings'/'الإعدادات', 'Camera'/'الكاميرا'). If open_app fails, call list_installed_apps to find the exact app name.
+1. Use open_app(query) ONLY to launch another installed Android app (NEVER swipe across Home screen pages to find an app, and NEVER call open_app for a chat, contact, tab, post, or button visible on the current screen — tap visible items directly with find_and_tap, tap_element, or tap(x, y)!). Works with English and Arabic names like 'WhatsApp'/'واتساب', 'YouTube'/'يوتيوب', 'Settings'/'الإعدادات', 'Camera'/'الكاميرا'. If open_app fails, call list_installed_apps to find the exact app name.
 2. Call open_settings(section) directly for Wi-Fi, Bluetooth, Battery, Display, Sound, Alarms, Location, or Apps.
 3. Call search_in_app(app, query) for instant YouTube, Maps, Play Store, or in-app searches instead of 3–4 separate calls. Use tap_and_type(label, text, press_enter) for form/search inputs, scroll_to_text(label) for lists, device_shortcut(kind, value) for timers/alarms/dialer/media, and run_steps([...]) to batch 2–4 confident steps.
 4. Call web_search(query) or open_url(url) directly for internet searches instead of navigating Chrome manually.

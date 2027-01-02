@@ -10,7 +10,7 @@ import io.airpilot.android.safety.OnDeviceSafetyGate
 /** A tool can observe its own effect. It cannot infer delivery or completion of a wider task. */
 internal object ActionEvidence {
     private val destination = Regex(
-        """^(?:(?:ممكن|لو سمحت|عايزك|please|could you|can you)\s+)*(?:(?:ادخل|خش) (?:على|علي|ع)|افتح(?:لي| لي)?(?: (?:الشات|المحادثة|محادثة|شات))?|go to|open(?: (?:the )?(?:chat|conversation)(?: with)?)?)\s+(.+)$""",
+        """^(?:(?:ممكن|لو سمحت|عايزك|please|could you|can you)\s+)*(?:(?:ادخل|خش) (?:على|علي|ع)|افتح(?:لي| لي)?(?: (?:(?:الشات|المحادثة|محادثة|شات)(?: (?:بتاع|بتاعة|مع))?))?|go to|open(?: (?:the )?(?:chat|conversation)(?: with)?)?)\s+(.+)$""",
         RegexOption.IGNORE_CASE,
     )
     private val ordinal = Regex("""(?:اول|أول|تاني|ثاني|تالت|ثالث|اولاني|first|second|third|[0-9٠-٩]+)\s+(?:شات|محادثة|صف|عنصر|chat|row|item)""", RegexOption.IGNORE_CASE)
@@ -19,7 +19,9 @@ internal object ActionEvidence {
         val request = text.trim().trimEnd('.', '!', '؟', '?').replace('أ', 'ا')
         if (InstantCommands.asksForInstructions(request) || InstantCommands.match(request) != null) return null
         val raw = destination.matchEntire(request)?.groupValues?.get(1)?.trim() ?: return null
-        val label = raw.replace(Regex("""^الـ*\s*(?=[A-Za-z])"""), "")
+        val label = raw
+            .replace(Regex("""^(?:بتاع|بتاعة|مع|with)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^الـ*\s*(?=[A-Za-z])"""), "")
             .replace(Regex("""\s+اللي (?:هي|هو) (?:تاني|ثاني|اول|تالت) (?:شات|محادثة|صف|عنصر)$"""), "")
         return label.takeIf { it.length in 2..80 && !InstantCommands.refersToScreen(it) && !ordinal.matches(it) }
     }
@@ -74,11 +76,13 @@ internal object ActionEvidence {
         val name = control.label.takeIf { it.isNotBlank() && it != control.resource }
         if (name != null) {
             val targetNorm = AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(name))
+            val targetCompact = AppLauncher.compactWordKey(targetNorm)
             val topMatch = after.elements
                 .filter { !it.editable && it.label.isNotBlank() && it.label != it.resource }
                 .filter {
                     val elNorm = AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(it.label))
-                    targetNorm.isNotEmpty() && elNorm == targetNorm
+                    (targetNorm.isNotEmpty() && elNorm == targetNorm) ||
+                        (targetCompact.length >= 3 && targetCompact == AppLauncher.compactWordKey(elNorm))
                 }
                 .minByOrNull { it.top }
             if (topMatch != null && topMatch.top < control.top &&

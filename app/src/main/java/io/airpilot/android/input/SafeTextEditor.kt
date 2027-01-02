@@ -43,6 +43,7 @@ object SafeTextEditor {
         text: String,
         pressEnter: Boolean = false,
         preferredBounds: Rect? = null,
+        alreadyTapped: Boolean = false,
         tapToFocus: (suspend (Float, Float) -> Boolean)? = null,
     ): TypeResult {
         if (text.isEmpty() || SystemGuards.isBlockedPackage(target.appPackage)) {
@@ -59,10 +60,10 @@ object SafeTextEditor {
         }
 
         val initialBounds = Rect().also { runCatching { initial.getBoundsInScreen(it) } }
-        val focusBounds = preferredBounds ?: initialBounds.takeIf { it.width() > 4 && it.height() > 4 }
+        val focusBounds = initialBounds.takeIf { it.width() > 4 && it.height() > 4 } ?: preferredBounds
 
         // Step 1: ensure focus autonomously without asking the user to tap.
-        var usedHardwareTap = false
+        var usedHardwareTap = alreadyTapped
         val alreadyFocused = withContext(Dispatchers.Main) {
             val root = service.currentRootNode()
             val cur = root?.let { findEditableNode(it, focusBounds) } ?: return@withContext false
@@ -70,16 +71,8 @@ object SafeTextEditor {
         }
 
         if (!alreadyFocused) {
-            withContext(Dispatchers.Main) {
-                val root = service.currentRootNode()
-                val cur = root?.let { findEditableNode(it, focusBounds) }
-                if (cur != null && !isFieldSensitive(cur)) {
-                    cur.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                    cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }
-            }
-            var ready = pollForFocus(service, target, focusBounds, attempts = 4, stepMs = 40L)
-            if (!ready && tapToFocus != null) {
+            var ready = false
+            if (!alreadyTapped && tapToFocus != null) {
                 val tapCoords = withContext(Dispatchers.Main) {
                     val root = service.currentRootNode()
                     val cur = root?.let { findEditableNode(it, focusBounds) } ?: return@withContext null
@@ -89,8 +82,21 @@ object SafeTextEditor {
                 }
                 if (tapCoords != null) {
                     usedHardwareTap = tapToFocus(tapCoords.first, tapCoords.second)
-                    ready = pollForFocus(service, target, focusBounds, attempts = 7, stepMs = 40L)
+                    ready = pollForFocus(service, target, focusBounds, attempts = 6, stepMs = 45L)
                 }
+            }
+            if (!ready) {
+                withContext(Dispatchers.Main) {
+                    val root = service.currentRootNode()
+                    val cur = root?.let { findEditableNode(it, focusBounds) }
+                    if (cur != null && !isFieldSensitive(cur) && !cur.isFocused) {
+                        cur.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                        if (!alreadyTapped) {
+                            cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        }
+                    }
+                }
+                ready = pollForFocus(service, target, focusBounds, attempts = 3, stepMs = 40L)
             }
             if (!ready && !target.sameWindow(service.currentTarget())) {
                 return TypeResult(false, false, "Target window changed while focusing input field")
@@ -334,7 +340,9 @@ object SafeTextEditor {
         if (inputFocus != null && inputFocus.isEditable && inputFocus.isVisibleToUser && !isFieldSensitive(inputFocus)) {
             if (preferredBounds == null) return inputFocus
             val fb = Rect().also { inputFocus.getBoundsInScreen(it) }
-            if (Rect.intersects(fb, preferredBounds) || centerDistance(fb, preferredBounds) <= 80) {
+            val shiftedUpByKeyboard = kotlin.math.abs(fb.centerX() - preferredBounds.centerX()) <= 120 &&
+                fb.centerY() < preferredBounds.centerY()
+            if (Rect.intersects(fb, preferredBounds) || centerDistance(fb, preferredBounds) <= 80 || shiftedUpByKeyboard) {
                 return inputFocus
             }
         }
