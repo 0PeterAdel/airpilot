@@ -162,7 +162,15 @@ class AgentForegroundService : Service() {
             val ticket = svc.feedback.ticket()
             svc.liveScreen.submit(svc.scope) { changed ->
                 val brain = svc.orchestrator ?: return@submit
-                if (ticket != svc.feedback.ticket()) return@submit
+                val visible = svc.liveScreen.awaitPanelDismissal {
+                    val foreground = svc.ax.currentRootNode()?.packageName?.toString()
+                    foreground == null || foreground == svc.packageName
+                }
+                if (ticket != svc.feedback.ticket() || active !== svc) return@submit
+                if (!visible) {
+                    svc.main.post { svc.overlay?.announce("Command panel still visible. No action taken.") }
+                    return@submit
+                }
                 brain.onLiveUserUtterance(trimmed)
                 if (svc.executeDirect(brain, trimmed, changed, ticket) != null) return@submit
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
@@ -606,45 +614,67 @@ class AgentForegroundService : Service() {
                     if (utterance.isNotBlank()) instructionsOnly = InstantCommands.asksForInstructions(utterance)
                     if (utterance.isBlank()) return
                     fastPathJob?.cancel()
-                    if (isFinal && (CaptureCommands.match(utterance) != null || ActionEvidence.namedDestination(utterance) != null)) {
-                        val ticket = feedback.begin()
+                    if (isFinal) {
+                        val direct = CaptureCommands.match(utterance) != null || ActionEvidence.namedDestination(utterance) != null
+                        val command = direct || InstantCommands.match(utterance) != null
+                        // Register synchronously so a turnComplete immediately after this
+                        // callback cannot announce a failure while the command is queued.
+                        val ticket = if (command) feedback.begin() else feedback.ticket()
                         liveScreen.submit(scope) { changed ->
                             if (ticket != feedback.ticket()) return@submit
-                            brain.onLiveUserUtterance(utterance)
-                            val result = executeDirect(brain, utterance, changed, ticket)
-                            feedback.finish(ticket, result)?.let { message -> main.post { ov.announce(message) } }
+                            var result: JSONObject? = null
+                            try {
+                                brain.onLiveUserUtterance(utterance)
+                                if (direct) {
+                                    result = executeDirect(brain, utterance, changed, ticket)
+                                } else if (command && !changed) {
+                                    val action = fastPath.tryMatchCandidate(utterance, isFinal = true)
+                                    if (action != null) result = runInstant(action)
+                                }
+                            } finally {
+                                if (command) finishRequest(ticket, result)
+                            }
                         }
                         return
                     }
                     val ticket = feedback.ticket()
-                    if (isFinal) liveScreen.submit(scope) {
-                        if (ticket == feedback.ticket()) brain.onLiveUserUtterance(utterance)
-                    }
                     fastPathJob = scope.launch {
-                        if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
-                        val action = fastPath.tryMatchCandidate(utterance, isFinal) ?: return@launch
-                        // Cancelling transcript debounce must not cancel an action mid-capture.
+                        delay(LiveTranscriptFastPath.DEBOUNCE_MS)
                         val debounce = coroutineContext[Job]
                         liveScreen.submit(scope) { changed ->
                             if (changed || debounce?.isCancelled == true || ticket != feedback.ticket()) return@submit
-                            main.post {
-                                ov.setCursorBusy(true)
-                                ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
-                            }
+                            val action = fastPath.tryMatchCandidate(utterance, isFinal = false) ?: return@submit
+                            brain.onLiveUserUtterance(utterance)
+                            feedback.begin()
+                            var result: JSONObject? = null
                             try {
-                                if (!isFinal) brain.onLiveUserUtterance(utterance)
-                                feedback.begin()
-                                val result = brain.executeFastPathAction(action)
-                                feedback.finish(ticket, JSONObject().put("action", action.typeName)
-                                    .put("attempted", true).put("effect_observed", result.effectObserved))
-                                    ?.let { message -> main.post { ov.announce(message) } }
+                                result = runInstant(action)
                             } finally {
-                                main.post {
-                                    if (active === this@AgentForegroundService) {
-                                        ov.setCursorBusy(false)
-                                        ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
-                                    }
-                                }
+                                finishRequest(ticket, result)
+                            }
+                        }
+                    }
+                }
+
+                private fun finishRequest(ticket: Long, result: JSONObject?) {
+                    val message = feedback.finish(ticket, result) ?: return
+                    main.post { if (ticket == feedback.ticket()) ov.announce(message) }
+                }
+
+                private suspend fun runInstant(action: AgentAction): JSONObject {
+                    main.post {
+                        ov.setCursorBusy(true)
+                        ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
+                    }
+                    try {
+                        val result = brain.executeFastPathAction(action)
+                        return JSONObject().put("action", action.typeName)
+                            .put("attempted", true).put("effect_observed", result.effectObserved)
+                    } finally {
+                        main.post {
+                            if (active === this@AgentForegroundService) {
+                                ov.setCursorBusy(false)
+                                ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
                             }
                         }
                     }
@@ -686,7 +716,7 @@ class AgentForegroundService : Service() {
                             if (pending.isNotBlank()) brain.onLiveUserUtterance(pending)
                             val response = executeDirect(brain, pending, screenChanged, ticket)
                                 ?: brain.executeLiveToolCall(name, args, screenChanged)
-                            feedback.finish(ticket, response)?.let { message -> main.post { ov.announce(message) } }
+                            finishRequest(ticket, response)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
                             main.post {

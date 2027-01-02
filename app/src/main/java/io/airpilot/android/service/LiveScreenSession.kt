@@ -8,6 +8,7 @@ import io.airpilot.android.capture.FrameCapturer
 import io.airpilot.android.capture.ScreenCapturer.CapturedFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,6 +22,16 @@ internal class LiveScreenSession {
     @Volatile private var generation = 0L
     private var earliestFrameMs = 0L
     private var refreshing = false
+
+    // The command panel finishes its exit animation after forwarding the request.
+    // Never inspect or save that panel, and do not wait indefinitely on a blocked window.
+    suspend fun awaitPanelDismissal(covered: () -> Boolean): Boolean {
+        repeat(12) {
+            if (!covered()) return true
+            delay(40L)
+        }
+        return !covered()
+    }
 
     // Register in callback order (including multiple calls in one message), then
     // dispatch off the socket thread before running any Android or capture work.

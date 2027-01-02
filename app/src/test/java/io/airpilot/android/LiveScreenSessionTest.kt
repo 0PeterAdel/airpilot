@@ -37,6 +37,17 @@ class LiveScreenSessionTest {
     }
 
     @Test
+    fun panelMustLeaveBeforeTypedCommandsAndCannotBlockForever() = runTest {
+        val session = LiveScreenSession()
+        assertTrue(session.awaitPanelDismissal { false })
+        assertEquals(0L, currentTime)
+        assertTrue(session.awaitPanelDismissal { currentTime < 150L })
+        assertEquals(160L, currentTime)
+        assertFalse(session.awaitPanelDismissal { true })
+        assertEquals(640L, currentTime)
+    }
+
+    @Test
     fun framePrecedesResponseWithoutHoldingUpIndependentWork() = runTest {
         val session = LiveScreenSession()
         val camera = Camera(110L, latency = 35L)
