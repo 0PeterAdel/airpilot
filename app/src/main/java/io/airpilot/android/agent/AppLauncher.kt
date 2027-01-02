@@ -650,25 +650,67 @@ object AppLauncher {
         return if (best != null && best.second >= 55) best.first else null
     }
 
+    internal fun stripSelfChatSuffix(normalized: String): String =
+        normalized
+            .replace(Regex("\\s*\\(\\s*(?:you|انت)\\s*\\)\\s*$"), "")
+            .replace(Regex("\\s+(?:you|انت)\\s*$"), "")
+            .trim()
+
+    internal fun expandControlSynonyms(normalizedQuery: String): Set<String> {
+        val groups = listOf(
+            setOf("send", "ارسال", "ارسل"),
+            setOf("message", "رساله", "مراسله", "اكتب رساله", "entry"),
+            setOf("search", "بحث", "ابحث"),
+            setOf("reply", "رد"),
+            setOf("comment", "تعليق"),
+            setOf("post", "نشر"),
+            setOf("back", "رجوع"),
+        )
+        val out = linkedSetOf(normalizedQuery)
+        for (group in groups) {
+            if (normalizedQuery in group) {
+                out.addAll(group)
+            }
+        }
+        return out
+    }
+
     internal fun findBestElement(query: String, elements: List<UiElement>): UiElement? {
         val target = normalizeText(query)
         if (target.isEmpty() || elements.isEmpty()) return null
+        val wantsPhoto = setOf("photo", "picture", "avatar", "صوره", "صورة").any {
+            target == it || target.contains(it)
+        }
+        val synonyms = expandControlSynonyms(target)
         var best: UiElement? = null
         var bestScore = 0
         for (el in elements) {
             val label = normalizeText(el.label)
-            if (label.isEmpty()) continue
+            val labelNoSelf = stripSelfChatSuffix(label)
+            val res = normalizeText(el.resource)
+            if (label.isEmpty() && res.isEmpty()) continue
             var score = when {
                 label == target -> 100
+                labelNoSelf.isNotEmpty() && labelNoSelf == target -> 98
+                synonyms.any { it != target && (label == it || labelNoSelf == it || res == it) } -> 94
                 label.startsWith(target) -> 88
+                res.length >= 3 && res == target -> 82
                 label.contains(target) -> 78
+                res.length >= 3 && res.contains(target) -> 72
                 target.contains(label) && label.length >= 3 -> 70
-                else -> (bigramSimilarity(target, label) * 68).toInt()
+                label.isNotEmpty() -> (bigramSimilarity(target, label) * 68).toInt()
+                else -> 0
             }
             if (score < 55) continue
             if (el.clickable || el.editable) score += 6
+            if (!wantsPhoto && io.airpilot.android.accessibility.UiTreeExtractor.isAvatarElement(el)) {
+                score -= 35
+            }
+            if (score < 55) continue
             if (score > bestScore) {
                 bestScore = score
+                best = el
+            } else if (score == bestScore && best != null && el.editable && !best.editable) {
                 best = el
             }
         }

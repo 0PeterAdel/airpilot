@@ -15,7 +15,7 @@ object AppSkillsRegistry {
         if (pkg.isEmpty()) return null
         return when {
             pkg == "com.whatsapp" || pkg == "com.whatsapp.w4b" ->
-                "WhatsApp: Tap a visible chat title or its row directly. Count pinned chats, skip filters and headers. Only for an offscreen chat use search_in_app(\"WhatsApp\", contact) or find_and_tap(\"Search\"/\"بحث\"). Use tap_and_type(\"Message\", text, false) to compose. Check the chat header and tap Send/إرسال only for an explicit send request."
+                "WhatsApp: Tap a visible chat title or its row directly (avoid the profile photo; if missing from the UI table, tap(x, y) on its visible title center). Count pinned chats, skip filters and headers. Only for an offscreen chat use search_in_app(\"WhatsApp\", contact) or find_and_tap(\"Search\"/\"بحث\"). Use tap_and_type(\"Message\", text, false) or type_text(text, false) to compose — it auto-focuses both English and Arabic (\"مراسلة\") inputs. Enter in WhatsApp adds a newline, so when asked to send, check the chat header and tap \"Send\"/\"إرسال\" directly (or its visible icon center). Never ask the user to tap the input box or Send button."
             pkg == "com.google.android.youtube" ->
                 "YouTube: Always prefer search_in_app(\"YouTube\", query) deep-link over manual typing. Tap \"Skip\"/\"تخطي\" on ads. Swipe up/down inside Shorts."
             pkg == "com.google.android.apps.maps" ->

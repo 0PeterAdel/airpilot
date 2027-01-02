@@ -5,6 +5,7 @@
 package io.airpilot.android.agent
 
 import io.airpilot.android.accessibility.UiElement
+import io.airpilot.android.safety.OnDeviceSafetyGate
 
 /** A tool can observe its own effect. It cannot infer delivery or completion of a wider task. */
 internal object ActionEvidence {
@@ -38,9 +39,21 @@ internal object ActionEvidence {
             is AgentAction.TapAndType -> action.text
             else -> null
         }
-        if (text != null) return after.app == before.app && text.isNotBlank() &&
-            after.elements.any { field -> field.editable && field.focused && text in field.label &&
-                before.elements.none { it.editable && it.label == field.label } }
+        if (text != null) {
+            val typedNorm = AppLauncher.normalizeText(text).take(48)
+            val rawNeedle = text.trim().take(48)
+            return after.app == before.app && text.isNotBlank() &&
+                after.elements.any { field ->
+                    if (!field.editable || !field.focused) return@any false
+                    val fieldNorm = AppLauncher.normalizeText(field.label)
+                    val matched = if (typedNorm.isNotEmpty()) {
+                        fieldNorm.contains(typedNorm)
+                    } else {
+                        field.label.contains(rawNeedle)
+                    }
+                    matched && before.elements.none { it.editable && it.label == field.label }
+                }
+        }
         if (action is AgentAction.Swipe) return after.app == before.app &&
             before.elements.any { item -> item.label.isNotBlank() && item.label != item.resource &&
                 before.uniqueLabel(item.label) != null && after.elements.any {
@@ -58,9 +71,49 @@ internal object ActionEvidence {
             if (stateChanged && before.sameControl(control, after)) return true
         }
         // A named row moving into the title of a new view is evidence of navigation.
-        val name = control.label.takeIf { it.isNotBlank() && it != control.resource } ?: return false
-        val title = after.uniqueLabel(name) ?: return false
-        return title.top < control.top && !title.editable &&
-            before.elements.count { old -> after.elements.none { it.label == old.label } } >= 2
+        val name = control.label.takeIf { it.isNotBlank() && it != control.resource }
+        if (name != null) {
+            val targetNorm = AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(name))
+            val topMatch = after.elements
+                .filter { !it.editable && it.label.isNotBlank() && it.label != it.resource }
+                .filter {
+                    val elNorm = AppLauncher.stripSelfChatSuffix(AppLauncher.normalizeText(it.label))
+                    targetNorm.isNotEmpty() && elNorm == targetNorm
+                }
+                .minByOrNull { it.top }
+            if (topMatch != null && topMatch.top < control.top &&
+                before.elements.count { old -> after.elements.none { it.label == old.label } } >= 2
+            ) {
+                return true
+            }
+        }
+        // For non-checkable navigation taps (like opening a chat row), a new composer
+        // or a major screen turnover (>=60% replaced) also proves navigation occurred.
+        if (control.checked == null && !OnDeviceSafetyGate.isRiskyText(control.label)) {
+            val appearedComposer = after.elements.any { el ->
+                el.editable && before.elements.none { old ->
+                    old.editable && old.resource == el.resource &&
+                        kotlin.math.abs(old.centerY - el.centerY) < 40
+                }
+            }
+            if (appearedComposer && current == null) return true
+
+            val beforeLabels = before.elements
+                .map { it.label.trim() }
+                .filter { it.length >= 2 }
+                .distinct()
+            val afterLabels = after.elements
+                .map { it.label.trim() }
+                .filter { it.length >= 2 }
+                .toSet()
+            if (beforeLabels.size >= 4 && current == null) {
+                val goneCount = beforeLabels.count { it !in afterLabels }
+                val newCount = afterLabels.count { it !in beforeLabels }
+                if (goneCount * 5 >= beforeLabels.size * 3 && newCount >= 2) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 }

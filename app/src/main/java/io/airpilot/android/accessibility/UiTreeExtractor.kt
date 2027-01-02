@@ -62,8 +62,14 @@ object CoordinateMapper {
  */
 object UiTreeExtractor {
     const val MAX_ELEMENTS = 60
-    private const val MAX_VISITED_NODES = 400
-    private val SEARCH_HINTS = listOf("search", "بحث", "ابحث", "url_bar", "query")
+    private const val MAX_VISITED_NODES = 1200
+    private const val RAW_ELEMENT_CAP = 480
+    private const val HIGH_PRIORITY_EXTRA_CAP = 40
+    private val ACTION_PRIORITY_HINTS = listOf(
+        "search", "بحث", "ابحث", "url_bar", "query",
+        "send", "إرسال", "ارسال", "message", "مراسلة", "رسالة",
+        "reply", "رد", "entry", "compose",
+    )
     private val VISUAL_HEAVY_KEYWORDS = listOf(
         "camera", "gallery", "photos", "youtube", "tiktok", "musically", "trill",
         "instagram", "facebook.katana", "facebook.lite", "netflix", "chrome", "firefox", "browser", "emmx", "maps",
@@ -71,6 +77,22 @@ object UiTreeExtractor {
     )
 
     enum class TreeConfidence { HIGH, LOW }
+
+    internal fun isAvatarElement(el: UiElement): Boolean {
+        val res = el.resource.lowercase()
+        val lbl = el.label.lowercase()
+        val looksLikePhotoRes = res.contains("contact_photo") || res.contains("profile_photo") ||
+            res.contains("avatar") || res.contains("profile_pic")
+        val looksLikePhotoLabel = lbl.contains("profile photo") || lbl.contains("profile picture") ||
+            lbl.contains("صورة الملف الشخصي") || lbl.contains("الصورة الشخصية")
+        return looksLikePhotoRes || looksLikePhotoLabel
+    }
+
+    internal fun isActionPriorityHint(raw: String): Boolean {
+        if (raw.isBlank()) return false
+        val lower = raw.lowercase()
+        return ACTION_PRIORITY_HINTS.any { it in lower }
+    }
 
     fun extract(root: AccessibilityNodeInfo?, screenWidth: Int, screenHeight: Int): List<UiElement> =
         scan(root, screenWidth, screenHeight, null)
@@ -87,17 +109,38 @@ object UiTreeExtractor {
         longPress: Boolean,
         stillCurrent: () -> Boolean,
     ): Activation {
-        var match: AccessibilityNodeInfo? = null
+        var exactMatch: AccessibilityNodeInfo? = null
+        var nearMatch: AccessibilityNodeInfo? = null
+        var nearDist = Int.MAX_VALUE
         scan(root, width, height) { el, node ->
+            val dx = kotlin.math.abs(el.centerX - target.centerX)
+            val dy = kotlin.math.abs(el.centerY - target.centerY)
             if (el.role == target.role && el.resource == target.resource && el.label == target.label &&
-                el.centerX == target.centerX && el.centerY == target.centerY) match = node
+                dx == 0 && dy == 0
+            ) {
+                exactMatch = node
+            } else {
+                val maxDelta = maxOf(dx, dy)
+                val sameIdentity = el.role == target.role && el.resource == target.resource && el.label == target.label && maxDelta <= 36
+                val sameEditableRes = target.editable && el.editable &&
+                    target.resource.isNotBlank() && el.resource == target.resource && maxDelta <= 48
+                if ((sameIdentity || sameEditableRes) && maxDelta < nearDist) {
+                    nearDist = maxDelta
+                    nearMatch = node
+                }
+            }
         }
-        if (match == null || !stillCurrent()) return Activation.STALE
-        var candidate = match
+        if (!stillCurrent()) return Activation.STALE
+        val match = exactMatch ?: nearMatch ?: return Activation.USE_GESTURE
+        var candidate: AccessibilityNodeInfo? = match
         repeat(6) {
             val node = candidate ?: return Activation.USE_GESTURE
-            if (node.windowId != root.windowId || !node.isVisibleToUser || !node.isEnabled || node.isPassword ||
-                SystemGuards.isSensitiveInputType(node.inputType)) return Activation.STALE
+            if (node.windowId != root.windowId || node.isPassword ||
+                SystemGuards.isSensitiveInputType(node.inputType)
+            ) {
+                return Activation.STALE
+            }
+            if (!node.isVisibleToUser || !node.isEnabled) return Activation.USE_GESTURE
             if (node.isScrollable && node !== match) return Activation.USE_GESTURE
             if (if (longPress) node.isLongClickable else node.isClickable) {
                 val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
@@ -120,9 +163,8 @@ object UiTreeExtractor {
         queue.add(root)
         var visited = 0
         var nextId = 1
-        val rawCap = MAX_ELEMENTS * 2
 
-        while (queue.isNotEmpty() && visited < MAX_VISITED_NODES && out.size < rawCap) {
+        while (queue.isNotEmpty() && visited < MAX_VISITED_NODES) {
             val node = queue.removeFirst()
             visited++
 
@@ -137,9 +179,13 @@ object UiTreeExtractor {
                 bounds.left < screenWidth && bounds.top < screenHeight
 
             val rawLabel = extractLabel(node)
+            val rawResource = node.viewIdResourceName?.substringAfterLast('/')?.take(60).orEmpty()
             val interactive = node.isLongClickable || node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
+            val highPriority = node.isEditable ||
+                (node.isClickable && (isActionPriorityHint(rawLabel) || isActionPriorityHint(rawResource)))
+            val withinCap = out.size < RAW_ELEMENT_CAP || (highPriority && out.size < RAW_ELEMENT_CAP + HIGH_PRIORITY_EXTRA_CAP)
 
-            if (validBounds && (interactive || rawLabel.isNotBlank())) {
+            if (withinCap && validBounds && (interactive || rawLabel.isNotBlank())) {
                 val role = shortRole(node.className?.toString().orEmpty())
                 val clippedLeft = bounds.left.coerceIn(0, screenWidth - 1)
                 val clippedTop = bounds.top.coerceIn(0, screenHeight - 1)
@@ -169,7 +215,7 @@ object UiTreeExtractor {
                         editable = node.isEditable,
                         scrollable = node.isScrollable,
                         focused = node.isFocused,
-                        resource = node.viewIdResourceName?.substringAfterLast('/')?.take(60).orEmpty(),
+                        resource = rawResource,
                         checked = if (node.isCheckable) node.isChecked else null,
                         selected = node.isSelected,
                         longClickable = node.isLongClickable,
@@ -203,10 +249,9 @@ object UiTreeExtractor {
 
     private fun priorityScore(el: UiElement): Int {
         var score = 0
-        if (el.focused && el.editable) score += 110
-        if (el.editable) score += 85
-        val lower = el.label.lowercase()
-        if (SEARCH_HINTS.any { it in lower }) score += 70
+        if (el.focused && el.editable) score += 120
+        if (el.editable) score += 95
+        if (isActionPriorityHint(el.label) || isActionPriorityHint(el.resource)) score += 75
         if (el.clickable) score += 50
         if (el.scrollable) score += 20
         if (el.label.trim().length >= 2) score += 12

@@ -6,6 +6,7 @@ package io.airpilot.android.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
@@ -41,6 +42,20 @@ class ControlAccessibilityService : AccessibilityService() {
         val windowId: Int,
         val appPackage: String,
         val inputType: Int = 0,
+    ) {
+        /** Compares window identity independent of IME inputType changes when focus moves. */
+        fun sameWindow(other: TargetWindow?): Boolean =
+            other != null && windowId == other.windowId && appPackage == other.appPackage
+    }
+
+    internal data class WindowCandidate(
+        val windowId: Int,
+        val type: Int,
+        val appPackage: String?,
+        val isFocused: Boolean,
+        val isActive: Boolean,
+        val layer: Int,
+        val hasRoot: Boolean,
     )
 
     companion object {
@@ -60,6 +75,44 @@ class ControlAccessibilityService : AccessibilityService() {
 
         private fun notifyStatusChanged() {
             statusListeners.forEach { listener -> runCatching { listener() } }
+        }
+
+        /**
+         * Selects the foreground [AccessibilityWindowInfo.TYPE_APPLICATION] window while
+         * ignoring soft keyboards (`TYPE_INPUT_METHOD`), AirPilot's own overlays
+         * (`TYPE_ACCESSIBILITY_OVERLAY`), and benign system bars (`TYPE_SYSTEM`).
+         * Still blocks immediately on keyguard lock or blocked security windows.
+         */
+        internal fun selectForegroundAppWindow(
+            windows: List<WindowCandidate>,
+            ownPackage: String,
+            fallbackPackage: String?,
+            fallbackWindowId: Int?,
+            isKeyguardLocked: Boolean,
+        ): Pair<Int, String>? {
+            if (isKeyguardLocked) return null
+            val appWindows = windows.filter {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.hasRoot
+            }
+            if (appWindows.any { (it.isFocused || it.isActive) && SystemGuards.isBlockedPackage(it.appPackage) }) {
+                return null
+            }
+            val chosen = appWindows.firstOrNull { it.isFocused && it.isActive }
+                ?: appWindows.firstOrNull { it.isFocused }
+                ?: appWindows.firstOrNull { it.isActive }
+                ?: appWindows.maxByOrNull { it.layer }
+
+            if (chosen != null) {
+                val pkg = chosen.appPackage?.takeIf { it.isNotBlank() } ?: fallbackPackage
+                if (pkg.isNullOrBlank() || pkg == ownPackage || SystemGuards.isBlockedPackage(pkg)) {
+                    return null
+                }
+                return chosen.windowId to pkg
+            }
+
+            if (fallbackWindowId == null || fallbackPackage.isNullOrBlank()) return null
+            if (fallbackPackage == ownPackage || SystemGuards.isBlockedPackage(fallbackPackage)) return null
+            return fallbackWindowId to fallbackPackage
         }
     }
 
@@ -223,33 +276,58 @@ class ControlAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun currentTarget(): TargetWindow? {
+    private fun resolveAppWindow(): Pair<AccessibilityNodeInfo, TargetWindow>? {
         if (instance !== this) return null
-        val activeWindow = windows.firstOrNull { it.isFocused || it.isActive }
-            ?: return null
-        val root = activeWindow.root
-        val pkg = root?.packageName?.toString() ?: focusedPackage ?: return null
-        if (pkg == packageName) return null
-        if (!SystemGuards.isNavigationAllowed(activeWindow.type, pkg, root)) return null
+        val isLocked = runCatching {
+            getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        }.getOrDefault(false)
+        if (isLocked) return null
 
-        val inputNode = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val allWindows = runCatching { windows.orEmpty() }.getOrDefault(emptyList())
+        val rootsById = HashMap<Int, AccessibilityNodeInfo>(allWindows.size)
+        val candidates = ArrayList<WindowCandidate>(allWindows.size)
+        for (w in allWindows) {
+            val r = runCatching { w.root }.getOrNull()
+            if (r != null) rootsById[w.id] = r
+            candidates += WindowCandidate(
+                windowId = w.id,
+                type = w.type,
+                appPackage = r?.packageName?.toString(),
+                isFocused = w.isFocused,
+                isActive = w.isActive,
+                layer = w.layer,
+                hasRoot = r != null,
+            )
+        }
+
+        val fallbackRoot = runCatching { rootInActiveWindow }.getOrNull()
+        val fallbackPkg = fallbackRoot?.packageName?.toString()?.takeIf { it.isNotBlank() } ?: focusedPackage
+        val selected = selectForegroundAppWindow(
+            windows = candidates,
+            ownPackage = packageName,
+            fallbackPackage = fallbackPkg,
+            fallbackWindowId = fallbackRoot?.windowId,
+            isKeyguardLocked = false,
+        ) ?: return null
+
+        val (windowId, pkg) = selected
+        val root = rootsById[windowId] ?: fallbackRoot?.takeIf { it.windowId == windowId } ?: return null
+        if (!SystemGuards.isNavigationAllowed(AccessibilityWindowInfo.TYPE_APPLICATION, pkg, root)) return null
+
+        val inputNode = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
         if (inputNode != null && (inputNode.isPassword || SystemGuards.isSensitiveInputType(inputNode.inputType))) {
             return null
         }
-        return TargetWindow(
-            windowId = activeWindow.id,
+        return root to TargetWindow(
+            windowId = windowId,
             appPackage = pkg,
             inputType = inputNode?.inputType ?: 0,
         )
     }
 
-    fun currentRootNode(): AccessibilityNodeInfo? {
-        if (instance !== this) return null
-        val appWin = windows.firstOrNull {
-            (it.isFocused || it.isActive) && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
-        }
-        return appWin?.root ?: rootInActiveWindow
-    }
+    fun currentTarget(): TargetWindow? = resolveAppWindow()?.second
+
+    fun currentRootNode(): AccessibilityNodeInfo? = resolveAppWindow()?.first
 
     /**
      * Isolated API 33+ helper class so Android 11–12 ART never verifies InputMethod symbols.

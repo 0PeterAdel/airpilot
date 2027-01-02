@@ -659,17 +659,43 @@ class AgentOrchestrator(
         if (target == null) return staleTarget()
         val root = service.currentRootNode() ?: return staleTarget()
         if (root.windowId != target.windowId || root.packageName?.toString() != target.appPackage) return staleTarget()
+        val preClickRev = service.currentUiRevision()
         val activation = UiTreeExtractor.activate(root, screenBounds.width(), screenBounds.height(), element, longPress) {
-            !cancelled.get() && service.currentTarget() == target
+            !cancelled.get() && target.sameWindow(service.currentTarget())
         }
         val accepted = when (activation) {
             UiTreeExtractor.Activation.STALE -> return staleTarget()
             UiTreeExtractor.Activation.ACCEPTED -> {
                 gestures.moveCursorOnly(element.centerX.toFloat(), element.centerY.toFloat())
-                true
+                // If ACTION_CLICK returned true on a non-risky, non-toggle control but nothing moved,
+                // follow up with a real touch gesture once instead of getting stuck.
+                if (!longPress && element.checked == null && !OnDeviceSafetyGate.isRiskyText(element.label)) {
+                    val settled = if (service.currentUiRevision() == preClickRev) {
+                        service.awaitUiSettle(sinceRevision = preClickRev, minSettleMs = 0L, maxWaitMs = 150L)
+                    } else {
+                        true
+                    }
+                    val inputFocused = if (element.editable) {
+                        runCatching {
+                            service.currentRootNode()
+                                ?.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT)
+                                ?.isEditable == true
+                        }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                    val noEffect = !settled && service.currentUiRevision() == preClickRev && !inputFocused
+                    if (noEffect && !cancelled.get() && target.sameWindow(service.currentTarget())) {
+                        gestures.tap(element.centerX.toFloat(), element.centerY.toFloat(), longPress = false)
+                    } else {
+                        true
+                    }
+                } else {
+                    true
+                }
             }
             UiTreeExtractor.Activation.USE_GESTURE -> {
-                if (cancelled.get() || service.currentTarget() != target) return staleTarget()
+                if (cancelled.get() || !target.sameWindow(service.currentTarget())) return staleTarget()
                 gestures.tap(element.centerX.toFloat(), element.centerY.toFloat(), longPress)
             }
         }
@@ -715,7 +741,12 @@ class AgentOrchestrator(
                     announce("Cancelled by user")
                     return ActionOutcome(false, "User declined confirmation", mutatesScreen = false)
                 }
-                if (service.currentTarget() != target) return staleTarget()
+                val stillSame = if (target == null) {
+                    service.currentTarget() == null
+                } else {
+                    target.sameWindow(service.currentTarget())
+                }
+                if (!stillSame) return staleTarget()
                 if (action is AgentAction.TapPoint) {
                     refreshUiElements()
                     if (findElementNearNormalized(action.normX, action.normY)?.label != labelForSafety) return staleTarget()
@@ -995,7 +1026,7 @@ class AgentOrchestrator(
                     screenBounds.width(),
                     screenBounds.height(),
                 )
-                if (target == null || service.currentTarget() != target) return staleTarget()
+                if (target == null || !target.sameWindow(service.currentTarget())) return staleTarget()
                 val ok = gestures.tap(px, py, longPress = action.longPress)
                 ActionOutcome(ok, if (ok) "Gesture dispatched" else "Tap failed")
             }
@@ -1011,7 +1042,7 @@ class AgentOrchestrator(
                         return ActionOutcome(false, "Cancelled after $done/$repeats scrolls", mutatesScreen = done > 0)
                     }
                     val preRev = service.currentUiRevision()
-                    if (target == null || service.currentTarget() != target) return staleTarget(done > 0)
+                    if (target == null || !target.sameWindow(service.currentTarget())) return staleTarget(done > 0)
                     val ok = dispatchSwipe(action, if (action.measured) refreshUiElements() else emptyList())
                     if (!ok) {
                         return ActionOutcome(false, "Swipe failed after $done/$repeats gestures", mutatesScreen = true)
@@ -1031,8 +1062,20 @@ class AgentOrchestrator(
             }
             is AgentAction.TypeText -> {
                 val win = target ?: return ActionOutcome(false, "No editable target window", mutatesScreen = false)
-                val ok = SafeTextEditor.typeText(service, win, action.text, pressEnter = action.pressEnter)
-                ActionOutcome(ok, if (ok) "Typed text" else "No focused non-sensitive text field")
+                val res = SafeTextEditor.typeTextVerified(
+                    service = service,
+                    target = win,
+                    text = action.text,
+                    pressEnter = action.pressEnter,
+                    tapToFocus = { x, y -> gestures.tap(x, y, longPress = false) },
+                )
+                ActionOutcome(
+                    ok = res.ok,
+                    detail = res.detail,
+                    mutatesScreen = true,
+                    effectObserved = res.verified,
+                    refreshRequired = !res.ok,
+                )
             }
             is AgentAction.PressKey -> handlePressKey(action.key, target)
             is AgentAction.Highlight -> {
@@ -1064,13 +1107,24 @@ class AgentOrchestrator(
     private suspend fun executeTapAndType(action: AgentAction.TapAndType, live: Boolean): ActionOutcome {
         val currentTarget = service.currentTarget()
         val elements = if (live) latestElements else latestElements.ifEmpty { refreshUiElements() }
-        val genericHints = setOf("input", "search", "field", "text")
-        val el = AppLauncher.findBestElement(action.label, elements)
+        val genericHints = setOf(
+            "input", "search", "field", "text", "textbox", "edit", "entry",
+            "message", "type a message", "write a message", "reply", "comment", "chat", "compose",
+            "رساله", "مراسله", "اكتب رساله", "اكتب", "تعليق", "رد", "بحث", "البحث", "حقل", "نص", "كتابه",
+        )
+        val normLabel = AppLauncher.normalizeText(action.label)
+        val editableElements = elements.filter { it.editable }
+        val el = AppLauncher.findBestElement(action.label, editableElements)
+            ?: AppLauncher.findBestElement(action.label, elements)
             ?: (if (live) null else AppLauncher.findBestElement(action.label, refreshUiElements()))
-            ?: (if (action.label.lowercase() in genericHints) {
-                latestElements.firstOrNull { it.editable && it.focused }
-                    ?: if (live) latestElements.singleOrNull { it.editable } else latestElements.firstOrNull { it.editable }
-            } else null)
+            ?: run {
+                val pool = latestElements.ifEmpty { elements }
+                if (normLabel in genericHints || pool.count { it.editable } == 1) {
+                    pool.firstOrNull { it.editable && it.focused }
+                        ?: pool.singleOrNull { it.editable }
+                        ?: if (!live) pool.firstOrNull { it.editable } else null
+                } else null
+            }
             ?: return ActionOutcome(false, "No visible control matching \"${action.label}\"", mutatesScreen = false)
 
         // Safety gate step 1: check target control before tapping.
@@ -1102,11 +1156,21 @@ class AgentOrchestrator(
         if (!enforceVerdict(typeVerdict, "Type \"${action.text.take(40)}\"")) {
             return ActionOutcome(false, "Blocked or declined: ${typeVerdict.reason}", mutatesScreen = live)
         }
-        if (live && service.currentTarget() != postTarget) return staleTarget(mutated = true)
-        val typed = SafeTextEditor.typeText(service, postTarget, action.text, pressEnter = action.pressEnter)
+        if (live && !postTarget.sameWindow(service.currentTarget())) return staleTarget(mutated = true)
+        val res = SafeTextEditor.typeTextVerified(
+            service = service,
+            target = postTarget,
+            text = action.text,
+            pressEnter = action.pressEnter,
+            preferredBounds = Rect(el.left, el.top, el.right, el.bottom),
+            tapToFocus = { x, y -> gestures.tap(x, y, longPress = false) },
+        )
         return ActionOutcome(
-            typed,
-            if (typed) "Tapped \"${el.label}\" and typed text" else "Could not type into \"${el.label}\"",
+            ok = res.ok,
+            detail = if (res.ok) "Tapped \"${el.label}\" and typed verified text" else "Could not type into \"${el.label}\": ${res.detail}",
+            mutatesScreen = true,
+            effectObserved = res.verified,
+            refreshRequired = !res.ok,
         )
     }
 
@@ -1200,7 +1264,7 @@ class AgentOrchestrator(
         var previous: List<UiElement>? = null
         for (attempt in 0..action.maxSwipes) {
             if (cancelled.get()) return ActionOutcome(false, "Cancelled", mutatesScreen = false)
-            if (initialTarget == null || service.currentTarget() != initialTarget) return staleTarget(attempt > 0)
+            if (initialTarget == null || !initialTarget.sameWindow(service.currentTarget())) return staleTarget(attempt > 0)
             val elements = refreshUiElements()
             val found = AppLauncher.findBestElement(action.label, elements)
             if (found != null) {

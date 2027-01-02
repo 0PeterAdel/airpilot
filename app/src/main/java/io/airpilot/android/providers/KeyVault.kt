@@ -79,6 +79,16 @@ class ProviderStore(context: Context) {
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: SessionMode.GEMINI_LIVE
         val activeKey = vault.getKey("key_${type.id}")
         val geminiKey = vault.getKey("key_${ProviderType.GEMINI.id}")
+        val migratedDirect = prefs.getBoolean("direct_actions_migrated_v2", false)
+        val confirmationsEnabled = if (!migratedDirect) {
+            prefs.edit()
+                .putBoolean("confirmations_enabled", ProviderConfig.DEFAULT_CONFIRMATIONS_ENABLED)
+                .putBoolean("direct_actions_migrated_v2", true)
+                .apply()
+            ProviderConfig.DEFAULT_CONFIRMATIONS_ENABLED
+        } else {
+            prefs.getBoolean("confirmations_enabled", ProviderConfig.DEFAULT_CONFIRMATIONS_ENABLED)
+        }
         return ProviderConfig(
             mode = mode,
             providerType = type,
@@ -90,7 +100,7 @@ class ProviderStore(context: Context) {
             geminiLiveModel = prefs.getString("gemini_live_model", null) ?: ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL,
             apiKey = activeKey,
             geminiApiKey = geminiKey,
-            confirmationsEnabled = prefs.getBoolean("confirmations_enabled", ProviderConfig.DEFAULT_CONFIRMATIONS_ENABLED),
+            confirmationsEnabled = confirmationsEnabled,
             speakReplies = prefs.getBoolean("speak_replies", true),
             maxSteps = prefs.getInt("max_steps", 15).coerceIn(3, 40),
             memoryEnabled = prefs.getBoolean("memory_enabled", true),
@@ -116,6 +126,7 @@ class ProviderStore(context: Context) {
             .putString("fallback_models_${type.id}", config.fallbackModels.joinToString("\n") { it.trim() })
             .putString("gemini_live_model", config.geminiLiveModel.trim())
             .putBoolean("confirmations_enabled", config.confirmationsEnabled)
+            .putBoolean("direct_actions_migrated_v2", true)
             .putBoolean("speak_replies", config.speakReplies)
             .putInt("max_steps", config.maxSteps.coerceIn(3, 40))
             .putBoolean("memory_enabled", config.memoryEnabled)
