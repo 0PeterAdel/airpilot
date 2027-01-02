@@ -11,8 +11,9 @@ import io.airpilot.android.agent.AgentPlan
 import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
-import io.airpilot.android.agent.PostReaction
-import io.airpilot.android.agent.LikeReplyGate
+import io.airpilot.android.agent.ActionEvidence
+import io.airpilot.android.agent.TapHistory
+import io.airpilot.android.agent.LiveActionFeedback
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,6 +47,7 @@ class LiveScreenTest {
     fun inspectReadsWithoutTouchingAndExposesOnlyReturnedIds() {
         assertEquals(AgentAction.Wait(0L), ActionParser.parseToolCall("inspect_screen", JSONObject()))
         val tools = ActionParser.liveToolDeclarations()
+        assertFalse((0 until tools.length()).any { tools.getJSONObject(it).getString("name") == "like_post" })
         assertTrue((0 until tools.length()).any { tools.getJSONObject(it).getString("name") == "inspect_screen" })
         val list = screen.copy(elements = (1..44).map { button.copy(id = it) })
         val last = AgentAction.TapElement(44)
@@ -76,48 +78,99 @@ class LiveScreenTest {
     }
 
     @Test
-    fun spokenLikeSuccessRequiresEvidenceFromTheCurrentTurn() {
-        val gate = LikeReplyGate()
-        gate.observe("I would like to open Maps")
-        assertFalse(gate.pending)
-        gate.observe("اعمل لايك للبوست ده")
-        val old = gate.ticket()
-        assertTrue(gate.pending)
-        assertTrue(gate.hold("عملت اللايك"))
-        assertEquals("مش قادر أتأكد إن اللايك اتعمل", gate.endTurn())
-        gate.observe("like this post")
-        gate.verified(old)
-        assertTrue(gate.pending)
-        gate.verified(gate.ticket())
-        assertFalse(gate.hold("Liked"))
-        assertNull(gate.endTurn())
-        gate.observe("اعمل لايك")
-        gate.reset()
-        assertFalse(gate.pending)
+    fun stableRowSurvivesAnUnrelatedUpdateButNotAChangedTarget() {
+        val label = button.copy(id = 3, label = "Project Notes", clickable = false)
+        val clock = button.copy(id = 4, label = "4:23", top = 700, centerY = 710, bottom = 720)
+        val old = screen.copy(elements = listOf(post, label, clock))
+        val fresh = old.copy(elements = listOf(post, label, clock.copy(label = "4:24")))
+        val request = AgentAction.FindAndTap("Project Notes")
+        assertTrue(fresh.allows(request, old, false, false))
+        assertTrue(fresh.allows(AgentAction.TapElement(3), old, false, false))
+        assertFalse(fresh.allows(AgentAction.TapPoint(40.0, 80.0), old, false, true))
+        assertFalse(fresh.copy(window = 3).allows(request, old, false, false))
+        assertFalse(fresh.copy(elements = listOf(post, label.copy(label = "Other"))).allows(request, old, false, false))
+        assertNull(fresh.copy(elements = listOf(label, label.copy(id = 8))).uniqueLabel("Project Notes"))
+        assertEquals("Project Notes", ActionEvidence.namedDestination("ادخل على Project Notes"))
+        assertEquals("Project Notes", ActionEvidence.namedDestination("open chat Project Notes"))
+        assertNull(ActionEvidence.namedDestination("ادخل على اللي قدامي"))
+        assertNull(ActionEvidence.namedDestination("ازاي ادخل على Project Notes"))
+        assertNull(ActionEvidence.namedDestination("send go to Project Notes"))
+        val title = label.copy(centerY = 30, top = 20, bottom = 40)
+        assertTrue(ActionEvidence.observed(request, fresh, fresh.copy(elements = listOf(title))))
+        assertFalse(ActionEvidence.observed(request, old, fresh))
     }
 
     @Test
-    fun likesRequireAnActiveControlOnTheSamePost() {
-        val like = button.copy(label = "Like", checked = false)
-        val before = screen.copy(elements = listOf(post, like))
-        fun matches(control: UiElement) = PostReaction.verified(before, like, before.copy(elements = listOf(post, control)))
-        assertTrue(matches(like.copy(selected = true)))
-        assertTrue(matches(like.copy(checked = true)))
-        assertTrue(matches(like.copy(label = "Unlike", id = 22)))
-        assertTrue(matches(like.copy(label = "إلغاء الإعجاب")))
-        assertFalse(matches(like))
-        val missing = before.copy(elements = listOf(like))
-        assertFalse(PostReaction.verified(missing, like, missing.copy(elements = listOf(like.copy(selected = true)))))
-        assertFalse(matches(like.copy(label = "12 likes")))
-        assertFalse(matches(like.copy(label = "Unlike", centerY = 870)))
-        assertFalse(PostReaction.verified(before, like, before.copy(elements = listOf(post.copy(label = "Other"), like.copy(selected = true)))))
-        assertFalse(PostReaction.verified(before, like, before.copy(window = 23, elements = listOf(post, like.copy(selected = true)))))
+    fun aDispatchedActionOrAnUnrelatedChangeCannotProveSuccess() {
+        val control = button.copy(label = "Subscribe", checked = false)
+        val old = screen.copy(elements = listOf(post, control))
+        val selected = control.copy(checked = true, id = 8)
+        val changed = old.copy(elements = listOf(post, selected))
+        assertTrue(ActionEvidence.observed(tap, old, changed))
+        assertFalse(ActionEvidence.observed(tap, old, old))
+        assertFalse(ActionEvidence.observed(tap, old, changed.copy(elements = listOf(post.copy(label = "Another"), selected))))
+        assertFalse(ActionEvidence.observed(tap, old, changed.copy(window = 9)))
+        assertFalse(ActionEvidence.observed(tap, old, changed.copy(app = "other")))
+        assertFalse(ActionEvidence.observed(tap, old, changed.copy(elements = listOf(post, selected.copy(centerX = 88)))))
+        assertTrue(ActionEvidence.observed(AgentAction.OpenApp("WhatsApp"), old, changed.copy(app = "com.whatsapp")))
+        assertFalse(ActionEvidence.observed(AgentAction.OpenApp("WhatsApp"), old, changed.copy(app = "other")))
+    }
+
+    @Test
+    fun repeatedTapsAreBlockedAcrossTargetingMethodsWithinARequest() {
+        val history = TapHistory()
+        history.record(screen, 100, 200, false, button)
+        assertTrue(history.repeated(screen, 112, 213, false))
+        assertFalse(history.repeated(screen, 100, 200, true))
+        assertFalse(history.repeated(screen.copy(window = 20), 100, 200, false))
+        history.clear()
+        assertFalse(history.repeated(screen, 100, 200, false))
+    }
+
+    @Test
+    fun speechWaitsForEvidenceAndCannotLeakAcrossRequests() {
+        val feedback = LiveActionFeedback()
+        feedback.observe("ازاي افتح التطبيق")
+        assertFalse(feedback.pending())
+        feedback.observe("ادخل على Project Notes")
+        val old = feedback.begin()
+        assertTrue(feedback.hold("تمام فتحتها"))
+        assertNull(feedback.endTurn())
+        val attempt = JSONObject().put("ok", true).put("attempted", true)
+        assertEquals("ماقدرتش أتأكد من نتيجة الطلب", feedback.finish(old, attempt))
+        feedback.reset()
+        feedback.observe("اضغط على الزر")
+        val verified = attempt.put("effect_observed", true)
+        feedback.finish(old, verified)
+        assertTrue(feedback.pending())
+        feedback.finish(feedback.begin(), verified)
+        assertFalse(feedback.hold("Done"))
+        assertNull(feedback.endTurn())
+        feedback.reset()
+        feedback.observe("open Maps and send my location")
+        feedback.finish(feedback.begin(), verified.put("action", "open_app"))
+        assertTrue(feedback.pending())
+    }
+
+    @Test
+    fun captureIsOnlyReusedWithinItsOwnRequest() {
+        val feedback = LiveActionFeedback()
+        feedback.observe("خد screenshot")
+        assertTrue(feedback.pending())
+        val ticket = feedback.begin()
+        assertNull(feedback.endTurn())
+        val result = JSONObject().put("effect_observed", true)
+        feedback.cache(ticket, result)
+        assertEquals(result, feedback.cached(ticket))
+        assertNull(feedback.finish(ticket, result))
+        feedback.reset()
+        assertNull(feedback.cached(ticket))
+        assertNull(feedback.cached(feedback.ticket()))
     }
 
     @Test
     fun longPressAcceptsLabelIdAndCoordinatesWithoutChangingNormalTaps() {
         val id = JSONObject().put("element_id", 2)
-        assertEquals(AgentAction.TapElement(2, likePost = true), ActionParser.parseToolCall("like_post", id))
         assertEquals(tap, ActionParser.parseToolCall("tap_element", id))
         assertEquals(AgentAction.TapElement(2, longPress = true), ActionParser.parseToolCall("long_press", id))
         assertEquals(AgentAction.FindAndTap("Photo", true), ActionParser.parseToolCall("long_press", JSONObject().put("label", "Photo")))

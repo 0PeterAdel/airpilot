@@ -23,7 +23,25 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
         expandedTable: Boolean = false,
     ): Boolean {
         if (!action.needsLiveTarget()) return true
-        if (window < 0 || queuedBehindChange || (previous != null && previous != this)) return false
+        if (window < 0 || queuedBehindChange) return false
+        if (previous != null && previous != this) {
+            if (app != previous.app || window != previous.window) return false
+            // A live clock or a preview in a different row must not invalidate a stable
+            // target. Coordinates still require the entire original screen and image.
+            val target = when (action) {
+                is AgentAction.TapElement -> previous.visibleTable(expandedTable).find { it.id == action.elementId }
+                is AgentAction.FindAndTap -> previous.uniqueLabel(action.label)
+                is AgentAction.TapAndType -> previous.uniqueLabel(action.label)
+                is AgentAction.TypeText -> previous.elements.singleOrNull { it.editable && it.focused }
+                else -> null
+            } ?: return false
+            val current = when (action) {
+                is AgentAction.FindAndTap -> uniqueLabel(action.label)
+                is AgentAction.TapAndType -> uniqueLabel(action.label)
+                else -> elements.find { it.id == target.id }
+            } ?: return false
+            if (current.copy(id = target.id) != target || context(current) != previous.context(target)) return false
+        }
         return when (action) {
             is AgentAction.TapElement -> previous != null && visibleTable(expandedTable).any { it.id == action.elementId }
             is AgentAction.TapPoint -> previous != null && hasCurrentImage
@@ -32,6 +50,38 @@ internal data class LiveScreen(val app: String, val window: Int, val elements: L
             is AgentAction.TapAndType -> !ambiguous(action.label)
             else -> true
         }
+    }
+
+    fun uniqueLabel(query: String): UiElement? {
+        val label = AppLauncher.normalizeText(query)
+        if (label.isEmpty()) return null
+        return elements.singleOrNull { AppLauncher.normalizeText(it.label) == label }
+    }
+
+    // Include the nearest text above an icon (e.g. card title) and other text in
+    // its own row. Ignore list-wide containers and positional IDs.
+    private fun context(target: UiElement): List<String> {
+        val labels = elements.filter { it.id != target.id && it.label.isNotBlank() &&
+            it.label != it.resource && !it.scrollable && !it.editable }
+        val row = labels.filter { it.centerY in target.top..target.bottom }
+        val above = labels.filter { it.centerY < target.top }.maxByOrNull { it.centerY }
+        return (row + listOfNotNull(above)).map { it.label }
+    }
+
+    fun sameTarget(target: UiElement, next: LiveScreen): Boolean {
+        if (app != next.app || window != next.window || window < 0) return false
+        val match = next.elements.singleOrNull { it.copy(id = target.id) == target } ?: return false
+        return context(target) == next.context(match)
+    }
+
+    fun sameControl(target: UiElement, next: LiveScreen): Boolean {
+        if (window < 0 || window != next.window || app != next.app) return false
+        val candidate = next.elements.singleOrNull {
+            it.role == target.role && it.resource == target.resource &&
+                it.centerX == target.centerX && it.centerY == target.centerY
+        } ?: return false
+        return (candidate.label == target.label || target.resource.isNotBlank()) &&
+            context(target) == next.context(candidate)
     }
 
     private fun ambiguous(query: String): Boolean {

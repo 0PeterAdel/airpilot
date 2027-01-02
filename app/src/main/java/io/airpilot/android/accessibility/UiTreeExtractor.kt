@@ -72,7 +72,47 @@ object UiTreeExtractor {
 
     enum class TreeConfidence { HIGH, LOW }
 
-    fun extract(root: AccessibilityNodeInfo?, screenWidth: Int, screenHeight: Int): List<UiElement> {
+    fun extract(root: AccessibilityNodeInfo?, screenWidth: Int, screenHeight: Int): List<UiElement> =
+        scan(root, screenWidth, screenHeight, null)
+
+    enum class Activation { ACCEPTED, USE_GESTURE, STALE }
+
+    // A row title is often passive text. Resolve the nearest actionable parent from
+    // the same fresh tree, without keeping AccessibilityNodeInfo across observations.
+    fun activate(
+        root: AccessibilityNodeInfo,
+        width: Int,
+        height: Int,
+        target: UiElement,
+        longPress: Boolean,
+        stillCurrent: (List<UiElement>) -> Boolean,
+    ): Activation {
+        var match: AccessibilityNodeInfo? = null
+        val elements = scan(root, width, height) { el, node ->
+            if (el.copy(id = target.id) == target) match = node
+        }
+        if (match == null || !stillCurrent(elements)) return Activation.STALE
+        var candidate = match
+        repeat(6) {
+            val node = candidate ?: return Activation.USE_GESTURE
+            if (node.windowId != root.windowId || !node.isVisibleToUser || !node.isEnabled || node.isPassword ||
+                SystemGuards.isSensitiveInputType(node.inputType)) return Activation.STALE
+            if (node.isScrollable && node !== match) return Activation.USE_GESTURE
+            if (if (longPress) node.isLongClickable else node.isClickable) {
+                val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+                return if (node.performAction(action)) Activation.ACCEPTED else Activation.USE_GESTURE
+            }
+            candidate = node.parent
+        }
+        return Activation.USE_GESTURE
+    }
+
+    private fun scan(
+        root: AccessibilityNodeInfo?,
+        screenWidth: Int,
+        screenHeight: Int,
+        onElement: ((UiElement, AccessibilityNodeInfo) -> Unit)?,
+    ): List<UiElement> {
         if (root == null || screenWidth <= 0 || screenHeight <= 0) return emptyList()
         val out = mutableListOf<UiElement>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -133,6 +173,7 @@ object UiTreeExtractor {
                         selected = node.isSelected,
                         longClickable = node.isLongClickable,
                     )
+                    onElement?.invoke(out.last(), node)
                 }
             }
 

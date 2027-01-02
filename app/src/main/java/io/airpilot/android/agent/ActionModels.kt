@@ -74,7 +74,7 @@ sealed class AgentAction {
         override val typeName = "device_shortcut"
     }
 
-    data class TapElement(val elementId: Int, val longPress: Boolean = false, val likePost: Boolean = false) : AgentAction() {
+    data class TapElement(val elementId: Int, val longPress: Boolean = false) : AgentAction() {
         override val typeName = "tap_element"
     }
 
@@ -320,9 +320,9 @@ object ActionParser {
                 val label = obj.optString("label", "").trim()
                 if (kind.isNotEmpty()) AgentAction.DeviceShortcut(kind, value, label) else null
             }
-            "tap_element", "click_element", "like_post" -> {
+            "tap_element", "click_element" -> {
                 val id = obj.optInt("element_id", obj.optInt("id", -1))
-                if (id > 0) AgentAction.TapElement(id, kind != "like_post" && obj.optBoolean("long_press"), kind == "like_post") else null
+                if (id > 0) AgentAction.TapElement(id, obj.optBoolean("long_press")) else null
             }
             "tap", "click" -> {
                 val x = obj.optDouble("x", Double.NaN)
@@ -511,7 +511,6 @@ object ActionParser {
         put(tool("scroll_to_text", "Scroll locally up to max_swipes times until a visible label appears in the UI tree, then optionally tap it — zero extra API round-trips.", mapOf("label" to prop("string", "Target visible label"), "direction" to prop("string", "down, up, left, or right"), "max_swipes" to prop("integer", "Max swipes 1..6 (default 5)"), "tap_when_found" to prop("boolean", "Tap element once found (default true)")), listOf("label")))
         put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("count", prop("integer", "Optional repeat count (1..10) for scroll")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
         put(tool("device_shortcut", "Run an instant Android shortcut: set_timer (value=seconds or '5m'), set_alarm (value='HH:MM'), open_dialer (prefills number only, never auto-calls), or media_control (value=play_pause|next|previous|volume_up|volume_down|mute).", mapOf("kind" to prop("string", "set_timer, set_alarm, open_dialer, or media_control"), "value" to prop("string", "Duration, HH:MM, phone number, or media command"), "label" to prop("string", "Optional timer/alarm label")), listOf("kind")))
-        put(tool("like_post", "Like the exact post once, verify its button state, never toggle off.", mapOf("element_id" to prop("integer", "Like control ID belonging to the intended post")), listOf("element_id")))
         put(tool("long_press", "Hold a control to open its context menu. Supply element_id or label or both x and y.", mapOf(
             "element_id" to prop("integer", "Current element ID"), "label" to prop("string", "Unique label"),
             "x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"),
@@ -526,7 +525,7 @@ object ActionParser {
             "count" to prop("integer", "Only for explicit repeats, 1..10"),
             "interval_seconds" to prop("integer", "Only for explicit periodic Live scrolling, 2..60 seconds. Omit count for ten steps"),
         ), listOf("direction")))
-        put(tool("take_screenshot", "Ask Android to save a screenshot only on an explicit user request. Do not use for inspection.", emptyMap(), emptyList()))
+        put(tool("take_screenshot", "Save a fresh screenshot in Pictures/AirPilot only on an explicit user request. Do not use for inspection.", emptyMap(), emptyList()))
         put(tool("start_screen_recording", "Start a silent local video only on explicit user request. Android asks for approval.", emptyMap(), emptyList()))
         put(tool("stop_screen_recording", "Stop AirPilot recording and finalize its MP4.", emptyMap(), emptyList()))
         put(tool("stop_auto_scroll", "Stop periodic scrolling immediately", emptyMap(), emptyList()))

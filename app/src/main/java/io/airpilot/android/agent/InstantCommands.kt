@@ -96,7 +96,7 @@ object InstantCommands {
     )
 
     private val OPERATION = Regex(
-        """^(?:(?:please|can you|could you|ممكن|لو سمحت|عايزك)\s+)*(?:open|tap|press|send|post|write|reply|delete|scroll|switch|turn|share|set|ت?(?:افتح|فتح|ابعت|بعت|ارسل|أرسل|اضغط|ضغط|رد|اكتب|كتب|انشر|نشر|امسح|مسح|شغل|اقفل|قفل|غير|غيّر))(?=\s|$)""",
+        """^(?:(?:please|can you|could you|ممكن|لو سمحت|عايزك)\s+)*(?:open|go to|tap|press|send|post|write|reply|delete|scroll|switch|turn|share|set|select|choose|start|stop|save|enable|disable|like|unlike|record|ادخل|أدخل|خش|اعمل|أعمل|دوس|اختار|اختر|خذ|خد|ابدأ|ابدا|سجل|وقف|انزل|ت?(?:افتح|فتح|ابعت|بعت|ارسل|أرسل|اضغط|ضغط|رد|اكتب|كتب|انشر|نشر|امسح|مسح|شغل|اقفل|قفل|غير|غيّر))(?=\s|$)""",
         RegexOption.IGNORE_CASE,
     )
     private val COMPLETED = Regex(
@@ -104,7 +104,8 @@ object InstantCommands {
         RegexOption.IGNORE_CASE,
     )
 
-    internal fun requestsOperation(raw: String) = !asksForInstructions(raw) && OPERATION.containsMatchIn(raw.trim())
+    internal fun requestsOperation(raw: String) = !asksForInstructions(raw) &&
+        (OPERATION.containsMatchIn(raw.trim()) || CaptureCommands.match(raw) != null)
 
     internal fun claimsCompletion(action: AgentAction): Boolean = COMPLETED.containsMatchIn(
         when (action) {
