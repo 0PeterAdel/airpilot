@@ -72,6 +72,10 @@
     <string name="answer_card_copy">Copy</string>
     <string name="answer_card_copied">Copied to clipboard</string>
     <string name="answer_card_close">Dismiss answer card</string>
+    <string name="safety_behavior_title">Safety &amp; behavior</string>
+    <string name="setting_direct_actions">Direct actions</string>
+    <string name="setting_direct_actions_detail">Skip AirPilot confirmations in interactive sessions, including sending, deleting, paying and submitting. Mistakes can be permanent. Android permissions and scheduled task safeguards stay in place.</string>
+    <string name="provider_save_settings">Save settings</string>
     <string name="setting_answer_card">Floating OLED Answer Card (replaces compact banner)</string>
     <string name="setting_stay_in_app">Stay in current app when starting (skip Home)</string>
     <string name="setting_zero_prompt_capture">Zero-prompt screen capture (Accessibility, no popup)</string>
@@ -452,4 +456,6 @@
     <string name="guide_battery_saver">Battery saver</string>
     <string name="guide_battery_unrestricted">No restrictions</string>
     <string name="guide_step_battery">Example · Choose No restrictions</string>
+    <string name="screen_recording_title">Recording screen without audio</string>
+    <string name="stop_screen_recording">Stop recording</string>
 </resources>

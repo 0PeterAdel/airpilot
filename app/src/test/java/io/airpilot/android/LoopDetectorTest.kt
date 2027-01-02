@@ -14,6 +14,19 @@ import org.junit.Test
 
 class LoopDetectorTest {
 
+    @Test
+    fun revealCanContinueAsContentMovesUnderAFixedHeader() {
+        val detector = LoopDetector()
+        val header = (1..30).map { sampleElements("fixed $it").single().copy(id = it) }
+        fun reveal(page: Int) = detector.observe("swipe:reveal", "feed", header + sampleElements("page $page"))
+        for (page in 1..4) {
+            val observation = reveal(page)
+            assertTrue(observation.screenChanged)
+            assertNull(observation.warning)
+        }
+        assertNotNull(reveal(4).warning)
+    }
+
     private fun sampleElements(label: String): List<UiElement> = listOf(
         UiElement(1, "Button", label, 500, 300, 400, 260, 600, 340, clickable = true, editable = false, scrollable = false, focused = false),
     )

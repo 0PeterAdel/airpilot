@@ -13,6 +13,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveTranscriptFastPathTest {
+    @Test
+    fun explicitNewUtteranceCanImmediatelyRepeatAShortcut() {
+        val fast = LiveTranscriptFastPath { 100L }
+        assertNotNull(fast.tryMatchCandidate("افتحلي واتساب", true))
+        assertNull(fast.tryMatchCandidate("open WhatsApp", true))
+        fast.reset()
+        assertNotNull(fast.tryMatchCandidate("open WhatsApp", true))
+    }
+
+    @Test
+    fun toolBeforeTurnCompleteConsumesPendingSpeechOnce() {
+        val fast = LiveTranscriptFastPath()
+        fast.appendChunk("افتح", false)
+        fast.appendChunk("افتح واتساب", false)
+        assertEquals("افتح واتساب", fast.takePendingUtterance())
+        assertEquals("", fast.takePendingUtterance())
+        assertEquals("", fast.appendChunk("", true))
+    }
+
 
     @Test
     fun `buffers incremental Arabic chunks and matches OpenApp`() {

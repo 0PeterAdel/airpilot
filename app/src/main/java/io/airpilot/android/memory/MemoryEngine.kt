@@ -304,16 +304,26 @@ class MemoryEngine(
     }
 
     /** Builds a concise per-app memory hint for tool responses when entering an app. */
-    fun recallForApp(appPackage: String): String = synchronized(lock) {
+    fun recallForApp(appPackage: String, task: String = ""): String = synchronized(lock) {
+        if (MemoryText.isSensitiveText(task)) return ""
         if (appPackage.isBlank() || appPackage == "unknown" || MemoryText.isSensitivePackage(appPackage)) {
             return ""
         }
         val snap = pruneLocked(storage.load())
         val pkgTokens = appPackage.lowercase().split('.').filter { it.length >= 3 && it !in setOf("com", "org", "net", "android", "google", "app", "apps") }.toSet()
+        // The app name alone should not match every previous task in that app.
+        val query = MemoryText.tokens(task) - pkgTokens
         val playbooks = snap.playbooks
             .filter { it.appPackage == appPackage && it.confidence >= 0.35 }
-            .sortedByDescending { it.confidence }
+            .map { path ->
+                val words = MemoryText.tokens(path.taskExample) - pkgTokens
+                path to query.count { it in words }
+            }
+            .filter { query.isEmpty() || it.second > 0 }
+            .sortedWith(compareByDescending<Pair<AppPlaybook, Int>> { it.second }
+                .thenByDescending { it.first.confidence }.thenByDescending { it.first.lastUsedAt })
             .take(2)
+            .map { it.first }
         val facts = snap.facts
             .filter { f ->
                 val fTokens = MemoryText.tokens(f.text)
@@ -360,7 +370,8 @@ class MemoryEngine(
         matchedPlaybookIds: List<String> = emptyList(),
     ) {
         synchronized(lock) {
-            if (MemoryText.isSensitivePackage(appPackage)) return
+            if (MemoryText.isSensitivePackage(appPackage) || MemoryText.isSensitiveText(task) ||
+                MemoryText.isSensitiveText(outcome)) return
             val cleanTask = MemoryText.sanitize(task, MAX_TASK_LEN)
             if (cleanTask.length < 3 || MemoryText.isSensitiveText(cleanTask)) return
             val safeTask = MemoryText.redact(cleanTask)

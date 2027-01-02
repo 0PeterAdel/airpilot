@@ -41,7 +41,7 @@ sealed class AgentAction {
     data class TapAndType(
         val label: String,
         val text: String,
-        val pressEnter: Boolean = true,
+        val pressEnter: Boolean = false,
     ) : AgentAction() {
         override val typeName = "tap_and_type"
     }
@@ -74,7 +74,7 @@ sealed class AgentAction {
         override val typeName = "device_shortcut"
     }
 
-    data class TapElement(val elementId: Int) : AgentAction() {
+    data class TapElement(val elementId: Int, val longPress: Boolean = false) : AgentAction() {
         override val typeName = "tap_element"
     }
 
@@ -89,8 +89,19 @@ sealed class AgentAction {
         val toY: Double,
         val durationMs: Long = 240L,
         val count: Int = 1,
+        val measured: Boolean = false,
+        val adaptive: Boolean = false,
+        val nextPost: Boolean = false,
+        val intervalSeconds: Int = 0,
+        val reveal: Boolean = false,
+        val anchorId: Int? = null,
     ) : AgentAction() {
         override val typeName = "swipe"
+
+        companion object {
+            fun scroll(direction: String, count: Int = 1, small: Boolean = false): Swipe =
+                ScrollPlanner.plan(direction, if (small) "small" else "normal", count = count)
+        }
     }
 
     data class TypeText(val text: String, val pressEnter: Boolean = false) : AgentAction() {
@@ -200,10 +211,17 @@ sealed class AgentAction {
     }
 }
 
+internal fun AgentAction.isResponse(): Boolean =
+    this is AgentAction.Done || this is AgentAction.Say || this is AgentAction.ShowAnswer
+
 data class AgentPlan(
     val thought: String = "",
     val actions: List<AgentAction>,
-)
+) {
+    // A prediction in the same plan as an action cannot be evidence of its result.
+    internal fun beforeNextObservation(): List<AgentAction> =
+        if (actions.any { !it.isResponse() }) actions.filterNot { it.isResponse() } else actions
+}
 
 /**
  * Parses model replies (raw JSON, Markdown-fenced JSON, or Gemini Live function calls)
@@ -269,7 +287,7 @@ object ActionParser {
                 val label = obj.optString("label", obj.optString("field", "")).trim()
                 val text = obj.optString("text", "")
                 if (label.isNotEmpty() && text.isNotEmpty()) {
-                    AgentAction.TapAndType(label, text, pressEnter = obj.optBoolean("press_enter", true))
+                    AgentAction.TapAndType(label, text, pressEnter = obj.optBoolean("press_enter", false))
                 } else null
             }
             "search_in_app", "in_app_search" -> {
@@ -296,6 +314,8 @@ object ActionParser {
                 }
                 if (parsed.isNotEmpty()) AgentAction.RunSteps(parsed) else null
             }
+            in CaptureCommands.kinds -> AgentAction.DeviceShortcut(kind)
+            "stop_auto_scroll" -> AgentAction.DeviceShortcut("stop_auto_scroll")
             "device_shortcut", "shortcut" -> {
                 val kind = obj.optString("kind", "").trim().lowercase()
                 val value = obj.optString("value", "").trim()
@@ -304,7 +324,7 @@ object ActionParser {
             }
             "tap_element", "click_element" -> {
                 val id = obj.optInt("element_id", obj.optInt("id", -1))
-                if (id > 0) AgentAction.TapElement(id) else null
+                if (id > 0) AgentAction.TapElement(id, obj.optBoolean("long_press")) else null
             }
             "tap", "click" -> {
                 val x = obj.optDouble("x", Double.NaN)
@@ -314,6 +334,10 @@ object ActionParser {
                 } else null
             }
             "long_press" -> {
+                val id = obj.optInt("element_id", -1)
+                if (id > 0) return AgentAction.TapElement(id, longPress = true)
+                val label = obj.optString("label").trim()
+                if (label.isNotEmpty()) return AgentAction.FindAndTap(label, longPress = true)
                 val x = obj.optDouble("x", Double.NaN)
                 val y = obj.optDouble("y", Double.NaN)
                 if (x.isFinite() && y.isFinite()) AgentAction.TapPoint(x, y, longPress = true) else null
@@ -332,13 +356,13 @@ object ActionParser {
             "scroll" -> {
                 val dir = obj.optString("direction", "down").trim().lowercase()
                 val count = obj.optInt("count", obj.optInt("times", obj.optInt("repeats", 1))).coerceIn(1, 10)
-                when (dir) {
-                    "down" -> AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
-                    "up" -> AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
-                    "left" -> AgentAction.Swipe(800.0, 500.0, 200.0, 500.0, 200L, count = count)
-                    "right" -> AgentAction.Swipe(200.0, 500.0, 800.0, 500.0, 200L, count = count)
-                    else -> null
-                }
+                if (dir in setOf("down", "up", "left", "right")) {
+                    val interval = obj.optInt("interval_seconds", 0)
+                    val repeats = if (interval > 0 && !obj.has("count")) 10 else count
+                    ScrollPlanner.plan(dir, obj.optString("distance", "auto").lowercase(),
+                        obj.optInt("distance_percent", 0), repeats, interval,
+                        anchorId = obj.optInt("anchor_id", 0).takeIf { it > 0 })
+                } else null
             }
             "type_text", "type" -> {
                 val text = obj.optString("text", "")
@@ -451,6 +475,7 @@ object ActionParser {
                 val target = obj.optString("notification_id", obj.optString("target", obj.optString("sender", ""))).trim()
                 if (target.isNotEmpty()) AgentAction.DismissNotification(target) else null
             }
+            "inspect_screen" -> AgentAction.Wait(0L)
             "wait", "sleep" -> AgentAction.Wait(obj.optLong("ms", 500L).coerceIn(100L, 5000L))
             "say", "speak" -> {
                 val msg = obj.optString("message", obj.optString("text", "")).trim()
@@ -478,22 +503,37 @@ object ActionParser {
     }
 
     fun liveToolDeclarations(): JSONArray = JSONArray().apply {
-        put(tool("open_app", "Launch an installed Android app directly by English or Arabic name (e.g. 'WhatsApp', 'واتساب', 'YouTube', 'يوتيوب', 'Settings'). ALWAYS prefer this over swiping home screens.", mapOf("query" to prop("string", "App name in English or Arabic")), listOf("query")))
+        put(tool("open_app", "Launch another installed Android app directly by English or Arabic name (e.g. 'WhatsApp', 'واتساب', 'YouTube', 'يوتيوب', 'Settings'). ONLY for launching apps — NEVER use open_app for chats, contacts, tabs, or items visible inside the current app (use find_and_tap, tap_element, or tap instead).", mapOf("query" to prop("string", "App name in English or Arabic")), listOf("query")))
         put(tool("list_installed_apps", "List installed launcher apps (optionally filtered by keyword) when unsure of an app's exact name.", mapOf("filter" to prop("string", "Optional keyword filter")), emptyList()))
         put(tool("open_settings", "Jump directly to an Android Settings page (wifi, bluetooth, battery, display, sound, alarms, apps, location, notifications, storage, language, network, airplane, or settings).", mapOf("section" to prop("string", "Settings section name in English or Arabic")), listOf("section")))
         put(tool("web_search", "Open a Google web search directly in the browser for a query.", mapOf("query" to prop("string", "Search query")), listOf("query")))
         put(tool("open_url", "Open an https:// or http:// web URL directly in the browser.", mapOf("url" to prop("string", "Web URL starting with https:// or http://")), listOf("url")))
         put(tool("find_and_tap", "Find a visible UI element by its text/label (Arabic or English) in the live Accessibility tree and tap its exact center.", mapOf("label" to prop("string", "Visible button/control label"), "long_press" to prop("boolean", "True for long press")), listOf("label")))
-        put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Submit/Enter after typing (default true)")), listOf("label", "text")))
+        put(tool("tap_and_type", "Find an input field by label, tap it, type text, and optionally press Enter — collapses 2–3 round-trips into one.", mapOf("label" to prop("string", "Input field label or 'search'"), "text" to prop("string", "Text to enter"), "press_enter" to prop("boolean", "Default false for drafts. Set true only for a requested submission or search.")), listOf("label", "text")))
         put(tool("search_in_app", "Search inside an app in ONE step (uses instant deep-links for YouTube, Maps, Play Store, Web; opens app + Search bar + types for others). Leave app empty for the current app.", mapOf("app" to prop("string", "Optional app name in English or Arabic"), "query" to prop("string", "Search query")), listOf("query")))
         put(tool("scroll_to_text", "Scroll locally up to max_swipes times until a visible label appears in the UI tree, then optionally tap it — zero extra API round-trips.", mapOf("label" to prop("string", "Target visible label"), "direction" to prop("string", "down, up, left, or right"), "max_swipes" to prop("integer", "Max swipes 1..6 (default 5)"), "tap_when_found" to prop("boolean", "Tap element once found (default true)")), listOf("label")))
         put(tool("run_steps", "Execute 2–4 confident micro-actions sequentially in one call (aborts immediately on safety prompt or failure).", mapOf("steps" to JSONObject().put("type", "ARRAY").put("description", "Ordered micro-actions (max 4)").put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", prop("string", "Action name")).put("label", prop("string", "Control label")).put("element_id", prop("integer", "Element #id")).put("x", prop("number", "0..1000 X")).put("y", prop("number", "0..1000 Y")).put("text", prop("string", "Text")).put("press_enter", prop("boolean", "Submit after typing")).put("direction", prop("string", "Scroll direction")).put("count", prop("integer", "Optional repeat count (1..10) for scroll")).put("query", prop("string", "App or search query"))).put("required", JSONArray().put("action")))), listOf("steps")))
         put(tool("device_shortcut", "Run an instant Android shortcut: set_timer (value=seconds or '5m'), set_alarm (value='HH:MM'), open_dialer (prefills number only, never auto-calls), or media_control (value=play_pause|next|previous|volume_up|volume_down|mute).", mapOf("kind" to prop("string", "set_timer, set_alarm, open_dialer, or media_control"), "value" to prop("string", "Duration, HH:MM, phone number, or media command"), "label" to prop("string", "Optional timer/alarm label")), listOf("kind")))
-        put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id")), listOf("element_id")))
+        put(tool("long_press", "Hold a control to open its context menu. Supply element_id or label or both x and y.", mapOf(
+            "element_id" to prop("integer", "Current element ID"), "label" to prop("string", "Unique label"),
+            "x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"),
+        ), emptyList()))
+        put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id"), "long_press" to prop("boolean", "Hold instead of tap")), listOf("element_id")))
         put(tool("tap", "Tap a coordinate on a 0..1000 normalized screen grid (0,0 top-left; 1000,1000 bottom-right).", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "long_press" to prop("boolean", "True for long press")), listOf("x", "y")))
         put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y"), "count" to prop("integer", "Optional consecutive swipe count (1..10, default 1)")), listOf("from_x", "from_y", "to_x", "to_y")))
-        put(tool("scroll", "Scroll the screen in a direction. Pass count (1..10) directly when the user asks to scroll multiple times (e.g. 'scroll 5 times' / 'اسكرول 5 مرات').", mapOf("direction" to prop("string", "down, up, left, or right"), "count" to prop("integer", "Number of consecutive scrolls (1..10, default 1)")), listOf("direction")))
-        put(tool("type_text", "Type text into the currently focused input field.", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
+        put(tool("scroll", "One measured side swipe. Use down with distance=reveal when the current item extends below the screen and its controls are missing. Read the result before tapping.", mapOf(
+            "direction" to prop("string", "down, up, left, right"),
+            "distance" to prop("string", "auto, small, normal, large, reveal (show more of this item), next_post (advance to another item)"),
+            "anchor_id" to prop("integer", "For reveal, optional current element ID of the item title or caption to keep in view"),
+            "distance_percent" to prop("integer", "Optional single swipe length 5..74 percent of display"),
+            "count" to prop("integer", "Only for explicit repeats, 1..10"),
+            "interval_seconds" to prop("integer", "Only for explicit periodic Live scrolling, 2..60 seconds. Omit count for ten steps"),
+        ), listOf("direction")))
+        put(tool("take_screenshot", "Save a fresh screenshot in Pictures/AirPilot only on an explicit user request. Do not use for inspection.", emptyMap(), emptyList()))
+        put(tool("start_screen_recording", "Start a silent local video only on explicit user request. Android asks for approval.", emptyMap(), emptyList()))
+        put(tool("stop_screen_recording", "Stop AirPilot recording and finalize its MP4.", emptyMap(), emptyList()))
+        put(tool("stop_auto_scroll", "Stop periodic scrolling immediately", emptyMap(), emptyList()))
+        put(tool("type_text", "Type text into the focused input field (auto-focuses the visible input field on screen if not yet focused).", mapOf("text" to prop("string", "Text to insert"), "press_enter" to prop("boolean", "Submit/Enter after typing")), listOf("text")))
         put(tool("press_back", "Press Android system Back.", emptyMap(), emptyList()))
         put(tool("press_home", "Return to Android Home screen.", emptyMap(), emptyList()))
         put(tool("open_app_drawer", "Open the phone's app drawer.", emptyMap(), emptyList()))
@@ -510,9 +550,9 @@ object ActionParser {
         put(tool("list_routines", "List all saved offline routines.", emptyMap(), emptyList()))
         put(tool("delete_routine", "Delete a saved routine matching a name or ID.", mapOf("query" to prop("string", "Routine name or ID")), listOf("query")))
         put(tool("list_notifications", "Read active incoming notifications (WhatsApp, Telegram, SMS, Gmail, etc.) from RAM without opening the app. Banking and OTP codes are filtered automatically.", mapOf("app_filter" to prop("string", "Optional app or sender filter")), emptyList()))
-        put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Always triggers a user confirmation if enabled.", mapOf("notification_id" to prop("string", "Notification ID or sender name from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
+        put(tool("reply_notification", "Reply directly to an active notification via Android RemoteInput without opening the app or unlocking the screen. Only for an explicit reply request. Use the exact ID from list_notifications.", mapOf("notification_id" to prop("string", "Exact notification ID from list_notifications"), "message" to prop("string", "Exact reply text")), listOf("notification_id", "message")))
         put(tool("dismiss_notification", "Dismiss an active notification by ID or sender name.", mapOf("notification_id" to prop("string", "Notification ID or sender name")), listOf("notification_id")))
-        put(tool("say", "Show a brief status banner message on screen.", mapOf("message" to prop("string", "Short message")), listOf("message")))
+        put(tool("inspect_screen", "Read the current screen without touching it. Use before resolving a reference, reporting a missing target or verifying an uncertain result.", emptyMap(), emptyList()))
     }
 
     private fun prop(type: String, description: String) = JSONObject()

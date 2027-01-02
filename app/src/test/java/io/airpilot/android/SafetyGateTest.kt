@@ -23,6 +23,20 @@ class SafetyGateTest {
     }
 
     @Test
+    fun xFeedCardOpensWithoutMistakingItForPublish() {
+        val x = "com.twitter.android"
+        for (tap in listOf("tap", "tap_element", "find_and_tap")) {
+            for (card in listOf("timeline_post", "$x:id/timeline_post")) {
+                assertEquals(Decision.ALLOW, OnDeviceSafetyGate.evaluate(tap, x, card).decision)
+            }
+            for (button in listOf("Post", "timeline_post_delete", "post_button", "انشر")) {
+                assertEquals(Decision.CONFIRM, OnDeviceSafetyGate.evaluate(tap, x, button).decision)
+            }
+            assertEquals(Decision.CONFIRM, OnDeviceSafetyGate.evaluate(tap, "other", "timeline_post").decision)
+        }
+    }
+
+    @Test
     fun confirmsEnglishAndArabicRiskyButtons() {
         val samples = listOf("Send", "Delete permanently", "Pay now", "Checkout", "إرسال", "حذف الحساب", "ادفع الآن", "شراء")
         for (label in samples) {

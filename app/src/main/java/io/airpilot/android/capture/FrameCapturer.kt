@@ -9,6 +9,10 @@ package io.airpilot.android.capture
  * [AccessibilityScreenCapturer] (zero-prompt Android 11+ Accessibility capture).
  */
 interface FrameCapturer : AutoCloseable {
+    val captureKind: String get() = "unknown"
+    val lastFrameWasBlack: Boolean get() = latestFrame()?.isBlankBlack == true
+    val lastCaptureError: String? get() = null
+
     fun setLowBandwidth(enabled: Boolean)
     fun start(minIntervalMs: Long = 350L)
     fun latestFrame(): ScreenCapturer.CapturedFrame?

@@ -56,8 +56,8 @@ class LoopDetector {
 
         val warning = when {
             unchangedStreak >= 2 ->
-                "Screen did not change for $unchangedStreak consecutive actions. STOP repeating this gesture — use open_app, find_and_tap, in-app Search, or press_back instead."
-            repeatedActionStreak >= 3 ->
+                "Accessible labels stayed similar for $unchangedStreak actions. Compare the images. Change strategy if the content has stopped moving."
+            repeatedActionStreak >= 3 && !(changed && normalizedAction == "swipe:reveal") ->
                 "Repeated '$normalizedAction' $repeatedActionStreak times in a row. Switch strategy (e.g., open_app, in-app Search, or ask the user)."
             else -> null
         }
@@ -72,10 +72,11 @@ class LoopDetector {
 
     companion object {
         fun fingerprint(activeApp: String, elements: List<UiElement>): String {
-            val top = elements.take(18).joinToString("|") { el ->
-                "${el.role}:${el.label.take(24)}:${el.centerX / 20},${el.centerY / 20}"
+            // A fixed header and stories tray may occupy the first several rows.
+            val content = elements.joinToString("|") { el ->
+                "${el.role}:${el.label.hashCode()}:${el.centerX / 20},${el.centerY / 20}:${el.checked}:${el.selected}"
             }
-            return "$activeApp#$top"
+            return "$activeApp#$content"
         }
     }
 }

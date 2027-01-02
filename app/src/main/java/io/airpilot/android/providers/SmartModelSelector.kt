@@ -41,11 +41,20 @@ object SmartModelSelector {
     private val GEMINI_VERSION = Regex("(?:gemini|gemma)-(\\d+)(?:\\.(\\d+))?")
     private val PARAMS_B = Regex("(\\d+(?:\\.\\d+)?)b(?![a-z])")
 
-    fun select(provider: ProviderType, catalog: ModelCatalog.CatalogResult): AutoSelection {
-        val visionRanked = rank(catalog.visionModels, ModelRole.VISION, provider)
+    fun select(
+        provider: ProviderType,
+        catalog: ModelCatalog.CatalogResult,
+        speedProfile: SpeedProfile = SpeedProfile.AUTO,
+    ): AutoSelection {
+        val ranked = rank(catalog.visionModels, ModelRole.VISION, provider, speedProfile)
+        // Keep automatic recovery and fallbacks within the available free tier.
+        val visionRanked = if (provider == ProviderType.OPENROUTER && ranked.any { it.free }) {
+            ranked.filter { it.free }
+        } else ranked
         val vision = visionRanked.firstOrNull()?.id
-        val thinking = rank(catalog.visionModels, ModelRole.THINKING, provider)
-            .firstOrNull { it.id != vision }?.id
+        // If vision is already the best reasoning option, avoid switching down to Lite.
+        val thinking = rank(visionRanked, ModelRole.THINKING, provider)
+            .firstOrNull()?.id?.takeUnless { it == vision }
         val live = if (provider == ProviderType.GEMINI) {
             rank(catalog.liveModels, ModelRole.LIVE, provider).firstOrNull()?.id
         } else {
@@ -59,18 +68,26 @@ object SmartModelSelector {
         models: List<ModelCatalog.ModelItem>,
         role: ModelRole,
         provider: ProviderType,
+        speedProfile: SpeedProfile = SpeedProfile.AUTO,
     ): List<ModelCatalog.ModelItem> =
-        models.map { it to score(it.id, it.free, role, provider) }
+        models.map { it to score(it.id, it.free, role, provider, speedProfile) }
             .filter { it.second != EXCLUDED }
             .sortedWith(compareByDescending<Pair<ModelCatalog.ModelItem, Int>> { it.second }.thenByDescending { it.first.id })
             .map { it.first }
 
-    internal fun score(id: String, free: Boolean, role: ModelRole, provider: ProviderType): Int {
+    internal fun score(
+        id: String,
+        free: Boolean,
+        role: ModelRole,
+        provider: ProviderType,
+        speedProfile: SpeedProfile = SpeedProfile.AUTO,
+    ): Int {
         val l = id.lowercase()
         if (role == ModelRole.LIVE) {
             if (NON_AGENT_LIVE_TAGS.any { it in l }) return EXCLUDED
             var s = versionScore(l)
             if ("native-audio" in l) s += 20
+            if (SMALL_THINKING_RE.containsMatchIn(l) || "lite" in l) s -= 12
             if ("extended-thinking" in l) s -= 8
             if ("flash" in l) s += 10
             if ("live" in l) s += 5
@@ -89,8 +106,9 @@ object SmartModelSelector {
 
         when (role) {
             ModelRole.VISION -> {
-                if (isFlashLite) s += 60
-                if (isFlash) s += 50
+                val favorSpeed = speedProfile == SpeedProfile.TURBO || speedProfile == SpeedProfile.DATA_SAVER
+                if (isFlashLite) s += if (favorSpeed) 70 else 40
+                if (isFlash) s += 60
                 if (!isFlashLite && FAST_TAG_RE.containsMatchIn(l)) s += 25
                 if ("llama-4-scout" in l) s += 15
                 if ("gemma-4" in l) s += 10

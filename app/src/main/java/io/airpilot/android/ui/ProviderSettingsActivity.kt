@@ -103,7 +103,7 @@ class ProviderSettingsActivity : ComponentActivity() {
     private lateinit var fallbackNote: TextView
     private lateinit var testStatus: TextView
 
-    private lateinit var confirmSwitch: Switch
+    private lateinit var directActionsSwitch: Switch
     private lateinit var speakSwitch: Switch
     private lateinit var memorySwitch: Switch
     private lateinit var answerCardSwitch: Switch
@@ -365,16 +365,19 @@ class ProviderSettingsActivity : ComponentActivity() {
         modelsCard.addView(testRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(modelsCard)
 
-        // Safety & Behavior (shown outside quick onboarding)
+        // Show the interactive action policy during setup too, without another dialog.
+        val safetyCard = UiKit.card(this)
+        safetyCard.addView(UiKit.sectionTitle(this, getString(R.string.safety_behavior_title)))
+        directActionsSwitch = Switch(this).apply {
+            text = getString(R.string.setting_direct_actions)
+            setTextColor(UiKit.TEXT)
+            isChecked = !currentConfig.confirmationsEnabled
+            setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
+        }
+        safetyCard.addView(directActionsSwitch)
+        safetyCard.addView(UiKit.caption(this, getString(R.string.setting_direct_actions_detail)))
+        content.addView(safetyCard)
         if (!isOnboarding) {
-            val safetyCard = UiKit.card(this)
-            safetyCard.addView(UiKit.sectionTitle(this, "Safety & Behavior"))
-            confirmSwitch = Switch(this).apply {
-                text = "Ask before Send / Delete / Pay / Submit"
-                setTextColor(UiKit.TEXT)
-                isChecked = currentConfig.confirmationsEnabled
-                setPadding(0, UiKit.dp(this@ProviderSettingsActivity, 6), 0, UiKit.dp(this@ProviderSettingsActivity, 6))
-            }
             speakSwitch = Switch(this).apply {
                 text = "Speak replies aloud (Android TTS)"
                 setTextColor(UiKit.TEXT)
@@ -436,7 +439,6 @@ class ProviderSettingsActivity : ComponentActivity() {
                     }
                 }
             }
-            safetyCard.addView(confirmSwitch)
             safetyCard.addView(speakSwitch)
             safetyCard.addView(memorySwitch)
             safetyCard.addView(answerCardSwitch)
@@ -475,9 +477,7 @@ class ProviderSettingsActivity : ComponentActivity() {
                 setText(currentConfig.maxSteps.toString())
             }
             safetyCard.addView(maxStepsInput)
-            content.addView(safetyCard)
         } else {
-            confirmSwitch = Switch(this).apply { isChecked = currentConfig.confirmationsEnabled }
             speakSwitch = Switch(this).apply { isChecked = currentConfig.speakReplies }
             memorySwitch = Switch(this).apply { isChecked = currentConfig.memoryEnabled }
             answerCardSwitch = Switch(this).apply { isChecked = currentConfig.useAnswerCard }
@@ -490,7 +490,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             maxStepsInput = EditText(this).apply { setText(currentConfig.maxSteps.toString()) }
         }
 
-        val saveBtn = UiKit.pillButton(this, if (isOnboarding) getString(R.string.setup_save_provider) else "Save settings", primary = true).apply {
+        val saveBtn = UiKit.pillButton(this, if (isOnboarding) getString(R.string.setup_save_provider) else getString(R.string.provider_save_settings), primary = true).apply {
             setOnClickListener { saveAndExit() }
         }
         content.addView(saveBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -974,11 +974,13 @@ class ProviderSettingsActivity : ComponentActivity() {
                 fetchedVisionModels = catalog.visionModels
                 if (catalog.liveModels.isNotEmpty()) fetchedLiveModels = catalog.liveModels
 
-                val picked = SmartModelSelector.select(draft.providerType, catalog)
+                val picked = SmartModelSelector.select(draft.providerType, catalog, draft.speedProfile)
                 if (autoPick || currentVisionModel.isBlank() || catalog.visionModels.none { it.id == currentVisionModel }) {
-                    picked.vision?.let { currentVisionModel = it }
-                    picked.thinking?.let { currentThinkingModel = it }
-                    autoFallbacks = picked.fallbacks
+                    picked.vision?.let {
+                        currentVisionModel = it
+                        currentThinkingModel = picked.thinking.orEmpty()
+                        autoFallbacks = picked.fallbacks
+                    }
                 } else if (autoFallbacks.isEmpty()) {
                     autoFallbacks = picked.fallbacks
                 }
@@ -994,7 +996,7 @@ class ProviderSettingsActivity : ComponentActivity() {
 
                 autoStatus.setTextColor(UiKit.GREEN)
                 val liveInfo = if (catalog.liveModels.isNotEmpty()) " · ${catalog.liveModels.size} live voice" else ""
-                autoStatus.text = "Ready — ${catalog.visionModels.size} models$liveInfo loaded. Fastest models selected."
+                autoStatus.text = "Ready — ${catalog.visionModels.size} models$liveInfo loaded."
                 renderAll()
             }.onFailure { err ->
                 autoStatus.setTextColor(UiKit.DANGER)
@@ -1021,7 +1023,7 @@ class ProviderSettingsActivity : ComponentActivity() {
             geminiLiveModel = currentLiveModel.trim().ifBlank { ProviderConfig.DEFAULT_GEMINI_LIVE_MODEL },
             apiKey = key,
             geminiApiKey = liveKey,
-            confirmationsEnabled = confirmSwitch.isChecked,
+            confirmationsEnabled = !directActionsSwitch.isChecked,
             speakReplies = speakSwitch.isChecked,
             memoryEnabled = memorySwitch.isChecked,
             useAnswerCard = answerCardSwitch.isChecked,

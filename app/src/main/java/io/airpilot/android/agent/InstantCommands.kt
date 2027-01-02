@@ -71,20 +71,49 @@ object InstantCommands {
         RegexOption.IGNORE_CASE,
     )
     private val OPEN_APP_AR = Regex(
-        "^(?:افتح|شغل|شغّل)\\s+(?:تطبيق\\s+|برنامج\\s+)?([\\p{L}0-9][\\p{L}0-9 ._-]{1,28})$",
+        "^(?:افتح(?:لي| لي)?|شغل|شغّل)\\s+(?:تطبيق\\s+|برنامج\\s+)?([\\p{L}0-9][\\p{L}0-9 ._-]{1,28})$",
     )
     private val MULTI_STEP_EN = Regex("\\b(and|then|search|send|play|message|call)\\b")
     private val MULTI_STEP_AR_VERB = Regex("^(?:ثم|و(?:غير|غيّر|عدل|عدّل|ابحث|ابعت|ارسل|أرسل|اكتب|شغل|شغّل|افتح|اعمل|دور|دوّر|اتصل|كلم|كلّم))$")
 
+    // Do not interpret a trailing Egyptian "إزاي" as part of an app name.
+    private val HOW_TO = Regex(
+        """^(?:(?:ممكن\s+)?(?:(?:ت?قولي|قول[يى]|اشرحلي|وريني)\s+)?(?:[اإ]زا[ىي]|كيف)|(?:please\s+)?(?:how (?:do i|can i|to)|explain how to))\s""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val HOW_TO_SUFFIX = Regex("""\s+(?:[اإ]زا[ىي]|كيف|how|how to)$""", RegexOption.IGNORE_CASE)
+
+    internal fun asksForInstructions(raw: String): Boolean {
+        val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
+        return HOW_TO.containsMatchIn(text) ||
+            (HOW_TO_SUFFIX.containsMatchIn(text) && (OPEN_APP_AR.matches(text) || OPEN_APP_EN.matches(text)))
+    }
+
+    // References to visible content need the screen, even if the phrase resembles an app launch.
+    private val SCREEN_REFERENCE = Regex(
+        """(?:^|\s)(?:ده|دة|دي|دا|دول|هنا|اللي|تاني|ثاني|تالت|ثالث|اول|أول|first|second|third|قدامى|قدامي|قدامك|الشاشة|الشاشه|البوست|التعليق|الرسالة|الرابط|الصورة|الزرار|الفيديو|this|that|these|those|it|here|visible|on[- ]screen|the (?:post|link|photo|video|message|comment|button|first|second|last))(?:\s|$|[،,.!?؟])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    internal fun refersToScreen(raw: String): Boolean = SCREEN_REFERENCE.containsMatchIn(raw)
+
     fun match(raw: String): List<AgentAction>? {
         val text = raw.trim().trimEnd('.', '!', '؟', '?').trim()
-        if (text.isEmpty() || text.length > 90) return null
+        if (text.isEmpty() || text.length > 90 || asksForInstructions(text) || refersToScreen(text)) return null
 
+        val sized = Regex("""^(?:scroll(?: down)?|انزل|اسكرول|سكرول)\s+(large|big|كبير|كتير|small|شوية|[0-9]{1,2}\s*[%٪])$""",
+            RegexOption.IGNORE_CASE).matchEntire(normalizeDigits(text))
+        if (sized != null) {
+            val size = sized.groupValues[1].lowercase()
+            val percent = size.takeWhile { it.isDigit() }.toIntOrNull()
+            if (percent == 0) return null
+            return listOf(ScrollPlanner.plan("down", if (size in setOf("small", "شوية")) "small" else "large", percent ?: 0))
+        }
         // Direct device & settings shortcuts (evaluated before generic open_app)
         matchRepeatedScroll(text)?.let { return listOf(it) }
         when {
-            SCROLL_DOWN.matches(text) -> return listOf(AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L))
-            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L))
+            SCROLL_DOWN.matches(text) -> return listOf(ScrollPlanner.plan("down", if (text.endsWith("شوية")) "small" else "auto"))
+            SCROLL_UP.matches(text) -> return listOf(AgentAction.Swipe.scroll("up", small = text.endsWith("شوية")))
             GO_BACK.matches(text) -> return listOf(AgentAction.PressKey("back"))
             GO_HOME.matches(text) -> return listOf(AgentAction.PressKey("home"))
             OPEN_DRAWER.matches(text) -> return listOf(AgentAction.PressKey("app_drawer"))
@@ -131,6 +160,10 @@ object InstantCommands {
             val ar = OPEN_APP_AR.matchEntire(text)?.groupValues?.getOrNull(1)?.trim()
             val appQuery = en ?: ar
             if (appQuery.isNullOrBlank()) return null
+            // An unknown noun can be a title in the current app. Let the model resolve
+            // it from the screen or installed apps instead of launching a fuzzy match.
+            if (AppLauncher.resolveFastPackages(appQuery).isEmpty() &&
+                !text.startsWith("افتح تطبيق ") && !text.startsWith("افتح برنامج ")) return null
             val words = appQuery.split(Regex("\\s+"))
             val hasMultiStepAr = words.drop(1).any { it == "و" || MULTI_STEP_AR_VERB.matches(it) } || words.size > 3
             if (hasMultiStepAr) null else listOf(AgentAction.OpenApp(appQuery))
@@ -146,11 +179,7 @@ object InstantCommands {
             val count = parseRepeatCount(m.groupValues[2]) ?: return null
             val isSwipe = normalized.lowercase().startsWith("swipe")
             val isUp = if (isSwipe) dirRaw == "down" else dirRaw == "up"
-            return if (isUp) {
-                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
-            } else {
-                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
-            }
+            return AgentAction.Swipe.scroll(if (isUp) "up" else "down", count)
         }
         REPEATED_SCROLL_AR.matchEntire(normalized)?.let { m ->
             val verb = m.groupValues[1]
@@ -158,11 +187,7 @@ object InstantCommands {
             val countToken = m.groupValues[3].replace(Regex("\\s+مرات$"), "").trim()
             val count = parseRepeatCount(countToken) ?: return null
             val isUp = verb == "اطلع" || dirWord in setOf("لفوق", "فوق", "للأعلى", "لاعلى")
-            return if (isUp) {
-                AgentAction.Swipe(500.0, 260.0, 500.0, 740.0, 220L, count = count)
-            } else {
-                AgentAction.Swipe(500.0, 740.0, 500.0, 260.0, 220L, count = count)
-            }
+            return AgentAction.Swipe.scroll(if (isUp) "up" else "down", count)
         }
         return null
     }

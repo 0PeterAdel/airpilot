@@ -12,6 +12,17 @@ import org.junit.Test
 class PromptBuilderTest {
 
     @Test
+    fun screenDescriptionsAndPartialItemsAreGroundedInBothModes() {
+        for (prompt in listOf(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT)) {
+            assertFalse(prompt.contains("loading_or_minimal_ui"))
+            assertTrue(prompt.contains("visible progress indicator"))
+            assertTrue(prompt.contains("locations, numbers and captions literally"))
+            assertTrue(prompt.contains("distance=\"reveal\""))
+        }
+        assertTrue(PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT.contains("inspect_screen"))
+    }
+
+    @Test
     fun `both system prompts enforce Action-First rule ahead of playbook`() {
         val smart = PromptBuilder.SMART_VISION_SYSTEM_PROMPT
         val live = PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT
@@ -21,7 +32,12 @@ class PromptBuilderTest {
             assertTrue(prompt.contains("2–6 words max"))
             assertTrue(prompt.contains("NEVER narrate"))
             assertTrue(prompt.contains("ZERO-HALLUCINATION & VISUAL GROUNDING"))
-            assertTrue(prompt.contains("Offer-to-Act Rule"))
+            assertFalse(prompt.contains("Offer-to-Act Rule"))
+            assertTrue(prompt.contains("Only teach when the user explicitly asks"))
+            assertTrue(prompt.contains("without operating the phone"))
+            assertTrue(prompt.contains("Draft means leave unsent"))
+            assertTrue(prompt.contains("Egyptian Arabic"))
+            assertTrue(prompt.contains("يا جميل"))
             assertTrue(prompt.contains("NEVER"))
             assertTrue(prompt.indexOf("ACTION-FIRST") < prompt.indexOf("Android Navigation Playbook"))
             assertTrue(prompt.contains("open_app"))
@@ -100,5 +116,6 @@ class PromptBuilderTest {
         assertTrue(block.contains("Zero-Prompt Accessibility Capture"))
         assertTrue(block.contains("Google Gemini · gemini-live-1"))
         assertTrue(block.contains("ENABLED"))
+        assertTrue(block.contains("AirPilot confirmations ON"))
     }
 }

@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -21,14 +22,20 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import io.airpilot.android.R
+import io.airpilot.android.agent.AgentAction
 import io.airpilot.android.agent.AgentOrchestrator
 import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
+import io.airpilot.android.agent.CaptureCommands
+import io.airpilot.android.agent.InstantCommands
+import io.airpilot.android.agent.LiveRequest
+import io.airpilot.android.agent.ActionEvidence
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.capture.AccessibilityScreenCapturer
@@ -63,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -77,6 +85,7 @@ class AgentForegroundService : Service() {
         const val EXTRA_TASK = "task"
         const val EXTRA_STAY_IN_APP = "stay_in_app"
         const val EXTRA_SCHEDULED_TASK_ID = "scheduled_task_id"
+        private const val EXTRA_EVENT_TRIGGER = "event_trigger"
         private const val SESSION_MAX_MS = 10 * 60 * 1000L
         private const val SCHEDULED_SESSION_MAX_MS = 2 * 60 * 1000L
 
@@ -104,6 +113,7 @@ class AgentForegroundService : Service() {
             return Intent(context, AgentForegroundService::class.java)
                 .putExtra(EXTRA_MODE, mode.id)
                 .putExtra(EXTRA_TASK, prompt)
+                .putExtra(EXTRA_EVENT_TRIGGER, true)
                 .putExtra(EXTRA_STAY_IN_APP, true)
         }
 
@@ -146,9 +156,24 @@ class AgentForegroundService : Service() {
             val trimmed = prompt.trim()
             if (trimmed.isEmpty()) return false
             val cap = svc.capturer ?: return false
+            svc.periodicJob?.cancel()
+            svc.liveRequest.reset()
+            val ticket = svc.liveRequest.ticket()
             svc.liveScreen.submit(svc.scope) {
+                val brain = svc.orchestrator ?: return@submit
+                val visible = svc.liveScreen.awaitPanelDismissal {
+                    !svc.ax.canControlScreen()
+                }
+                if (ticket != svc.liveRequest.ticket() || active !== svc) return@submit
+                if (!visible) {
+                    svc.main.post { svc.overlay?.announce("Command panel still visible. No action taken.") }
+                    return@submit
+                }
+                brain.beginLiveRequest()
+                brain.onLiveUserUtterance(trimmed)
+                if (svc.executeDirect(brain, trimmed, ticket) != null) return@submit
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
-                    live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
+                    if (frame.isBlankBlack) false else live.sendObservation(frame.jpeg, frame.visualHash)
                 }
                 live.sendTextContext(if (queued != null) trimmed else "No fresh screen available. Ignore previous images.\n$trimmed")
             }
@@ -184,7 +209,10 @@ class AgentForegroundService : Service() {
     @Volatile
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
-    private val liveScreen = LiveScreenSession()
+    private val liveScreen = LiveScreenSession(captureBudgetMs = 1_350L)
+    private val liveRequest = LiveRequest()
+    @Volatile private var periodicJob: Job? = null
+    @Volatile private var windowFrameJob: Job? = null
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
     private var liveFastPath: LiveTranscriptFastPath? = null
@@ -226,7 +254,9 @@ class AgentForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val config = ProviderStore(this).load()
+        val scheduledTaskId = intent?.getStringExtra(EXTRA_SCHEDULED_TASK_ID)?.takeIf { it.isNotBlank() }
+        val unattended = scheduledTaskId != null || intent?.getBooleanExtra(EXTRA_EVENT_TRIGGER, false) == true
+        val config = ProviderStore(this).load().forSession(unattended)
         val canUseZeroPrompt = config.useZeroPromptCapture && access.canTakeScreenshotNow()
         if (projection == null && !canUseZeroPrompt) {
             stopSelf()
@@ -235,7 +265,6 @@ class AgentForegroundService : Service() {
         val modeId = intent?.getStringExtra(EXTRA_MODE) ?: config.mode.id
         val mode = SessionMode.entries.firstOrNull { it.id == modeId } ?: config.mode
         val task = intent?.getStringExtra(EXTRA_TASK).orEmpty().trim()
-        val scheduledTaskId = intent?.getStringExtra(EXTRA_SCHEDULED_TASK_ID)?.takeIf { it.isNotBlank() }
         activeScheduledTaskId = scheduledTaskId
         scheduledStartedAtMs = if (scheduledTaskId != null) System.currentTimeMillis() else 0L
 
@@ -308,10 +337,14 @@ class AgentForegroundService : Service() {
                 networkMonitor = it
             }
             AirPilotWidget.refresh(this)
+            val captureEdge = if (config.speedProfile == SpeedProfile.AUTO) {
+                ScreenCapturer.DETAIL_MAX_EDGE
+            } else ScreenCapturer.DEFAULT_MAX_EDGE
             val cap: FrameCapturer = if (projection != null) {
                 ScreenCapturer(
                     context = this,
                     projectionData = projection,
+                    maxEdge = captureEdge,
                     screenWidth = screenBounds.width(),
                     screenHeight = screenBounds.height(),
                     densityDpi = density,
@@ -319,6 +352,7 @@ class AgentForegroundService : Service() {
                 )
             } else {
                 AccessibilityScreenCapturer(
+                    maxEdge = captureEdge,
                     service = ax,
                     onNoAccess = {
                         main.post { stopSession("Re-enable AirPilot Controls to allow screen capture") }
@@ -347,6 +381,7 @@ class AgentForegroundService : Service() {
                 modelName = if (mode == SessionMode.GEMINI_LIVE) config.geminiLiveModel else config.visionModel,
                 speedProfile = config.speedProfile.label,
                 memoryEnabled = config.memoryEnabled,
+                confirmationsEnabled = config.confirmationsEnabled,
             )
             val runtimeBlock = PromptBuilder.buildRuntimeContextBlock(runtimeCtx)
 
@@ -375,18 +410,17 @@ class AgentForegroundService : Service() {
                         (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
                     cap.setLowBandwidth(forceLow)
                     liveScreen.refresh(cap, settledAtMs) { frame ->
-                        liveTransport?.sendScreenFrame(
-                            jpeg = frame.jpeg,
-                            force = true,
-                            visualHash = frame.visualHash,
-                        ) == true
+                        if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                     }
                 },
                 networkMonitor = netMon,
                 runtimeContextBlock = runtimeBlock,
+                onCapture = if (unattended) null else ::handleCapture,
+                onScrollSchedule = if (mode == SessionMode.GEMINI_LIVE && !unattended) ::scheduleScroll else null,
             ).also { orchestrator = it }
 
-            val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true || config.stayInCurrentApp
+            val stayInApp = intent?.getBooleanExtra(EXTRA_STAY_IN_APP, false) == true ||
+                config.stayInCurrentApp || ActionEvidence.namedDestination(task) != null || InstantCommands.asksForInstructions(task) || InstantCommands.refersToScreen(task) || CaptureCommands.match(task) != null
             val preHomeRev = ax.currentUiRevision()
             if (!stayInApp) {
                 ax.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -511,9 +545,23 @@ class AgentForegroundService : Service() {
                         liveTransport?.sendAudioChunk(pcm)
                     }.also { it.start() }
 
+                    if (ax.canControlScreen()) {
+                        val connectedAt = System.currentTimeMillis()
+                        liveScreen.submit(scope) { changed ->
+                            if (!changed && ax.canControlScreen()) {
+                                liveScreen.refresh(cap, connectedAt, observationOnly = true) { frame ->
+                                    if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
+                                }
+                            }
+                        }
+                    }
+
                     framePumpJob = scope.launch {
+                        var refreshNetworkAt = 0L
                         while (isActive) {
-                            networkMonitor?.let { nm ->
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now >= refreshNetworkAt) networkMonitor?.let { nm ->
+                                refreshNetworkAt = now + 1000L
                                 nm.refreshFromSystem()
                                 liveTransport?.queueSizeBytes()?.let(nm::recordQueueBytes)
                                 val forceLow = config.speedProfile == SpeedProfile.DATA_SAVER ||
@@ -522,16 +570,20 @@ class AgentForegroundService : Service() {
                             }
                             val suppressIdle = config.speedProfile == SpeedProfile.DATA_SAVER ||
                                 networkMonitor?.isSlowNetwork() == true
-                            if (!suppressIdle) {
+                            if (!suppressIdle && ax.canControlScreen()) {
                                 liveScreen.sendIdle(cap) { frame ->
-                                    liveTransport?.sendScreenFrame(
-                                        jpeg = frame.jpeg,
-                                        visualHash = frame.visualHash,
-                                        uiFingerprint = brain.latestUiFingerprint(),
-                                    )
+                                    if (!frame.isBlankBlack) {
+                                        liveTransport?.sendScreenFrame(
+                                            jpeg = frame.jpeg,
+                                            visualHash = frame.visualHash,
+                                            uiFingerprint = brain.latestUiFingerprint(),
+                                        )
+                                    }
                                 }
                             }
-                            delay(1000L)
+                            // Sample the latest video buffer more often than we transmit. The transport still
+                            // enforces the idle FPS limit, skips unchanged views and prioritizes microphone audio.
+                            delay(if (suppressIdle) 1000L else 250L)
                         }
                     }
                 }
@@ -545,41 +597,88 @@ class AgentForegroundService : Service() {
                     main.post { ov.announce(text) }
                 }
 
+                private var awaitingSpeech = true
+
                 override fun onUserTranscript(text: String, isFinal: Boolean) {
+                    // Refresh once per spoken request, including Data Saver where idle video is off.
+                    // Never run capture on the audio or websocket callback thread.
+                    if (awaitingSpeech && text.isNotBlank()) {
+                        periodicJob?.cancel()
+                        liveRequest.reset()
+                        fastPath.reset()
+                        awaitingSpeech = false
+                        val started = System.currentTimeMillis()
+                        liveScreen.submit(scope) { changed ->
+                            brain.beginLiveRequest()
+                            if (!changed && ax.canControlScreen()) {
+                                liveScreen.refresh(cap, started, observationOnly = true) { frame ->
+                                    if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
+                                }
+                            }
+                        }
+                    }
+                    if (isFinal) awaitingSpeech = true
                     val utterance = fastPath.appendChunk(text, isFinal)
                     if (utterance.isBlank()) return
-                    if (isFinal) {
-                        brain.onLiveUserUtterance(utterance)
-                    }
                     fastPathJob?.cancel()
+                    if (isFinal) {
+                        val ticket = liveRequest.ticket()
+                        liveScreen.submit(scope) {
+                            if (ticket != liveRequest.ticket()) return@submit
+                            brain.onLiveUserUtterance(utterance)
+                            when {
+                                CaptureCommands.match(utterance) != null -> executeDirect(brain, utterance, ticket)
+                                ActionEvidence.namedDestination(utterance) != null -> liveRequest.remember(ticket, utterance)
+                                else -> fastPath.tryMatchCandidate(utterance, isFinal = true)?.let { runInstant(it) }
+                            }
+                        }
+                        return
+                    }
+                    val ticket = liveRequest.ticket()
                     fastPathJob = scope.launch {
-                        if (!isFinal) delay(LiveTranscriptFastPath.DEBOUNCE_MS)
-                        val action = fastPath.tryMatchCandidate(utterance, isFinal) ?: return@launch
-                        // Cancelling transcript debounce must not cancel an action mid-capture.
+                        delay(LiveTranscriptFastPath.DEBOUNCE_MS)
                         val debounce = coroutineContext[Job]
                         liveScreen.submit(scope) { changed ->
-                            if (changed || debounce?.isCancelled == true) return@submit
-                            main.post {
-                                ov.setCursorBusy(true)
-                                ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
-                            }
-                            try {
-                                brain.executeFastPathAction(action)
-                            } finally {
-                                main.post {
-                                    if (active === this@AgentForegroundService) {
-                                        ov.setCursorBusy(false)
-                                        ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
-                                    }
-                                }
+                            if (changed || debounce?.isCancelled == true || ticket != liveRequest.ticket()) return@submit
+                            val action = fastPath.tryMatchCandidate(utterance, isFinal = false) ?: return@submit
+                            brain.onLiveUserUtterance(utterance)
+                            runInstant(action)
+                        }
+                    }
+                }
+
+                private suspend fun runInstant(action: AgentAction) {
+                    main.post {
+                        ov.setCursorBusy(true)
+                        ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
+                    }
+                    try {
+                        brain.executeFastPathAction(action)
+                    } finally {
+                        main.post {
+                            if (active === this@AgentForegroundService) {
+                                ov.setCursorBusy(false)
+                                ov.setPillState(getString(R.string.listening), 0xff22d3ee.toInt())
                             }
                         }
                     }
                 }
 
+                override fun onTurnEnd() {
+                    val ticket = liveRequest.ticket()
+                    liveScreen.submit(scope) {
+                        val text = liveRequest.takeFallback(ticket) ?: return@submit
+                        executeDirect(brain, text, ticket)
+                    }
+                }
+
                 override fun onInterrupted() {
+                    periodicJob?.cancel()
+                    awaitingSpeech = true
                     fastPathJob?.cancel()
                     fastPath.reset()
+                    liveRequest.reset()
+                    brain.discardLiveTask()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
                     main.post { ov.setCursorBusy(false) }
@@ -587,14 +686,23 @@ class AgentForegroundService : Service() {
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
                     fastPathJob?.cancel()
-                    fastPath.reset()
+                    val pending = fastPath.takePendingUtterance()
+                    val ticket = liveRequest.ticket()
                     main.post {
                         ov.setCursorBusy(true)
                         ov.setPillState("Acting…", 0xff22c55e.toInt())
                     }
-                    liveScreen.submit(scope) { screenChanged ->
+                    liveScreen.submit(scope) {
                         try {
-                            val response = brain.executeLiveToolCall(name, args, screenChanged)
+                            if (ticket != liveRequest.ticket()) {
+                                liveTransport?.sendToolResponse(callId, name, JSONObject().put("ok", false).put("detail", "Interrupted"))
+                                return@submit
+                            }
+                            if (pending.isNotBlank()) {
+                                brain.onLiveUserUtterance(pending)
+                                liveRequest.remember(ticket, pending)
+                            }
+                            val response = liveRequest.onTool(ticket, name) ?: brain.executeLiveToolCall(name, args)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
                             main.post {
@@ -622,17 +730,140 @@ class AgentForegroundService : Service() {
 
     fun onWindowStateChanged() {
         if (active !== this) return
-        val hasTarget = runCatching { ax.currentTarget() != null }.getOrDefault(false)
+        val hasTarget = runCatching { ax.canControlScreen() }.getOrDefault(false)
         main.post { overlay?.targetChanged(hasTarget) }
+        val cap = capturer
+        val live = liveTransport
+        if (hasTarget && live != null && cap != null) {
+            windowFrameJob?.cancel()
+            windowFrameJob = scope.launch {
+                delay(220L)
+                if (active !== this@AgentForegroundService || liveTransport !== live || !ax.canControlScreen()) {
+                    return@launch
+                }
+                val settledAt = System.currentTimeMillis()
+                liveScreen.submit(scope) { changed ->
+                    if (!changed && active === this@AgentForegroundService && liveTransport === live && ax.canControlScreen()) {
+                        liveScreen.refresh(cap, settledAt, observationOnly = true) { frame ->
+                            if (frame.isBlankBlack) false else live.sendObservation(frame.jpeg, frame.visualHash)
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    fun onHumanTouchTakeover() {
+    // Voice, typed requests and early model tools share this serialized, once-per-request route.
+    private suspend fun executeDirect(
+        brain: AgentOrchestrator,
+        text: String,
+        ticket: Long,
+    ): JSONObject? {
+        if (text.isBlank() || active !== this || liveRequest.ticket() != ticket) return null
+        val capture = CaptureCommands.match(text)
+        val label = if (capture == null) brain.visibleDestination(text) else null
+        if (capture == null && label == null) return null
+        val result = if (capture != null) {
+            brain.executeLiveToolCall(capture, JSONObject())
+        } else {
+            brain.executeLiveToolCall("find_and_tap", JSONObject().put("label", label))
+        }
+        if (capture != null) liveRequest.cacheCapture(ticket, result)
+        if (capture != null) main.post {
+            if (active === this && ticket == liveRequest.ticket()) overlay?.announce(result.optString("detail"))
+        }
+        return result
+    }
+
+    private suspend fun handleCapture(kind: String): Pair<Boolean, String> {
+        if (active !== this) return false to "Session ended."
+        periodicJob?.cancel()
+        return when (kind) {
+            CaptureCommands.SCREENSHOT -> saveScreenshot()
+            CaptureCommands.START -> if (liveTransport == null) {
+                false to "Recording requires an active Live session."
+            } else if (capturer is ScreenCapturer) {
+                false to "Android screen projection is already in use for Live. No recording started."
+            } else ScreenRecorderService.request(ax)
+            CaptureCommands.STOP -> ScreenRecorderService.finishRecording()
+            else -> false to "Unknown capture request."
+        }
+    }
+
+    private suspend fun saveScreenshot(): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val camera = capturer ?: return@withContext false to "No active screen capture."
+        val initialState = ax.currentControlState()
+        if (initialState is ControlAccessibilityService.ScreenControlState.Blocked) {
+            return@withContext false to "No accessible app."
+        }
+        val initialTarget = (initialState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target
+        val now = System.currentTimeMillis()
+        val bytes = if (camera is AccessibilityScreenCapturer) camera.takePhoto() else {
+            camera.captureFreshFrame(now, 1_400L)?.takeIf { it.timestampMs >= now }?.jpeg
+        }
+        val afterState = ax.currentControlState()
+        val stillValid = when {
+            afterState is ControlAccessibilityService.ScreenControlState.Blocked -> false
+            initialTarget != null -> (afterState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target == initialTarget
+            else -> true
+        }
+        if (bytes == null || bytes.isEmpty() || active !== this@AgentForegroundService || !stillValid) {
+            return@withContext false to "No fresh image for this window. Nothing saved."
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "AirPilot-$now.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AirPilot")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
+            ?: return@withContext false to "Cannot create a screenshot in Pictures."
+        val published = runCatching {
+            checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null) == 1
+        }.getOrDefault(false)
+        if (!published) runCatching { resolver.delete(uri, null, null) }
+        if (published) true to "Screenshot saved in Pictures/AirPilot." else false to "Screenshot was not saved."
+    }
+
+    private fun scheduleScroll(move: AgentAction.Swipe?) {
+        periodicJob?.cancel()
+        if (move == null) return
+        val initialState = ax.currentControlState()
+        if (initialState is ControlAccessibilityService.ScreenControlState.Blocked) return
+        val initialTarget = (initialState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target
+        val brain = orchestrator ?: return
+        periodicJob = scope.launch {
+            val owner = coroutineContext[Job] ?: return@launch
+            repeat(move.count - 1) {
+                delay(move.intervalSeconds * 1000L)
+                val moved = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                liveScreen.submit(scope) { changed ->
+                    val currentState = ax.currentControlState()
+                    val sameSurface = when {
+                        currentState is ControlAccessibilityService.ScreenControlState.Blocked -> false
+                        initialTarget != null -> (currentState as? ControlAccessibilityService.ScreenControlState.Accessible)?.target == initialTarget
+                        else -> currentState is ControlAccessibilityService.ScreenControlState.VisualOnly
+                    }
+                    val allowed = owner.isActive && !changed && active === this@AgentForegroundService &&
+                        sameSurface && !brain.isCancelled()
+                    moved.complete(allowed && brain.periodicStep(move))
+                }
+                if (!moved.await()) return@launch
+            }
+        }
+    }
+
+    fun onHumanTouchTakeover(fromTouchEvent: Boolean = true) {
         if (active !== this) return
+        if (fromTouchEvent && activeGestures?.isDispatchingOrRecent() == true) return
         // Immediately stop assistant audio playback and politely yield the cursor when the user touches the screen.
         audioStreamer?.flushPlayback()
-        if (activeGestures?.isDispatching() != true) {
-            main.post { overlay?.returnCursorToDock() }
-        }
+        periodicJob?.cancel()
+        main.post { overlay?.returnCursorToDock() }
         if (liveTransport == null) {
             orchestrator?.cancel()
             main.post { overlay?.announce("Paused: human touch detected") }
@@ -642,8 +873,12 @@ class AgentForegroundService : Service() {
     fun stopSession(reason: String? = null, timedOut: Boolean = false) {
         if (active !== this) return
         active = null
+        ScreenRecorderService.endSession()
         activeGestures = null
         main.removeCallbacksAndMessages(null)
+        periodicJob?.cancel()
+        windowFrameJob?.cancel()
+        windowFrameJob = null
         framePumpJob?.cancel()
         fastPathJob?.cancel()
         liveFastPath?.reset()

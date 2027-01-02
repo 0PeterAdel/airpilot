@@ -61,6 +61,7 @@ class OverlayManager(
 
     private var answerCard: AnswerCardView? = null
     private var answerCardParams: WindowManager.LayoutParams? = null
+    @Volatile private var hudPillBounds = android.graphics.Rect()
 
     private val passthroughRoot = FrameLayout(service).apply {
         clipChildren = false
@@ -77,6 +78,11 @@ class OverlayManager(
     init {
         cursorOverlay.setSafeTop(safeTop)
         floatingPill.onDockSlotMoved = { cx, cy -> cursorOverlay.setDockTarget(cx, cy) }
+        floatingPill.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val loc = IntArray(2)
+            v.getLocationOnScreen(loc)
+            hudPillBounds = android.graphics.Rect(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+        }
         cursorOverlay.connecting()
         // Window 1: ink highlights & status banner (non-touchable).
         windowMgr.addView(passthroughRoot, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE or FLAG_KEEP_SCREEN_ON))
@@ -90,6 +96,14 @@ class OverlayManager(
         )
         // Window 3: glider cursor ABOVE the pill so it sits cleanly inside the left dock slot while passing all touches through.
         windowMgr.addView(cursorOverlay, makeParams(MATCH_PARENT, MATCH_PARENT, FLAG_NOT_TOUCHABLE))
+    }
+
+    fun isOverHudPill(x: Float, y: Float): Boolean {
+        val b = hudPillBounds
+        if (b.isEmpty) return false
+        val pad = 6
+        return x.toInt() in (b.left - pad)..(b.right + pad) &&
+            y.toInt() in (b.top - pad)..(b.bottom + pad)
     }
 
     fun setPillState(label: String, accentColor: Int = 0xff22d3ee.toInt()) {
@@ -239,6 +253,7 @@ class OverlayManager(
     }
 
     override fun close() {
+        hudPillBounds = android.graphics.Rect()
         confirm.dismiss()
         dismissAnswerCard()
         VoiceLevels.reset()

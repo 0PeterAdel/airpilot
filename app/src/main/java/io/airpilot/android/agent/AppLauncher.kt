@@ -650,34 +650,99 @@ object AppLauncher {
         return if (best != null && best.second >= 55) best.first else null
     }
 
-    internal fun findBestElement(query: String, elements: List<UiElement>): UiElement? {
+    internal fun stripSelfChatSuffix(normalized: String): String =
+        normalized
+            .replace(Regex("\\s*\\(\\s*(?:you|انت)\\s*\\)\\s*$"), "")
+            .replace(Regex("\\s+(?:you|انت)\\s*$"), "")
+            .trim()
+
+    internal fun stripNonWordSymbols(normalized: String): String =
+        normalized
+            .replace(Regex("[^\\p{L}\\p{N}\\s]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    internal fun compactWordKey(normalized: String): String =
+        stripNonWordSymbols(stripSelfChatSuffix(normalized)).replace(" ", "")
+
+    internal fun expandControlSynonyms(normalizedQuery: String): Set<String> {
+        val groups = listOf(
+            setOf("send", "ارسال", "ارسل"),
+            setOf("message", "رساله", "مراسله", "اكتب رساله", "entry"),
+            setOf("search", "بحث", "ابحث"),
+            setOf("reply", "رد"),
+            setOf("comment", "تعليق"),
+            setOf("post", "نشر"),
+            setOf("back", "رجوع"),
+        )
+        val out = linkedSetOf(normalizedQuery)
+        for (group in groups) {
+            if (normalizedQuery in group) {
+                out.addAll(group)
+            }
+        }
+        return out
+    }
+
+    internal fun findBestElement(query: String, elements: List<UiElement>): UiElement? =
+        findBestElementScored(query, elements)?.first
+
+    internal fun findBestElementScored(query: String, elements: List<UiElement>): Pair<UiElement, Int>? {
         val target = normalizeText(query)
         if (target.isEmpty() || elements.isEmpty()) return null
+        val targetClean = stripNonWordSymbols(stripSelfChatSuffix(target))
+        val targetCompact = compactWordKey(target)
+        val wantsPhoto = setOf("photo", "picture", "avatar", "صوره", "صورة").any {
+            target == it || target.contains(it)
+        }
+        val synonyms = expandControlSynonyms(target)
         var best: UiElement? = null
         var bestScore = 0
         for (el in elements) {
             val label = normalizeText(el.label)
-            if (label.isEmpty()) continue
+            val labelNoSelf = stripSelfChatSuffix(label)
+            val labelClean = stripNonWordSymbols(labelNoSelf)
+            val labelCompact = compactWordKey(label)
+            val res = normalizeText(el.resource)
+            if (label.isEmpty() && res.isEmpty()) continue
             var score = when {
                 label == target -> 100
-                label.startsWith(target) -> 88
-                label.contains(target) -> 78
-                target.contains(label) && label.length >= 3 -> 70
-                else -> (bigramSimilarity(target, label) * 68).toInt()
+                (labelNoSelf.isNotEmpty() && labelNoSelf == target) ||
+                    (targetClean.length >= 2 && labelClean == targetClean) -> 98
+                targetCompact.length >= 3 && labelCompact == targetCompact -> 96
+                synonyms.any { it != target && (label == it || labelNoSelf == it || res == it) } -> 94
+                label.startsWith(target) ||
+                    (targetClean.length >= 2 && labelClean.startsWith(targetClean)) ||
+                    (targetCompact.length >= 4 && labelCompact.startsWith(targetCompact)) -> 88
+                res.length >= 3 && res == target -> 82
+                label.contains(target) ||
+                    (targetClean.length >= 2 && labelClean.contains(targetClean)) ||
+                    (targetCompact.length >= 4 && labelCompact.contains(targetCompact)) -> 80
+                res.length >= 3 && res.contains(target) -> 72
+                targetClean.length >= 3 && labelClean.length >= 3 && targetClean.contains(labelClean) -> 70
+                labelClean.isNotEmpty() && targetClean.isNotEmpty() -> (bigramSimilarity(targetClean, labelClean) * 68).toInt()
+                else -> 0
             }
             if (score < 55) continue
             if (el.clickable || el.editable) score += 6
+            if (!wantsPhoto && io.airpilot.android.accessibility.UiTreeExtractor.isAvatarElement(el)) {
+                score -= 35
+            }
+            if (score < 55) continue
             if (score > bestScore) {
                 bestScore = score
                 best = el
+            } else if (score == bestScore && best != null && el.editable && !best.editable) {
+                best = el
             }
         }
-        return best
+        return best?.let { it to bestScore }
     }
 
     internal fun normalizeText(raw: String): String {
         val nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC)
-        val noDiacritics = ARABIC_DIACRITICS.replace(nfkc, "")
+        // Mixed RTL/LTR titles may carry directional marks absent from speech.
+        val noDiacritics = ARABIC_DIACRITICS.replace(nfkc, "").replace("\u200e", "").replace("\u200f", "")
         val unified = buildString(noDiacritics.length) {
             for (ch in noDiacritics.lowercase()) {
                 when (ch) {

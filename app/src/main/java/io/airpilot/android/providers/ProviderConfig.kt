@@ -35,7 +35,7 @@ enum class ProviderType(
         id = "gemini",
         displayName = "Google Gemini (Free Tier)",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
-        defaultVisionModel = "gemini-3.5-flash-lite",
+        defaultVisionModel = "gemini-3.5-flash",
         requiresApiKey = true,
         keyHint = "Free key at aistudio.google.com/apikey (tap Fetch Models to list active models)",
     ),
@@ -88,7 +88,7 @@ data class ProviderConfig(
     val geminiLiveModel: String = DEFAULT_GEMINI_LIVE_MODEL,
     val apiKey: String = "",
     val geminiApiKey: String = "",
-    val confirmationsEnabled: Boolean = true,
+    val confirmationsEnabled: Boolean = DEFAULT_CONFIRMATIONS_ENABLED,
     val speakReplies: Boolean = true,
     val maxSteps: Int = 15,
     val memoryEnabled: Boolean = true,
@@ -100,7 +100,12 @@ data class ProviderConfig(
     val useZeroPromptCapture: Boolean = true,
     val assistLaunchesSpotlight: Boolean = false,
 ) {
+    // Keep the stored preference intact when an unattended session uses the same provider.
+    fun forSession(unattended: Boolean): ProviderConfig =
+        if (unattended && !confirmationsEnabled) copy(confirmationsEnabled = true) else this
+
     companion object {
+        const val DEFAULT_CONFIRMATIONS_ENABLED = false
         const val DEFAULT_GEMINI_LIVE_MODEL = "gemini-live-1"
 
         /** Produces a safe display fingerprint without exposing the raw API key. */

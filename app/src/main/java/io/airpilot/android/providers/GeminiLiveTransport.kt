@@ -48,6 +48,7 @@ class GeminiLiveTransport(
         fun onReady()
         fun onAudioOut(pcm24k: ByteArray)
         fun onTranscript(text: String)
+        fun onTurnEnd() {}
         fun onUserTranscript(text: String, isFinal: Boolean) {}
         fun onInterrupted()
         fun onToolCall(callId: String, name: String, args: JSONObject)
@@ -58,7 +59,7 @@ class GeminiLiveTransport(
     companion object {
         const val MIN_FRAME_INTERVAL_MS = 1000L // Idle Gemini Live video cap: <= 1 FPS
         const val FORCE_FRAME_INTERVAL_MS = 180L // Immediate post-action screen refresh guard
-        const val MAX_WS_QUEUE_BYTES_FOR_VIDEO = 48_000L
+        const val MAX_WS_QUEUE_BYTES_FOR_VIDEO = 180_000L
         const val DEFAULT_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_LOW"
         const val MAX_RECONNECT_ATTEMPTS = 3
         internal val RECONNECT_BACKOFF_MS = longArrayOf(300L, 900L, 2000L)
@@ -265,6 +266,16 @@ class GeminiLiveTransport(
         ws?.send(msg.toString())
     }
 
+    // An idle frame can land immediately before a screen request. Keep the
+    // microphone running while waiting out the remaining video interval.
+    internal suspend fun sendObservation(jpeg: ByteArray, visualHash: Long): Boolean {
+        val elapsed = System.currentTimeMillis() - lastFrameAtMs.get()
+        if (elapsed in 0L until FORCE_FRAME_INTERVAL_MS && queueSizeBytes() < MAX_WS_QUEUE_BYTES_FOR_VIDEO) {
+            kotlinx.coroutines.delay(FORCE_FRAME_INTERVAL_MS - elapsed)
+        }
+        return sendScreenFrame(jpeg, force = true, visualHash = visualHash)
+    }
+
     fun sendScreenFrame(
         jpeg: ByteArray,
         nowMs: Long = System.currentTimeMillis(),
@@ -358,21 +369,7 @@ class GeminiLiveTransport(
             return
         }
 
-        val toolCall = msg.optJSONObject("toolCall")
-        if (toolCall != null) {
-            val calls = toolCall.optJSONArray("functionCalls")
-            if (calls != null) {
-                for (i in 0 until calls.length()) {
-                    val fc = calls.optJSONObject(i) ?: continue
-                    val id = fc.optString("id", "")
-                    val name = fc.optString("name", "")
-                    val args = fc.optJSONObject("args") ?: JSONObject()
-                    if (name.isNotBlank()) callbacks.onToolCall(id, name, args)
-                }
-            }
-        }
-
-        val serverContent = msg.optJSONObject("serverContent") ?: msg.optJSONObject("server_content") ?: return
+        val serverContent = msg.optJSONObject("serverContent") ?: msg.optJSONObject("server_content") ?: JSONObject()
         if (serverContent.optBoolean("interrupted", false)) {
             callbacks.onInterrupted()
             return
@@ -384,15 +381,28 @@ class GeminiLiveTransport(
             serverContent.optBoolean("turn_complete", false) ||
             serverContent.optBoolean("generationComplete", false) ||
             serverContent.optBoolean("generation_complete", false)
-        if (inText.isNotEmpty() || turnComplete) {
-            callbacks.onUserTranscript(inText, turnComplete)
+        val finalInput = inTx?.optBoolean("finished") == true || turnComplete
+        if (inText.isNotEmpty() || finalInput) callbacks.onUserTranscript(inText, finalInput)
+
+        val toolCall = msg.optJSONObject("toolCall") ?: msg.optJSONObject("tool_call")
+        if (toolCall != null) {
+            val calls = toolCall.optJSONArray("functionCalls") ?: toolCall.optJSONArray("function_calls")
+            if (calls != null) {
+                for (i in 0 until calls.length()) {
+                    val fc = calls.optJSONObject(i) ?: continue
+                    val id = fc.optString("id", "")
+                    val name = fc.optString("name", "")
+                    val args = fc.optJSONObject("args") ?: JSONObject()
+                    if (name.isNotBlank()) callbacks.onToolCall(id, name, args)
+                }
+            }
         }
 
         val outTx = serverContent.optJSONObject("outputTranscription") ?: serverContent.optJSONObject("output_transcription")
         outTx?.optString("text", "")?.takeIf { it.isNotBlank() }?.let(callbacks::onTranscript)
 
-        val modelTurn = serverContent.optJSONObject("modelTurn") ?: serverContent.optJSONObject("model_turn") ?: return
-        val parts = modelTurn.optJSONArray("parts") ?: return
+        val modelTurn = serverContent.optJSONObject("modelTurn") ?: serverContent.optJSONObject("model_turn")
+        val parts = modelTurn?.optJSONArray("parts") ?: JSONArray()
         for (i in 0 until parts.length()) {
             val part = parts.optJSONObject(i) ?: continue
             if (part.optBoolean("thought", false)) continue
@@ -406,6 +416,9 @@ class GeminiLiveTransport(
             }
             val text = part.optString("text", "")
             if (text.isNotBlank()) callbacks.onTranscript(text)
+        }
+        if (serverContent.optBoolean("turnComplete") || serverContent.optBoolean("turn_complete")) {
+            callbacks.onTurnEnd()
         }
     }
 

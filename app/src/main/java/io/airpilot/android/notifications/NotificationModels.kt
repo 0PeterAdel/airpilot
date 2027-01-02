@@ -107,15 +107,12 @@ class NotificationBuffer(private val maxSize: Int = 30) {
     fun findByIdOrSender(query: String): CapturedNotification? {
         val q = query.trim()
         if (q.isEmpty()) return null
-        val lower = q.lowercase()
-        val all = entries.values.toList().asReversed()
-        return all.firstOrNull { it.id.equals(q, ignoreCase = true) || it.key == q }
-            ?: all.firstOrNull { it.title.equals(q, ignoreCase = true) || it.conversationTitle.equals(q, ignoreCase = true) }
-            ?: all.firstOrNull {
-                it.title.lowercase().contains(lower) ||
-                    it.conversationTitle.lowercase().contains(lower) ||
-                    it.appName.lowercase().contains(lower)
-            }
+        // Never choose a recipient by recency, partial name or application alone.
+        val ids = entries.values.filter { it.id == q || it.key == q }
+        if (ids.isNotEmpty()) return ids.singleOrNull()
+        return entries.values.singleOrNull {
+            it.conversationTitle.ifBlank { it.title }.equals(q, ignoreCase = true)
+        }
     }
 
     @Synchronized
