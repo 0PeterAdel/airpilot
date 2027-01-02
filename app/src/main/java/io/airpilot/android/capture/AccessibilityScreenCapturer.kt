@@ -85,6 +85,21 @@ class AccessibilityScreenCapturer(
         }
     }
 
+    private class Photo(val afterMs: Long, val result: CompletableDeferred<ByteArray?>)
+    private val photo = AtomicReference<Photo?>(null)
+
+    // Use the same throttled system capture, before scaling it for Live video.
+    internal suspend fun takePhoto(): ByteArray? {
+        val request = Photo(System.currentTimeMillis(), CompletableDeferred())
+        if (closed || !photo.compareAndSet(null, request)) return null
+        return try {
+            handler.post { requestCapture(forced = true) }
+            withTimeoutOrNull(2_000L) { request.result.await() }
+        } finally {
+            photo.compareAndSet(request, null)
+        }
+    }
+
     private val thread = HandlerThread("AirPilot-AxCapture").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { command -> handler.post(command) }
@@ -224,6 +239,12 @@ class AccessibilityScreenCapturer(
 
             synchronized(encodeLock) {
                 if (closed) return
+                val pending = photo.get()
+                if (pending != null && requestedAtMs >= pending.afterMs) {
+                    val bytes = ByteArrayOutputStream()
+                    val encoded = swBitmap.compress(Bitmap.CompressFormat.JPEG, 96, bytes)
+                    pending.result.complete(if (encoded) bytes.toByteArray() else null)
+                }
                 val samples = sampleLumaFromBitmap(swBitmap)
                 val diff = ScreenCapturer.lumaDiffRatio(lastLumaSamples, samples)
                 val shouldForce = forced || pendingFresh.get() != null
@@ -308,6 +329,7 @@ class AccessibilityScreenCapturer(
         synchronized(encodeLock) {
             if (closed) return
             closed = true
+            photo.getAndSet(null)?.result?.complete(null)
             handler.removeCallbacksAndMessages(null)
             pendingFresh.getAndSet(null)?.complete(null)
             reusableCanvas = null

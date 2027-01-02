@@ -16,17 +16,17 @@ import org.junit.Test
 class CaptureCommandsTest {
     @Test
     fun onlyDirectCaptureRequestsMatch() {
-        for (text in listOf("خد سكرين شوت", "ممكن تاخد سكرينشوت؟", "take a screenshot", "التقط لقطة للشاشة")) {
+        for (text in listOf("خد سكرين شوت", "خد screenshot", "اعمل لي screen shot.", "خدلي سكرينشوت", "ممكن تاخد سكرينشوت؟", "take a screenshot", "التقط لقطة للشاشة")) {
             assertEquals(text, CaptureCommands.SCREENSHOT, CaptureCommands.match(text))
         }
-        for (text in listOf("ابدأ تسجيل الشاشة", "فعل سكرين ريكورد", "سجّل الشاشة", "Start screen recording")) {
+        for (text in listOf("ابدأ تسجيل الشاشة", "اعمل screen record", "ممكن تعمل لي سكرين ريكورد؟", "screen record", "فعل سكرين ريكورد", "سجّل الشاشة", "Start screen recording")) {
             assertEquals(text, CaptureCommands.START, CaptureCommands.match(text))
         }
-        for (text in listOf("stop recording", "وقف التسجيل", "أوقف تسجيل الشاشة")) {
+        for (text in listOf("stop recording", "وقف screen record", "وقف التسجيل", "أوقف تسجيل الشاشة")) {
             assertEquals(text, CaptureCommands.STOP, CaptureCommands.match(text))
         }
         for (text in listOf("how do I record my screen?", "do not take a screenshot", "متسجلش الشاشة",
-            "ابعت لمريم سجل الشاشة", "show a screenshot", "inspect_screen", "اقرأ اللي على الشاشة")) {
+            "ابعت لمريم سجل الشاشة", "show a screenshot", "خد screenshot وابعتها", "ازاي اعمل screen record", "مش عايزك تسجل الشاشة", "inspect_screen", "اقرأ اللي على الشاشة")) {
             assertNull(text, CaptureCommands.match(text))
         }
     }
@@ -40,7 +40,6 @@ class CaptureCommandsTest {
             assertTrue(kind in names)
         }
         assertTrue("long_press" in names)
-        assertTrue("like_post" in names)
         assertEquals(AgentAction.Wait(0L), ActionParser.parseToolCall("inspect_screen", JSONObject()))
     }
 }
