@@ -359,21 +359,7 @@ class GeminiLiveTransport(
             return
         }
 
-        val toolCall = msg.optJSONObject("toolCall")
-        if (toolCall != null) {
-            val calls = toolCall.optJSONArray("functionCalls")
-            if (calls != null) {
-                for (i in 0 until calls.length()) {
-                    val fc = calls.optJSONObject(i) ?: continue
-                    val id = fc.optString("id", "")
-                    val name = fc.optString("name", "")
-                    val args = fc.optJSONObject("args") ?: JSONObject()
-                    if (name.isNotBlank()) callbacks.onToolCall(id, name, args)
-                }
-            }
-        }
-
-        val serverContent = msg.optJSONObject("serverContent") ?: msg.optJSONObject("server_content") ?: return
+        val serverContent = msg.optJSONObject("serverContent") ?: msg.optJSONObject("server_content") ?: JSONObject()
         if (serverContent.optBoolean("interrupted", false)) {
             callbacks.onInterrupted()
             return
@@ -385,8 +371,21 @@ class GeminiLiveTransport(
             serverContent.optBoolean("turn_complete", false) ||
             serverContent.optBoolean("generationComplete", false) ||
             serverContent.optBoolean("generation_complete", false)
-        if (inText.isNotEmpty() || turnComplete) {
-            callbacks.onUserTranscript(inText, turnComplete)
+        val finalInput = inTx?.optBoolean("finished") == true || turnComplete
+        if (inText.isNotEmpty() || finalInput) callbacks.onUserTranscript(inText, finalInput)
+
+        val toolCall = msg.optJSONObject("toolCall") ?: msg.optJSONObject("tool_call")
+        if (toolCall != null) {
+            val calls = toolCall.optJSONArray("functionCalls") ?: toolCall.optJSONArray("function_calls")
+            if (calls != null) {
+                for (i in 0 until calls.length()) {
+                    val fc = calls.optJSONObject(i) ?: continue
+                    val id = fc.optString("id", "")
+                    val name = fc.optString("name", "")
+                    val args = fc.optJSONObject("args") ?: JSONObject()
+                    if (name.isNotBlank()) callbacks.onToolCall(id, name, args)
+                }
+            }
         }
 
         val outTx = serverContent.optJSONObject("outputTranscription") ?: serverContent.optJSONObject("output_transcription")

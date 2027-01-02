@@ -114,6 +114,7 @@ class VisionProvidersTest {
 
         var readyCalled = false
         var calledTool = ""
+        val events = mutableListOf<String>()
         val transport = GeminiLiveTransport(
             model = "gemini-2.5-flash-native-audio-preview-12-2025",
             apiKey = "fake",
@@ -122,7 +123,11 @@ class VisionProvidersTest {
                 override fun onAudioOut(pcm24k: ByteArray) = Unit
                 override fun onTranscript(text: String) = Unit
                 override fun onInterrupted() = Unit
-                override fun onToolCall(callId: String, name: String, args: JSONObject) { calledTool = "$callId:$name" }
+                override fun onUserTranscript(text: String, isFinal: Boolean) { events.add("$text/$isFinal") }
+                override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                    calledTool = "$callId:$name"
+                    events.add(name)
+                }
                 override fun onError(message: String) = Unit
                 override fun onClosed() = Unit
             },
@@ -133,6 +138,12 @@ class VisionProvidersTest {
             """{"toolCall":{"functionCalls":[{"id":"c1","name":"press_home","args":{}}]}}""",
         )
         assertEquals("c1:press_home", calledTool)
+        events.clear()
+        transport.handleServerMessage(
+            """{"serverContent":{"inputTranscription":{"text":"خد screenshot","finished":true}},
+               "toolCall":{"functionCalls":[{"id":"c2","name":"take_screenshot","args":{}}]}}""",
+        )
+        assertEquals(listOf("خد screenshot/true", "take_screenshot"), events)
         transport.close()
     }
 
