@@ -16,9 +16,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 
 /** Per Live session. Only screen work uses this queue, never audio or socket reads. */
-internal class LiveScreenSession {
+internal class LiveScreenSession(private val captureBudgetMs: Long = 450L) {
     private val actions = Mutex()
-    private val captureBudgetMs = 450L
     @Volatile private var generation = 0L
     private var earliestFrameMs = 0L
     private var refreshing = false

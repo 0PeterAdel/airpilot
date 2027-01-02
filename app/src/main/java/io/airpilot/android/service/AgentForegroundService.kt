@@ -174,7 +174,7 @@ class AgentForegroundService : Service() {
                 brain.onLiveUserUtterance(trimmed)
                 if (svc.executeDirect(brain, trimmed, ticket) != null) return@submit
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
-                    live.sendObservation(frame.jpeg, frame.visualHash)
+                    if (frame.isBlankBlack) false else live.sendObservation(frame.jpeg, frame.visualHash)
                 }
                 live.sendTextContext(if (queued != null) trimmed else "No fresh screen available. Ignore previous images.\n$trimmed")
             }
@@ -210,9 +210,10 @@ class AgentForegroundService : Service() {
     @Volatile
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
-    private val liveScreen = LiveScreenSession()
+    private val liveScreen = LiveScreenSession(captureBudgetMs = 1_350L)
     private val liveRequest = LiveRequest()
     @Volatile private var periodicJob: Job? = null
+    @Volatile private var windowFrameJob: Job? = null
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
     private var liveFastPath: LiveTranscriptFastPath? = null
@@ -410,7 +411,7 @@ class AgentForegroundService : Service() {
                         (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
                     cap.setLowBandwidth(forceLow)
                     liveScreen.refresh(cap, settledAtMs) { frame ->
-                        liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
+                        if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                     }
                 },
                 networkMonitor = netMon,
@@ -545,6 +546,17 @@ class AgentForegroundService : Service() {
                         liveTransport?.sendAudioChunk(pcm)
                     }.also { it.start() }
 
+                    if (ax.currentTarget() != null) {
+                        val connectedAt = System.currentTimeMillis()
+                        liveScreen.submit(scope) { changed ->
+                            if (!changed && ax.currentTarget() != null) {
+                                liveScreen.refresh(cap, connectedAt, observationOnly = true) { frame ->
+                                    if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
+                                }
+                            }
+                        }
+                    }
+
                     framePumpJob = scope.launch {
                         var refreshNetworkAt = 0L
                         while (isActive) {
@@ -561,11 +573,13 @@ class AgentForegroundService : Service() {
                                 networkMonitor?.isSlowNetwork() == true
                             if (!suppressIdle && ax.currentTarget() != null) {
                                 liveScreen.sendIdle(cap) { frame ->
-                                    liveTransport?.sendScreenFrame(
-                                        jpeg = frame.jpeg,
-                                        visualHash = frame.visualHash,
-                                        uiFingerprint = brain.latestUiFingerprint(),
-                                    )
+                                    if (!frame.isBlankBlack) {
+                                        liveTransport?.sendScreenFrame(
+                                            jpeg = frame.jpeg,
+                                            visualHash = frame.visualHash,
+                                            uiFingerprint = brain.latestUiFingerprint(),
+                                        )
+                                    }
                                 }
                             }
                             // Sample the latest video buffer more often than we transmit. The transport still
@@ -599,7 +613,7 @@ class AgentForegroundService : Service() {
                             brain.beginLiveRequest()
                             if (!changed && ax.currentTarget() != null) {
                                 liveScreen.refresh(cap, started, observationOnly = true) { frame ->
-                                    liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
+                                    if (frame.isBlankBlack) false else liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                                 }
                             }
                         }
@@ -719,6 +733,25 @@ class AgentForegroundService : Service() {
         if (active !== this) return
         val hasTarget = runCatching { ax.currentTarget() != null }.getOrDefault(false)
         main.post { overlay?.targetChanged(hasTarget) }
+        val cap = capturer
+        val live = liveTransport
+        if (hasTarget && live != null && cap != null) {
+            windowFrameJob?.cancel()
+            windowFrameJob = scope.launch {
+                delay(220L)
+                if (active !== this@AgentForegroundService || liveTransport !== live || ax.currentTarget() == null) {
+                    return@launch
+                }
+                val settledAt = System.currentTimeMillis()
+                liveScreen.submit(scope) { changed ->
+                    if (!changed && active === this@AgentForegroundService && liveTransport === live && ax.currentTarget() != null) {
+                        liveScreen.refresh(cap, settledAt, observationOnly = true) { frame ->
+                            if (frame.isBlankBlack) false else live.sendObservation(frame.jpeg, frame.visualHash)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Voice, typed requests and early model tools share this serialized, once-per-request route.
@@ -827,6 +860,8 @@ class AgentForegroundService : Service() {
         activeGestures = null
         main.removeCallbacksAndMessages(null)
         periodicJob?.cancel()
+        windowFrameJob?.cancel()
+        windowFrameJob = null
         framePumpJob?.cancel()
         fastPathJob?.cancel()
         liveFastPath?.reset()

@@ -322,8 +322,8 @@ class AgentOrchestrator(
             val screenshotBytes = if (useTextFirst) {
                 null
             } else {
-                val frame = capturer.captureFreshFrame(afterMs = lastActionCompletedMs, timeoutMs = 420L)
-                frame?.takeIf { it.timestampMs >= lastActionCompletedMs }?.jpeg
+                val frame = capturer.captureFreshFrame(afterMs = lastActionCompletedMs, timeoutMs = 1_350L)
+                frame?.takeIf { it.timestampMs >= lastActionCompletedMs && !it.isBlankBlack }?.jpeg
             }
             val memBlockWithRuntime = buildString {
                 if (runtimeContextBlock.isNotBlank()) {
@@ -609,7 +609,22 @@ class AgentOrchestrator(
             .put("visible_elements_count", refreshed.size)
             .put("ui_table_sampled", table.size < refreshed.size)
             .apply {
-                if (needsImage) put("frame_queued", liveImageHash != null)
+                if (needsImage) {
+                    put("frame_queued", liveImageHash != null)
+                    if (liveImageHash == null) {
+                        if (capturer.lastFrameWasBlack) {
+                            put("frame_black", true)
+                            put("capture_mode", capturer.captureKind)
+                            put(
+                                "capture_warning",
+                                "Captured screen pixels are completely black (Android FLAG_SECURE, OEM screen-share privacy, or single-app MediaProjection). Do NOT claim the screen is black when ui_elements below lists controls; read and act from ui_elements, and briefly mention that screen pixels are protected.",
+                            )
+                        } else if (capturer.lastCaptureError != null) {
+                            put("capture_error", capturer.lastCaptureError)
+                            put("capture_mode", capturer.captureKind)
+                        }
+                    }
+                }
                 if (action is AgentAction.Swipe && action.reveal) {
                     val anchor = screen.continuedAnchor(before, action.anchorId)
                     if (anchor != null) put("current_anchor_id", anchor.id)

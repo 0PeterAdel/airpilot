@@ -55,6 +55,7 @@ class ScreenCapturer(
         val timestampMs: Long,
         val visualHash: Long = 0L,
         val lowBandwidth: Boolean = false,
+        val isBlankBlack: Boolean = false,
     )
 
     companion object {
@@ -117,6 +118,12 @@ class ScreenCapturer(
             }
             return out
         }
+
+        internal fun isBlankBlackSamples(samples: IntArray): Boolean =
+            samples.isNotEmpty() && samples.all { it <= 3 }
+
+        internal fun meanLuma(samples: IntArray): Int =
+            if (samples.isEmpty()) 0 else samples.sum() / samples.size
 
         internal fun lumaDiffRatio(prev: IntArray?, curr: IntArray): Float {
             if (prev == null || prev.size != curr.size || curr.isEmpty()) return 1.0f
@@ -189,6 +196,8 @@ class ScreenCapturer(
     @Volatile private var lastEncodeAtMs = 0L
     @Volatile private var lowBandwidth = false
     @Volatile private var forceNextEncode = false
+
+    override val captureKind: String = "media_projection"
 
     val captureWidth: Int
     val captureHeight: Int
@@ -287,6 +296,13 @@ class ScreenCapturer(
                     rowStride = plane.rowStride,
                     pixelStride = plane.pixelStride,
                 )
+                val blank = isBlankBlackSamples(samples)
+                if (blank) {
+                    Log.w("AirPilotCapture", "MediaProjection captured blank black frame (${image.width}x${image.height}, meanLuma=${meanLuma(samples)})")
+                }
+                if (!shouldForce && blank && latest.get()?.isBlankBlack == false) {
+                    return
+                }
                 val diff = lumaDiffRatio(lastLumaSamples, samples)
                 if (!shouldForce && latest.get() != null && diff < CHANGE_DIFF_THRESHOLD) {
                     return
@@ -308,6 +324,7 @@ class ScreenCapturer(
                     timestampMs = capturedAt,
                     visualHash = lumaSignatureHash(samples),
                     lowBandwidth = useLow,
+                    isBlankBlack = blank,
                 )
                 latest.set(frame)
                 pendingFresh.getAndSet(null)?.complete(frame)

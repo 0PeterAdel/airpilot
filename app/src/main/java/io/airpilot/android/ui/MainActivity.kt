@@ -1263,7 +1263,12 @@ class MainActivity : ComponentActivity() {
             cancelLabel = getString(R.string.permission_decline),
         ) {
             val mgr = getSystemService(MediaProjectionManager::class.java)
-            screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+            val captureIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                mgr.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else {
+                mgr.createScreenCaptureIntent()
+            }
+            screenCaptureLauncher.launch(captureIntent)
         }
     }
 

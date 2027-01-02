@@ -138,4 +138,79 @@ class ZeroPromptCaptureTest {
             )
         }
     }
+
+    @Test
+    fun `isBlankBlackSamples and meanLuma classify solid black vs dark UI accurately`() {
+        assertFalse(io.airpilot.android.capture.ScreenCapturer.isBlankBlackSamples(IntArray(0)))
+        assertEquals(0, io.airpilot.android.capture.ScreenCapturer.meanLuma(IntArray(0)))
+
+        val allZero = IntArray(64) { 0 }
+        val nearBlack = IntArray(64) { 3 }
+        assertTrue(io.airpilot.android.capture.ScreenCapturer.isBlankBlackSamples(allZero))
+        assertTrue(io.airpilot.android.capture.ScreenCapturer.isBlankBlackSamples(nearBlack))
+        assertEquals(3, io.airpilot.android.capture.ScreenCapturer.meanLuma(nearBlack))
+
+        val darkThemeWithWhiteText = IntArray(64) { if (it == 12) 220 else 2 }
+        assertFalse(io.airpilot.android.capture.ScreenCapturer.isBlankBlackSamples(darkThemeWithWhiteText))
+        assertTrue(io.airpilot.android.capture.ScreenCapturer.meanLuma(darkThemeWithWhiteText) > 3)
+    }
+
+    @Test
+    fun `liveScreenSession with 1350ms budget accepts 550ms accessibility capture`() = kotlinx.coroutines.test.runTest {
+        val slowCamera = object : io.airpilot.android.capture.FrameCapturer {
+            override fun setLowBandwidth(enabled: Boolean) = Unit
+            override fun start(minIntervalMs: Long) = Unit
+            override fun close() = Unit
+            override fun latestFrame() = io.airpilot.android.capture.ScreenCapturer.CapturedFrame(
+                jpeg = byteArrayOf(1, 2, 3),
+                width = 720,
+                height = 1600,
+                timestampMs = 150L,
+                visualHash = 99L,
+            )
+
+            override suspend fun captureFreshFrame(
+                afterMs: Long,
+                timeoutMs: Long,
+            ): io.airpilot.android.capture.ScreenCapturer.CapturedFrame {
+                kotlinx.coroutines.delay(550L)
+                return latestFrame()
+            }
+        }
+        val defaultSession = io.airpilot.android.service.LiveScreenSession()
+        assertEquals(null, defaultSession.refresh(slowCamera, 100L) { true })
+
+        val axSession = io.airpilot.android.service.LiveScreenSession(captureBudgetMs = 1_350L)
+        assertEquals(99L, axSession.refresh(slowCamera, 100L) { true })
+    }
+
+    @Test
+    fun `shouldSendFrame allows forced 1080px JPEG in flight while blocking at queue cap`() {
+        assertTrue(
+            io.airpilot.android.providers.GeminiLiveTransport.shouldSendFrame(
+                nowMs = 10_000L,
+                lastFrameAtMs = 0L,
+                force = true,
+                queueSizeBytes = 96_000L,
+                networkTier = io.airpilot.android.providers.NetworkTier.FAST,
+                visualHash = 555L,
+                lastSentVisualHash = 111L,
+                uiFingerprint = "wa",
+                lastSentUiFingerprint = "home",
+            ),
+        )
+        assertFalse(
+            io.airpilot.android.providers.GeminiLiveTransport.shouldSendFrame(
+                nowMs = 10_000L,
+                lastFrameAtMs = 0L,
+                force = true,
+                queueSizeBytes = io.airpilot.android.providers.GeminiLiveTransport.MAX_WS_QUEUE_BYTES_FOR_VIDEO,
+                networkTier = io.airpilot.android.providers.NetworkTier.FAST,
+                visualHash = 555L,
+                lastSentVisualHash = 111L,
+                uiFingerprint = "wa",
+                lastSentUiFingerprint = "home",
+            ),
+        )
+    }
 }

@@ -117,7 +117,12 @@ class AccessibilityScreenCapturer(
     private val reusableBaos = ByteArrayOutputStream(24 * 1024)
     private var lastLumaSamples: IntArray? = null
 
+    override val captureKind: String = "accessibility"
+    @Volatile override var lastCaptureError: String? = null
+        private set
+
     @Volatile private var closed = false
+    @Volatile private var loggedFirstValidFrame = false
     @Volatile private var lowBandwidth = false
     @Volatile private var pollIntervalMs = DEFAULT_POLL_INTERVAL_MS
     @Volatile private var lastAttemptAtMs = 0L
@@ -235,20 +240,65 @@ class AccessibilityScreenCapturer(
         var swBitmap: Bitmap? = null
         try {
             if (closed) return
-            hwBitmap = Bitmap.wrapHardwareBuffer(hwBuffer, screenshot.colorSpace) ?: return
+            hwBitmap = Bitmap.wrapHardwareBuffer(hwBuffer, screenshot.colorSpace)
+                ?: Bitmap.wrapHardwareBuffer(hwBuffer, null)
+                ?: return
             swBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return
 
             synchronized(encodeLock) {
                 if (closed) return
+                var activeSw = swBitmap!!
+                var samples = sampleLumaFromBitmap(activeSw)
+                if (ScreenCapturer.isBlankBlackSamples(samples) && screenshot.colorSpace != null) {
+                    var fbHw: Bitmap? = null
+                    var fbSw: Bitmap? = null
+                    try {
+                        fbHw = Bitmap.wrapHardwareBuffer(hwBuffer, null)
+                        fbSw = fbHw?.copy(Bitmap.Config.ARGB_8888, false)
+                        if (fbSw != null) {
+                            val fbSamples = sampleLumaFromBitmap(fbSw)
+                            if (!ScreenCapturer.isBlankBlackSamples(fbSamples)) {
+                                runCatching { if (!activeSw.isRecycled) activeSw.recycle() }
+                                runCatching { hwBitmap?.let { if (!it.isRecycled) it.recycle() } }
+                                hwBitmap = fbHw
+                                swBitmap = fbSw
+                                activeSw = fbSw
+                                samples = fbSamples
+                                fbHw = null
+                                fbSw = null
+                                Log.i("AirPilotCapture", "Accessibility fallback ColorSpace(null) recovered non-black frame")
+                            }
+                        }
+                    } finally {
+                        runCatching { fbSw?.let { if (!it.isRecycled) it.recycle() } }
+                        runCatching { fbHw?.let { if (!it.isRecycled) it.recycle() } }
+                    }
+                }
+                val blank = ScreenCapturer.isBlankBlackSamples(samples)
+                lastCaptureError = null
+                if (blank) {
+                    Log.w(
+                        "AirPilotCapture",
+                        "Accessibility takeScreenshot returned blank black frame (${activeSw.width}x${activeSw.height}, meanLuma=${ScreenCapturer.meanLuma(samples)}, colorSpace=${screenshot.colorSpace?.name})",
+                    )
+                } else if (!loggedFirstValidFrame) {
+                    loggedFirstValidFrame = true
+                    Log.i(
+                        "AirPilotCapture",
+                        "Accessibility first valid frame ${activeSw.width}x${activeSw.height}, meanLuma=${ScreenCapturer.meanLuma(samples)}",
+                    )
+                }
                 val pending = photo.get()
                 if (pending != null && requestedAtMs >= pending.afterMs) {
                     val bytes = ByteArrayOutputStream()
-                    val encoded = swBitmap.compress(Bitmap.CompressFormat.JPEG, 96, bytes)
+                    val encoded = activeSw.compress(Bitmap.CompressFormat.JPEG, 96, bytes)
                     pending.result.complete(if (encoded) bytes.toByteArray() else null)
                 }
-                val samples = sampleLumaFromBitmap(swBitmap)
                 val diff = ScreenCapturer.lumaDiffRatio(lastLumaSamples, samples)
                 val shouldForce = forced || pendingFresh.get() != null
+                if (!shouldForce && blank && latest.get()?.isBlankBlack == false) {
+                    return
+                }
                 if (!shouldForce && latest.get() != null && diff < ScreenCapturer.CHANGE_DIFF_THRESHOLD) {
                     return
                 }
@@ -258,8 +308,8 @@ class AccessibilityScreenCapturer(
                 val (targetEdge, quality) = ScreenCapturer.encoding(
                     maxEdge, jpegQuality, useLow, pendingFresh.get() != null,
                 )
-                val (tw, th) = ScreenCapturer.scaledDimensions(swBitmap.width, swBitmap.height, targetEdge)
-                val target: Bitmap = if (tw < swBitmap.width || th < swBitmap.height) {
+                val (tw, th) = ScreenCapturer.scaledDimensions(activeSw.width, activeSw.height, targetEdge)
+                val target: Bitmap = if (tw < activeSw.width || th < activeSw.height) {
                     val scaled = if (targetEdge > ScreenCapturer.DEFAULT_MAX_EDGE) {
                         ensureBitmap(reusableDetail, tw, th).also { reusableDetail = it }
                     } else {
@@ -267,14 +317,14 @@ class AccessibilityScreenCapturer(
                     }
                     val canvas = ensureCanvas(scaled)
                     canvas.drawBitmap(
-                        swBitmap,
-                        Rect(0, 0, swBitmap.width, swBitmap.height),
+                        activeSw,
+                        Rect(0, 0, activeSw.width, activeSw.height),
                         Rect(0, 0, tw, th),
                         filterPaint,
                     )
                     scaled
                 } else {
-                    swBitmap
+                    activeSw
                 }
 
                 reusableBaos.reset()
@@ -287,6 +337,7 @@ class AccessibilityScreenCapturer(
                         timestampMs = requestedAtMs,
                         visualHash = ScreenCapturer.lumaSignatureHash(samples),
                         lowBandwidth = useLow,
+                        isBlankBlack = blank,
                     )
                     latest.set(frame)
                     pendingFresh.getAndSet(null)?.complete(frame)
@@ -303,13 +354,14 @@ class AccessibilityScreenCapturer(
     }
 
     private fun handleScreenshotFailure(errorCode: Int) {
+        lastCaptureError = "takeScreenshot_error_$errorCode"
         if (shouldBackoffError(errorCode)) {
             backoffUntilMs = System.currentTimeMillis() + ERROR_BACKOFF_MS
         }
         if (isNoAccessibilityAccessError(errorCode) && noAccessReported.compareAndSet(false, true)) {
             onNoAccess?.invoke()
         }
-        Log.d("AirPilot", "Accessibility takeScreenshot failed with code=$errorCode")
+        Log.w("AirPilotCapture", "Accessibility takeScreenshot failed with code=$errorCode")
         pendingFresh.getAndSet(null)?.complete(latest.get())
     }
 

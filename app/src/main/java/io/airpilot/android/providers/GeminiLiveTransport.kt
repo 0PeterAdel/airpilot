@@ -59,7 +59,7 @@ class GeminiLiveTransport(
     companion object {
         const val MIN_FRAME_INTERVAL_MS = 1000L // Idle Gemini Live video cap: <= 1 FPS
         const val FORCE_FRAME_INTERVAL_MS = 180L // Immediate post-action screen refresh guard
-        const val MAX_WS_QUEUE_BYTES_FOR_VIDEO = 48_000L
+        const val MAX_WS_QUEUE_BYTES_FOR_VIDEO = 180_000L
         const val DEFAULT_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_LOW"
         const val MAX_RECONNECT_ATTEMPTS = 3
         internal val RECONNECT_BACKOFF_MS = longArrayOf(300L, 900L, 2000L)

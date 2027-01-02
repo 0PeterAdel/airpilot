@@ -37,7 +37,12 @@ class RecordingConsentActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             runCatching {
                 val manager = getSystemService(MediaProjectionManager::class.java) ?: error("Missing projection service")
-                consent.launch(manager.createScreenCaptureIntent())
+                val captureIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    manager.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+                } else {
+                    manager.createScreenCaptureIntent()
+                }
+                consent.launch(captureIntent)
             }.onFailure {
                 ScreenRecorderService.decline(requestId)
                 finish()
