@@ -174,7 +174,7 @@ class AgentForegroundService : Service() {
                 brain.onLiveUserUtterance(trimmed)
                 if (svc.executeDirect(brain, trimmed, ticket) != null) return@submit
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
-                    live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
+                    live.sendObservation(frame.jpeg, frame.visualHash)
                 }
                 live.sendTextContext(if (queued != null) trimmed else "No fresh screen available. Ignore previous images.\n$trimmed")
             }
@@ -337,10 +337,14 @@ class AgentForegroundService : Service() {
                 networkMonitor = it
             }
             AirPilotWidget.refresh(this)
+            val captureEdge = if (config.speedProfile == SpeedProfile.AUTO) {
+                ScreenCapturer.DETAIL_MAX_EDGE
+            } else ScreenCapturer.DEFAULT_MAX_EDGE
             val cap: FrameCapturer = if (projection != null) {
                 ScreenCapturer(
                     context = this,
                     projectionData = projection,
+                    maxEdge = captureEdge,
                     screenWidth = screenBounds.width(),
                     screenHeight = screenBounds.height(),
                     densityDpi = density,
@@ -348,6 +352,7 @@ class AgentForegroundService : Service() {
                 )
             } else {
                 AccessibilityScreenCapturer(
+                    maxEdge = captureEdge,
                     service = ax,
                     onNoAccess = {
                         main.post { stopSession("Re-enable AirPilot Controls to allow screen capture") }
@@ -405,11 +410,7 @@ class AgentForegroundService : Service() {
                         (config.speedProfile == SpeedProfile.AUTO && netMon.isSlowNetwork())
                     cap.setLowBandwidth(forceLow)
                     liveScreen.refresh(cap, settledAtMs) { frame ->
-                        liveTransport?.sendScreenFrame(
-                            jpeg = frame.jpeg,
-                            force = true,
-                            visualHash = frame.visualHash,
-                        ) == true
+                        liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                     }
                 },
                 networkMonitor = netMon,
@@ -598,7 +599,7 @@ class AgentForegroundService : Service() {
                             brain.beginLiveRequest()
                             if (!changed && ax.currentTarget() != null) {
                                 liveScreen.refresh(cap, started, observationOnly = true) { frame ->
-                                    liveTransport?.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash) == true
+                                    liveTransport?.sendObservation(frame.jpeg, frame.visualHash) == true
                                 }
                             }
                         }

@@ -22,6 +22,26 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveScreenSessionTest {
+    @Test
+    fun activeFramesImproveSmallTextWithoutRaisingIdleOrSaverQuality() {
+        val edge = ScreenCapturer.DETAIL_MAX_EDGE
+        assertEquals(720 to 58, ScreenCapturer.encoding(edge, 58, low = false, requested = false))
+        assertEquals(512 to 42, ScreenCapturer.encoding(edge, 58, low = true, requested = true))
+        assertEquals(720 to 58, ScreenCapturer.encoding(720, 58, low = false, requested = true))
+        val detail = ScreenCapturer.encoding(edge, 58, low = false, requested = true)
+        assertEquals(1080 to 68, detail)
+        assertTrue(ScreenCapturer.scaledDimensions(920, 2048, detail.first).first > 480)
+    }
+
+    @Test
+    fun videoPacingAndCaptureShareOneDeadline() = runTest {
+        val session = LiveScreenSession()
+        assertEquals(42L, session.refresh(Camera(110L, 40L), 100L) { delay(140L); true })
+        assertEquals(180L, currentTime)
+        assertNull(LiveScreenSession().refresh(Camera(110L, 400L), 100L) { delay(100L); true })
+        assertEquals(630L, currentTime)
+    }
+
     private class Camera(var timestamp: Long, val latency: Long = 0L) : FrameCapturer {
         override fun setLowBandwidth(enabled: Boolean) = Unit
         override fun start(minIntervalMs: Long) = Unit

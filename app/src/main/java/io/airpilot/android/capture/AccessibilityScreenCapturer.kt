@@ -111,6 +111,7 @@ class AccessibilityScreenCapturer(
     private val forcedRetryScheduled = AtomicBoolean(false)
 
     private var reusableScaled: Bitmap? = null
+    private var reusableDetail: Bitmap? = null
     private var reusableCanvas: Canvas? = null
     private val filterPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val reusableBaos = ByteArrayOutputStream(24 * 1024)
@@ -254,11 +255,16 @@ class AccessibilityScreenCapturer(
                 lastLumaSamples = samples
 
                 val useLow = lowBandwidth
-                val targetEdge = if (useLow) ScreenCapturer.LOW_BANDWIDTH_MAX_EDGE else maxEdge
-                val quality = if (useLow) ScreenCapturer.LOW_BANDWIDTH_JPEG_QUALITY else jpegQuality
+                val (targetEdge, quality) = ScreenCapturer.encoding(
+                    maxEdge, jpegQuality, useLow, pendingFresh.get() != null,
+                )
                 val (tw, th) = ScreenCapturer.scaledDimensions(swBitmap.width, swBitmap.height, targetEdge)
                 val target: Bitmap = if (tw < swBitmap.width || th < swBitmap.height) {
-                    val scaled = ensureBitmap(reusableScaled, tw, th).also { reusableScaled = it }
+                    val scaled = if (targetEdge > ScreenCapturer.DEFAULT_MAX_EDGE) {
+                        ensureBitmap(reusableDetail, tw, th).also { reusableDetail = it }
+                    } else {
+                        ensureBitmap(reusableScaled, tw, th).also { reusableScaled = it }
+                    }
                     val canvas = ensureCanvas(scaled)
                     canvas.drawBitmap(
                         swBitmap,
@@ -335,6 +341,8 @@ class AccessibilityScreenCapturer(
             reusableCanvas = null
             reusableScaled?.let { if (!it.isRecycled) it.recycle() }
             reusableScaled = null
+            reusableDetail?.recycle()
+            reusableDetail = null
             lastLumaSamples = null
         }
         thread.quitSafely()

@@ -55,23 +55,23 @@ internal class LiveScreenSession {
         cap: FrameCapturer,
         settledAtMs: Long,
         observationOnly: Boolean = false,
-        send: (CapturedFrame) -> Boolean,
+        send: suspend (CapturedFrame) -> Boolean,
     ): Long? {
         // A speech-onset capture doesn't move controls or invalidate a queued shortcut.
         if (!observationOnly) refreshing = true
         earliestFrameMs = maxOf(earliestFrameMs, settledAtMs)
-        val frame = withTimeoutOrNull(captureBudgetMs) {
+        return withTimeoutOrNull(captureBudgetMs) {
             val first = cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = captureBudgetMs)
             // An older request already in flight may complete our waiter. Use only
             // the remaining budget for one retry, respecting the capturer's own limits.
-            if (first != null && first.timestampMs < earliestFrameMs) {
+            val frame = if (first != null && first.timestampMs < earliestFrameMs) {
                 cap.captureFreshFrame(afterMs = earliestFrameMs, timeoutMs = captureBudgetMs)
             } else first
+            // Capture and any remaining video pacing share one deadline.
+            if (frame == null || frame.timestampMs < earliestFrameMs || !send(frame)) return@withTimeoutOrNull null
+            earliestFrameMs = frame.timestampMs
+            frame.visualHash
         }
-        // Both capture backends can return a cached frame on timeout or failure.
-        if (frame == null || frame.timestampMs < earliestFrameMs || !send(frame)) return null
-        earliestFrameMs = frame.timestampMs
-        return frame.visualHash
     }
 
     fun sendIdle(cap: FrameCapturer, send: (CapturedFrame) -> Unit) {

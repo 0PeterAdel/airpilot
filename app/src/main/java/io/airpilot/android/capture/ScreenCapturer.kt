@@ -32,7 +32,7 @@ import kotlin.math.abs
  * Works across all Android ABIs without WebRTC or native H.264 encoders.
  *
  * Optimizations:
- * - Adaptive 720p/Q58 default and 512p/Q42 low-bandwidth downscaling without restarting MediaProjection
+ * - Adaptive active, idle and low-bandwidth downscaling without restarting MediaProjection
  * - Zero-GC reusable Bitmap and ByteArrayOutputStream buffers
  * - 64-point luma signature check to skip compressing unchanged idle screens
  * - On-demand [captureFreshFrame] for guaranteed post-action screenshots
@@ -58,12 +58,21 @@ class ScreenCapturer(
     )
 
     companion object {
+        const val DETAIL_MAX_EDGE = 1080
         const val DEFAULT_MAX_EDGE = 720
         const val DEFAULT_JPEG_QUALITY = 58
         const val LOW_BANDWIDTH_MAX_EDGE = 512
         const val LOW_BANDWIDTH_JPEG_QUALITY = 42
         const val CHANGE_DIFF_THRESHOLD = 0.012f
         internal const val LUMA_GRID = 8
+
+        // Reserve the extra pixels for a requested observation. Idle frames keep
+        // the existing bandwidth budget even on high-resolution virtual displays.
+        internal fun encoding(maxEdge: Int, quality: Int, low: Boolean, requested: Boolean): Pair<Int, Int> = when {
+            low -> LOW_BANDWIDTH_MAX_EDGE to LOW_BANDWIDTH_JPEG_QUALITY
+            requested && maxEdge > DEFAULT_MAX_EDGE -> maxEdge to maxOf(quality, 68)
+            else -> minOf(maxEdge, DEFAULT_MAX_EDGE) to quality
+        }
 
         // A virtual display buffer can sit in ImageReader across a UI transition.
         // Account for compositor time when the producer uses the monotonic clock.
@@ -289,7 +298,8 @@ class ScreenCapturer(
                 buffer.rewind()
 
                 val useLow = lowBandwidth
-                val (jpeg, outW, outH) = encodeToJpeg(image, buffer, plane.pixelStride, plane.rowStride, useLow)
+                val (edge, quality) = encoding(maxEdge, jpegQuality, useLow, pendingFresh.get() != null)
+                val (jpeg, outW, outH) = encodeToJpeg(image, buffer, plane.pixelStride, plane.rowStride, edge, quality)
                     ?: return
                 val frame = CapturedFrame(
                     jpeg = jpeg,
@@ -314,7 +324,8 @@ class ScreenCapturer(
         buffer: ByteBuffer,
         pixelStride: Int,
         rowStride: Int,
-        useLow: Boolean,
+        edge: Int,
+        quality: Int,
     ): Triple<ByteArray, Int, Int>? {
         val rowPadding = rowStride - pixelStride * image.width
         val paddedWidth = image.width + rowPadding / pixelStride
@@ -332,26 +343,14 @@ class ScreenCapturer(
         }
 
         val target: Bitmap
-        val quality: Int
-        if (useLow) {
-            val (sw, sh) = scaledDimensions(image.width, image.height, LOW_BANDWIDTH_MAX_EDGE)
-            if (sw < image.width || sh < image.height) {
-                val scaled = ensureBitmap(reusableScaled, sw, sh).also { reusableScaled = it }
-                val canvas = ensureCanvas(scaled)
-                canvas.drawBitmap(
-                    source,
-                    Rect(0, 0, image.width, image.height),
-                    Rect(0, 0, sw, sh),
-                    filterPaint,
-                )
-                target = scaled
-            } else {
-                target = source
-            }
-            quality = LOW_BANDWIDTH_JPEG_QUALITY
+        val (sw, sh) = scaledDimensions(image.width, image.height, edge)
+        if (sw < image.width || sh < image.height) {
+            target = ensureBitmap(reusableScaled, sw, sh).also { reusableScaled = it }
+            ensureCanvas(target).drawBitmap(
+                source, Rect(0, 0, image.width, image.height), Rect(0, 0, sw, sh), filterPaint,
+            )
         } else {
             target = source
-            quality = jpegQuality
         }
 
         reusableBaos.reset()

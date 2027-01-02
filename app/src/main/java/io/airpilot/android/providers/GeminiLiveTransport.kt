@@ -266,6 +266,16 @@ class GeminiLiveTransport(
         ws?.send(msg.toString())
     }
 
+    // An idle frame can land immediately before a screen request. Keep the
+    // microphone running while waiting out the remaining video interval.
+    internal suspend fun sendObservation(jpeg: ByteArray, visualHash: Long): Boolean {
+        val elapsed = System.currentTimeMillis() - lastFrameAtMs.get()
+        if (elapsed in 0L until FORCE_FRAME_INTERVAL_MS && queueSizeBytes() < MAX_WS_QUEUE_BYTES_FOR_VIDEO) {
+            kotlinx.coroutines.delay(FORCE_FRAME_INTERVAL_MS - elapsed)
+        }
+        return sendScreenFrame(jpeg, force = true, visualHash = visualHash)
+    }
+
     fun sendScreenFrame(
         jpeg: ByteArray,
         nowMs: Long = System.currentTimeMillis(),
