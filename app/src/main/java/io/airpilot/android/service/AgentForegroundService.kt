@@ -34,7 +34,7 @@ import io.airpilot.android.agent.AppLauncher
 import io.airpilot.android.agent.AppSkillsRegistry
 import io.airpilot.android.agent.CaptureCommands
 import io.airpilot.android.agent.InstantCommands
-import io.airpilot.android.agent.LiveActionFeedback
+import io.airpilot.android.agent.LiveRequest
 import io.airpilot.android.agent.ActionEvidence
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
@@ -157,22 +157,22 @@ class AgentForegroundService : Service() {
             if (trimmed.isEmpty()) return false
             val cap = svc.capturer ?: return false
             svc.periodicJob?.cancel()
-            svc.feedback.reset()
-            svc.feedback.observe(trimmed)
-            val ticket = svc.feedback.ticket()
-            svc.liveScreen.submit(svc.scope) { changed ->
+            svc.liveRequest.reset()
+            val ticket = svc.liveRequest.ticket()
+            svc.liveScreen.submit(svc.scope) {
                 val brain = svc.orchestrator ?: return@submit
                 val visible = svc.liveScreen.awaitPanelDismissal {
                     val foreground = svc.ax.currentRootNode()?.packageName?.toString()
                     foreground == null || foreground == svc.packageName
                 }
-                if (ticket != svc.feedback.ticket() || active !== svc) return@submit
+                if (ticket != svc.liveRequest.ticket() || active !== svc) return@submit
                 if (!visible) {
                     svc.main.post { svc.overlay?.announce("Command panel still visible. No action taken.") }
                     return@submit
                 }
+                brain.beginLiveRequest()
                 brain.onLiveUserUtterance(trimmed)
-                if (svc.executeDirect(brain, trimmed, changed, ticket) != null) return@submit
+                if (svc.executeDirect(brain, trimmed, ticket) != null) return@submit
                 val queued = svc.liveScreen.refresh(cap, System.currentTimeMillis()) { frame ->
                     live.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash)
                 }
@@ -211,7 +211,7 @@ class AgentForegroundService : Service() {
     private var liveTransport: GeminiLiveTransport? = null
     private var networkMonitor: NetworkQualityMonitor? = null
     private val liveScreen = LiveScreenSession()
-    private val feedback = LiveActionFeedback()
+    private val liveRequest = LiveRequest()
     @Volatile private var periodicJob: Job? = null
     private var framePumpJob: Job? = null
     private var fastPathJob: Job? = null
@@ -575,21 +575,14 @@ class AgentForegroundService : Service() {
                 }
 
                 override fun onAudioOut(pcm24k: ByteArray) {
-                    if (feedback.pending()) return
                     VoiceLevels.pushPcm16(pcm24k, AudioStreamer.OUT_SAMPLE_RATE)
                     audioStreamer?.playPcm24k(pcm24k)
                 }
 
                 override fun onTranscript(text: String) {
-                    if (!feedback.hold(text)) main.post { ov.announce(text) }
+                    main.post { ov.announce(text) }
                 }
 
-                override fun onTurnEnd() {
-                    val fallback = feedback.endTurn() ?: return
-                    main.post { ov.announce(fallback) }
-                }
-
-                private var instructionsOnly = false
                 private var awaitingSpeech = true
 
                 override fun onUserTranscript(text: String, isFinal: Boolean) {
@@ -597,10 +590,12 @@ class AgentForegroundService : Service() {
                     // Never run capture on the audio or websocket callback thread.
                     if (awaitingSpeech && text.isNotBlank()) {
                         periodicJob?.cancel()
-                        feedback.reset()
+                        liveRequest.reset()
+                        fastPath.reset()
                         awaitingSpeech = false
                         val started = System.currentTimeMillis()
                         liveScreen.submit(scope) { changed ->
+                            brain.beginLiveRequest()
                             if (!changed && ax.currentTarget() != null) {
                                 liveScreen.refresh(cap, started, observationOnly = true) { frame ->
                                     liveTransport?.sendScreenFrame(frame.jpeg, force = true, visualHash = frame.visualHash) == true
@@ -610,66 +605,41 @@ class AgentForegroundService : Service() {
                     }
                     if (isFinal) awaitingSpeech = true
                     val utterance = fastPath.appendChunk(text, isFinal)
-                    feedback.observe(utterance)
-                    if (utterance.isNotBlank()) instructionsOnly = InstantCommands.asksForInstructions(utterance)
                     if (utterance.isBlank()) return
                     fastPathJob?.cancel()
                     if (isFinal) {
-                        val direct = CaptureCommands.match(utterance) != null || ActionEvidence.namedDestination(utterance) != null
-                        val command = direct || InstantCommands.match(utterance) != null
-                        // Register synchronously so a turnComplete immediately after this
-                        // callback cannot announce a failure while the command is queued.
-                        val ticket = if (command) feedback.begin() else feedback.ticket()
-                        liveScreen.submit(scope) { changed ->
-                            if (ticket != feedback.ticket()) return@submit
-                            var result: JSONObject? = null
-                            try {
-                                brain.onLiveUserUtterance(utterance)
-                                if (direct) {
-                                    result = executeDirect(brain, utterance, changed, ticket)
-                                } else if (command && !changed) {
-                                    val action = fastPath.tryMatchCandidate(utterance, isFinal = true)
-                                    if (action != null) result = runInstant(action)
-                                }
-                            } finally {
-                                if (command) finishRequest(ticket, result)
+                        val ticket = liveRequest.ticket()
+                        liveScreen.submit(scope) {
+                            if (ticket != liveRequest.ticket()) return@submit
+                            brain.onLiveUserUtterance(utterance)
+                            when {
+                                CaptureCommands.match(utterance) != null -> executeDirect(brain, utterance, ticket)
+                                ActionEvidence.namedDestination(utterance) != null -> liveRequest.remember(ticket, utterance)
+                                else -> fastPath.tryMatchCandidate(utterance, isFinal = true)?.let { runInstant(it) }
                             }
                         }
                         return
                     }
-                    val ticket = feedback.ticket()
+                    val ticket = liveRequest.ticket()
                     fastPathJob = scope.launch {
                         delay(LiveTranscriptFastPath.DEBOUNCE_MS)
                         val debounce = coroutineContext[Job]
                         liveScreen.submit(scope) { changed ->
-                            if (changed || debounce?.isCancelled == true || ticket != feedback.ticket()) return@submit
+                            if (changed || debounce?.isCancelled == true || ticket != liveRequest.ticket()) return@submit
                             val action = fastPath.tryMatchCandidate(utterance, isFinal = false) ?: return@submit
                             brain.onLiveUserUtterance(utterance)
-                            feedback.begin()
-                            var result: JSONObject? = null
-                            try {
-                                result = runInstant(action)
-                            } finally {
-                                finishRequest(ticket, result)
-                            }
+                            runInstant(action)
                         }
                     }
                 }
 
-                private fun finishRequest(ticket: Long, result: JSONObject?) {
-                    val message = feedback.finish(ticket, result) ?: return
-                    main.post { if (ticket == feedback.ticket()) ov.announce(message) }
-                }
-
-                private suspend fun runInstant(action: AgentAction): JSONObject {
+                private suspend fun runInstant(action: AgentAction) {
                     main.post {
                         ov.setCursorBusy(true)
                         ov.setPillState("⚡ Instant…", 0xff22c55e.toInt())
                     }
                     try {
-                        val result = brain.executeFastPathAction(action)
-                        return JSONObject().put("action", action.typeName)
-                            .put("attempted", true).put("effect_observed", result.effectObserved)
+                        brain.executeFastPathAction(action)
                     } finally {
                         main.post {
                             if (active === this@AgentForegroundService) {
@@ -680,13 +650,20 @@ class AgentForegroundService : Service() {
                     }
                 }
 
+                override fun onTurnEnd() {
+                    val ticket = liveRequest.ticket()
+                    liveScreen.submit(scope) {
+                        val text = liveRequest.takeFallback(ticket) ?: return@submit
+                        executeDirect(brain, text, ticket)
+                    }
+                }
+
                 override fun onInterrupted() {
                     periodicJob?.cancel()
                     awaitingSpeech = true
-                    instructionsOnly = false
                     fastPathJob?.cancel()
                     fastPath.reset()
-                    feedback.reset()
+                    liveRequest.reset()
                     brain.discardLiveTask()
                     audioStreamer?.flushPlayback()
                     VoiceLevels.reset()
@@ -695,28 +672,23 @@ class AgentForegroundService : Service() {
 
                 override fun onToolCall(callId: String, name: String, args: JSONObject) {
                     fastPathJob?.cancel()
-                    if (instructionsOnly && name != "inspect_screen") {
-                        val response = JSONObject().put("ok", false)
-                            .put("detail", "Explain how in the user's language without taking action.")
-                        liveTransport?.sendToolResponse(callId, name, response)
-                        return
-                    }
                     val pending = fastPath.takePendingUtterance()
-                    val ticket = feedback.begin()
+                    val ticket = liveRequest.ticket()
                     main.post {
                         ov.setCursorBusy(true)
                         ov.setPillState("Acting…", 0xff22c55e.toInt())
                     }
-                    liveScreen.submit(scope) { screenChanged ->
+                    liveScreen.submit(scope) {
                         try {
-                            if (ticket != feedback.ticket()) {
+                            if (ticket != liveRequest.ticket()) {
                                 liveTransport?.sendToolResponse(callId, name, JSONObject().put("ok", false).put("detail", "Interrupted"))
                                 return@submit
                             }
-                            if (pending.isNotBlank()) brain.onLiveUserUtterance(pending)
-                            val response = executeDirect(brain, pending, screenChanged, ticket)
-                                ?: brain.executeLiveToolCall(name, args, screenChanged)
-                            finishRequest(ticket, response)
+                            if (pending.isNotBlank()) {
+                                brain.onLiveUserUtterance(pending)
+                                liveRequest.remember(ticket, pending)
+                            }
+                            val response = liveRequest.onTool(ticket, name) ?: brain.executeLiveToolCall(name, args)
                             liveTransport?.sendToolResponse(callId, name, response)
                         } finally {
                             main.post {
@@ -752,29 +724,21 @@ class AgentForegroundService : Service() {
     private suspend fun executeDirect(
         brain: AgentOrchestrator,
         text: String,
-        changed: Boolean,
         ticket: Long,
     ): JSONObject? {
-        feedback.cached(ticket)?.let { return it }
-        if (text.isBlank() || active !== this || feedback.ticket() != ticket) return null
+        if (text.isBlank() || active !== this || liveRequest.ticket() != ticket) return null
         val capture = CaptureCommands.match(text)
-        val label = if (capture == null && !changed) brain.visibleDestination(text) else null
+        val label = if (capture == null) brain.visibleDestination(text) else null
         if (capture == null && label == null) return null
         val result = if (capture != null) {
-            brain.executeLiveToolCall(capture, JSONObject(), changed)
+            brain.executeLiveToolCall(capture, JSONObject())
         } else {
-            brain.executeLiveToolCall("find_and_tap", JSONObject().put("label", label), changed, userNamedTarget = true)
+            brain.executeLiveToolCall("find_and_tap", JSONObject().put("label", label))
         }
-        if (capture == null && !result.optBoolean("attempted")) return result
-        // Let the model inspect a delayed navigation result. Capture is always one-shot.
-        if (capture != null || result.optBoolean("effect_observed")) feedback.cache(ticket, result)
-        val message = when {
-            capture != null -> result.optString("detail")
-            result.optBoolean("effect_observed") -> if (text.any { it in 'ء'..'ي' }) "اتفتح" else "Opened"
-            text.any { it in 'ء'..'ي' } -> "ماقدرتش أتأكد إن الصفحة اتفتحت"
-            else -> "I couldn't verify the destination."
+        if (capture != null) liveRequest.cacheCapture(ticket, result)
+        if (capture != null) main.post {
+            if (active === this && ticket == liveRequest.ticket()) overlay?.announce(result.optString("detail"))
         }
-        main.post { if (active === this && ticket == feedback.ticket()) overlay?.announce(message) }
         return result
     }
 

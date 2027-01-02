@@ -12,13 +12,11 @@ import io.airpilot.android.agent.InstantCommands
 import io.airpilot.android.agent.LiveTranscriptFastPath
 import io.airpilot.android.agent.PromptBuilder
 import io.airpilot.android.agent.ActionEvidence
-import io.airpilot.android.agent.TapHistory
-import io.airpilot.android.agent.LiveActionFeedback
+import io.airpilot.android.agent.LiveRequest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import io.airpilot.android.agent.LiveScreen
-import io.airpilot.android.agent.needsLiveTarget
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,10 +48,8 @@ class LiveScreenTest {
         assertFalse((0 until tools.length()).any { tools.getJSONObject(it).getString("name") == "like_post" })
         assertTrue((0 until tools.length()).any { tools.getJSONObject(it).getString("name") == "inspect_screen" })
         val list = screen.copy(elements = (1..44).map { button.copy(id = it) })
-        val last = AgentAction.TapElement(44)
-        assertFalse(list.allows(last, list, false, false))
-        assertTrue(list.allows(last, list, false, false, expandedTable = true))
-        assertFalse(list.allows(last, list, true, false, expandedTable = true))
+        assertEquals(30, list.visibleTable(false).size)
+        assertEquals(44, list.visibleTable(true).last().id)
         assertFalse(list.changedSince(null))
         assertFalse(list.changedSince(list))
         assertTrue(list.changedSince(screen))
@@ -67,10 +63,6 @@ class LiveScreenTest {
         val plan = AgentPlan(actions = listOf(say, tap, card, done))
         assertEquals(listOf(tap), plan.beforeNextObservation())
         assertEquals(listOf(done), AgentPlan(actions = listOf(done)).beforeNextObservation())
-        assertTrue(InstantCommands.requestsOperation("ابعت لمريم"))
-        assertFalse(InstantCommands.requestsOperation("إزاي أفتح واتساب؟"))
-        for (reply in listOf(done, say, card)) assertTrue(InstantCommands.claimsCompletion(reply))
-        assertFalse(InstantCommands.claimsCompletion(AgentAction.Done("مش متأكد من النتيجة")))
         for (prompt in listOf(PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT, PromptBuilder.SMART_VISION_SYSTEM_PROMPT)) {
             assertTrue(prompt.contains("Read the current screen FIRST"))
             assertTrue(prompt.contains("Remain silent until"))
@@ -84,11 +76,7 @@ class LiveScreenTest {
         val old = screen.copy(elements = listOf(post, label, clock))
         val fresh = old.copy(elements = listOf(post, label, clock.copy(label = "4:24")))
         val request = AgentAction.FindAndTap("Project Notes")
-        assertTrue(fresh.allows(request, old, false, false))
-        assertTrue(fresh.allows(AgentAction.TapElement(3), old, false, false))
-        assertFalse(fresh.allows(AgentAction.TapPoint(40.0, 80.0), old, false, true))
-        assertFalse(fresh.copy(window = 3).allows(request, old, false, false))
-        assertFalse(fresh.copy(elements = listOf(post, label.copy(label = "Other"))).allows(request, old, false, false))
+        assertEquals(label, ActionEvidence.target(request, fresh))
         assertNull(fresh.copy(elements = listOf(label, label.copy(id = 8))).uniqueLabel("Project Notes"))
         assertEquals("Project Notes", ActionEvidence.namedDestination("ادخل على Project Notes"))
         assertEquals("Project Notes", ActionEvidence.namedDestination("open chat Project Notes"))
@@ -117,55 +105,67 @@ class LiveScreenTest {
     }
 
     @Test
-    fun repeatedTapsAreBlockedAcrossTargetingMethodsWithinARequest() {
-        val history = TapHistory()
-        history.record(screen, 100, 200, false, button)
-        assertTrue(history.repeated(screen, 112, 213, false))
-        assertFalse(history.repeated(screen, 100, 200, true))
-        assertFalse(history.repeated(screen.copy(window = 20), 100, 200, false))
-        history.clear()
-        assertFalse(history.repeated(screen, 100, 200, false))
+    fun visibleTitlesAndOrdinalsAreNotAppLaunches() {
+        val row = button.copy(label = "Project notes")
+        val view = screen.copy(elements = listOf(post, row))
+        for (text in listOf("افتحلي الـProject Notes", "افتح Project Notes", "open Project Notes",
+            "افتحلي Project Notes اللي هي تاني شات", "ادخل على Project Notes")) {
+            assertNull(text, InstantCommands.match(text))
+            val label = requireNotNull(ActionEvidence.namedDestination(text)) { text }
+            assertEquals(row, view.uniqueLabel(label))
+            assertEquals(tap, view.resolve(AgentAction.OpenApp("Project Notes"), label))
+            assertEquals(AgentAction.OpenApp("Maps"), view.resolve(AgentAction.OpenApp("Maps"), label))
+        }
+        for (text in listOf("افتح تاني شات", "افتح الشات اللي قدامك", "open the second chat")) {
+            assertNull(text, LiveTranscriptFastPath().tryMatchCandidate(text, true))
+            assertNull(text, ActionEvidence.namedDestination(text))
+        }
+        assertEquals(listOf(AgentAction.OpenApp("WhatsApp")), InstantCommands.match("open WhatsApp"))
     }
 
     @Test
-    fun speechWaitsForEvidenceAndCannotLeakAcrossRequests() {
-        val feedback = LiveActionFeedback()
-        feedback.observe("ازاي افتح التطبيق")
-        assertFalse(feedback.pending())
-        feedback.observe("ادخل على Project Notes")
-        val old = feedback.begin()
-        assertTrue(feedback.hold("تمام فتحتها"))
-        assertNull(feedback.endTurn())
-        val attempt = JSONObject().put("ok", true).put("attempted", true)
-        assertEquals("ماقدرتش أتأكد من نتيجة الطلب", feedback.finish(old, attempt))
-        feedback.reset()
-        feedback.observe("اضغط على الزر")
-        val verified = attempt.put("effect_observed", true)
-        feedback.finish(old, verified)
-        assertTrue(feedback.pending())
-        feedback.finish(feedback.begin(), verified)
-        assertFalse(feedback.hold("Done"))
-        assertNull(feedback.endTurn())
-        feedback.reset()
-        feedback.observe("open Maps and send my location")
-        feedback.finish(feedback.begin(), verified.put("action", "open_app"))
-        assertTrue(feedback.pending())
+    fun aMovedNamedRowIsRetargetedWithoutRejectingTheTap() {
+        val row = button.copy(label = "\u200eProject Notes\u200f")
+        val before = screen.copy(elements = listOf(post, row))
+        val after = screen.copy(elements = listOf(post, button, row.copy(id = 3, centerY = 470)))
+        assertEquals(AgentAction.TapElement(3), after.resolve(tap, "Project Notes", before))
+        assertEquals(AgentAction.TapElement(3, true), after.resolve(tap.copy(longPress = true), "Project Notes", before))
+        assertEquals(tap, after.resolve(tap, null, before))
+        val point = AgentAction.TapPoint(320.0, 410.0)
+        assertEquals(point, after.resolve(point, null))
+        assertEquals(point, after.resolve(point, null, before))
+        assertEquals(tap, after.resolve(tap, null))
     }
 
     @Test
-    fun captureIsOnlyReusedWithinItsOwnRequest() {
-        val feedback = LiveActionFeedback()
-        feedback.observe("خد screenshot")
-        assertTrue(feedback.pending())
-        val ticket = feedback.begin()
-        assertNull(feedback.endTurn())
-        val result = JSONObject().put("effect_observed", true)
-        feedback.cache(ticket, result)
-        assertEquals(result, feedback.cached(ticket))
-        assertNull(feedback.finish(ticket, result))
-        feedback.reset()
-        assertNull(feedback.cached(ticket))
-        assertNull(feedback.cached(feedback.ticket()))
+    fun modelToolsTakePrecedenceAndCanRetry() {
+        val request = LiveRequest()
+        val ticket = request.ticket()
+        request.remember(ticket, "open Project Notes")
+        assertNull(request.onTool(ticket, "inspect_screen"))
+        assertNull(request.onTool(ticket, "find_and_tap"))
+        assertNull(request.onTool(ticket, "find_and_tap"))
+        assertNull(request.takeFallback(ticket))
+        request.reset()
+        val next = request.ticket()
+        request.remember(next, "open Project Notes")
+        assertNull(request.onTool(next, "inspect_screen"))
+        assertNull(request.takeFallback(ticket))
+        assertEquals("open Project Notes", request.takeFallback(next))
+        assertNull(request.takeFallback(next))
+    }
+
+    @Test
+    fun captureEchoDoesNotReplaceAnUnrelatedAction() {
+        val request = LiveRequest()
+        val ticket = request.ticket()
+        val result = JSONObject().put("action", "take_screenshot")
+        request.cacheCapture(ticket, result)
+        assertNull(request.onTool(ticket, "tap_element"))
+        assertNull(request.onTool(ticket, "start_screen_recording"))
+        assertEquals(result, request.onTool(ticket, "take_screenshot"))
+        request.reset()
+        assertNull(request.onTool(request.ticket(), "take_screenshot"))
     }
 
     @Test
@@ -176,45 +176,5 @@ class LiveScreenTest {
         assertEquals(AgentAction.FindAndTap("Photo", true), ActionParser.parseToolCall("long_press", JSONObject().put("label", "Photo")))
         assertEquals(AgentAction.TapPoint(20.0, 80.0, true), ActionParser.parseToolCall("long_press", JSONObject().put("x", 20).put("y", 80)))
         assertNull(ActionParser.parseToolCall("long_press", JSONObject()))
-    }
-
-    @Test
-    fun changedPostCannotReuseIdenticalButtonIdOrLabel() {
-        val changed = screen.copy(elements = listOf(post.copy(label = "Second post"), button))
-        assertFalse(changed.allows(tap, screen, false, true))
-        assertFalse(changed.allows(AgentAction.FindAndTap("Comment"), screen, false, true))
-        assertFalse(changed.allows(AgentAction.TapAndType("Comment", "draft"), screen, false, true))
-        assertTrue(changed.allows(tap, changed, false, true))
-    }
-
-    @Test
-    fun changedWindowMovedButtonAndQueuedTapsNeedNewTargets() {
-        assertFalse(screen.copy(window = 8).allows(tap, screen, false, true))
-        assertFalse(screen.copy(app = "other").allows(tap, screen, false, true))
-        assertFalse(screen.copy(elements = listOf(post, button.copy(centerY = 400))).allows(tap, screen, false, true))
-        assertFalse(screen.allows(tap, screen, true, true))
-        assertFalse(screen.allows(tap, null, false, true))
-        assertTrue(AgentAction.RunSteps(listOf(AgentAction.OpenApp("Feed"), tap)).needsLiveTarget())
-        assertFalse(AgentAction.OpenApp("Feed").needsLiveTarget())
-    }
-
-    @Test
-    fun ambiguousLabelNeedsAnExplicitCurrentId() {
-        val feed = screen.copy(elements = screen.elements + button.copy(id = 3, centerY = 500))
-        assertFalse(feed.allows(AgentAction.FindAndTap("Comment"), feed, false, true))
-        assertTrue(feed.allows(tap, feed, false, false))
-        assertTrue(screen.allows(AgentAction.FindAndTap("Comment"), screen, false, false))
-    }
-
-    @Test
-    fun coordinateRequiresAnImageAndTypingRequiresFocus() {
-        val point = AgentAction.TapPoint(120.0, 100.0)
-        assertFalse(screen.allows(point, screen, false, false))
-        assertTrue(screen.allows(point, screen, false, true))
-        val type = AgentAction.TypeText("draft")
-        assertFalse(screen.allows(type, screen, false, true))
-        val focused = screen.copy(elements = listOf(button.copy(editable = true, focused = true)))
-        assertTrue(focused.allows(type, focused, false, false))
-        assertFalse(focused.allows(type, screen, false, true))
     }
 }

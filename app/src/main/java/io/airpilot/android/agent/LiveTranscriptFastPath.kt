@@ -121,5 +121,6 @@ class LiveTranscriptFastPath(
 
     fun reset() = synchronized(lock) {
         buffer = ""
+        recentKeys.clear()
     }
 }

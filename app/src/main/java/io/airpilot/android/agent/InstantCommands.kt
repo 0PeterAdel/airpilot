@@ -71,7 +71,7 @@ object InstantCommands {
         RegexOption.IGNORE_CASE,
     )
     private val OPEN_APP_AR = Regex(
-        "^(?:افتح|شغل|شغّل)\\s+(?:تطبيق\\s+|برنامج\\s+)?([\\p{L}0-9][\\p{L}0-9 ._-]{1,28})$",
+        "^(?:افتح(?:لي| لي)?|شغل|شغّل)\\s+(?:تطبيق\\s+|برنامج\\s+)?([\\p{L}0-9][\\p{L}0-9 ._-]{1,28})$",
     )
     private val MULTI_STEP_EN = Regex("\\b(and|then|search|send|play|message|call)\\b")
     private val MULTI_STEP_AR_VERB = Regex("^(?:ثم|و(?:غير|غيّر|عدل|عدّل|ابحث|ابعت|ارسل|أرسل|اكتب|شغل|شغّل|افتح|اعمل|دور|دوّر|اتصل|كلم|كلّم))$")
@@ -91,29 +91,8 @@ object InstantCommands {
 
     // References to visible content need the screen, even if the phrase resembles an app launch.
     private val SCREEN_REFERENCE = Regex(
-        """(?:^|\s)(?:ده|دة|دي|دا|دول|هنا|اللي|قدامى|قدامي|قدامك|الشاشة|الشاشه|البوست|التعليق|الرسالة|الرابط|الصورة|الزرار|الفيديو|this|that|these|those|it|here|visible|on[- ]screen|the (?:post|link|photo|video|message|comment|button|first|second|last))(?:\s|$|[،,.!?؟])""",
+        """(?:^|\s)(?:ده|دة|دي|دا|دول|هنا|اللي|تاني|ثاني|تالت|ثالث|اول|أول|first|second|third|قدامى|قدامي|قدامك|الشاشة|الشاشه|البوست|التعليق|الرسالة|الرابط|الصورة|الزرار|الفيديو|this|that|these|those|it|here|visible|on[- ]screen|the (?:post|link|photo|video|message|comment|button|first|second|last))(?:\s|$|[،,.!?؟])""",
         RegexOption.IGNORE_CASE,
-    )
-
-    private val OPERATION = Regex(
-        """^(?:(?:please|can you|could you|ممكن|لو سمحت|عايزك)\s+)*(?:open|go to|tap|press|send|post|write|reply|delete|scroll|switch|turn|share|set|select|choose|start|stop|save|enable|disable|like|unlike|record|ادخل|أدخل|خش|اعمل|أعمل|دوس|اختار|اختر|خذ|خد|ابدأ|ابدا|سجل|وقف|انزل|ت?(?:افتح|فتح|ابعت|بعت|ارسل|أرسل|اضغط|ضغط|رد|اكتب|كتب|انشر|نشر|امسح|مسح|شغل|اقفل|قفل|غير|غيّر))(?=\s|$)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val COMPLETED = Regex(
-        """(?:^|[\s،,.!])(?:done|sent|posted|opened|deleted|completed|successfully|تم|تمام|خلصت|نفذت|فتحت|بعت|بعتها|بعته|مسحت|كتبت|نشرت|اتعمل|اتفتح|اتبعت)(?:[\s،,.!]|$)""",
-        RegexOption.IGNORE_CASE,
-    )
-
-    internal fun requestsOperation(raw: String) = !asksForInstructions(raw) &&
-        (OPERATION.containsMatchIn(raw.trim()) || CaptureCommands.match(raw) != null)
-
-    internal fun claimsCompletion(action: AgentAction): Boolean = COMPLETED.containsMatchIn(
-        when (action) {
-            is AgentAction.Done -> action.summary
-            is AgentAction.Say -> action.message
-            is AgentAction.ShowAnswer -> action.text
-            else -> ""
-        },
     )
 
     internal fun refersToScreen(raw: String): Boolean = SCREEN_REFERENCE.containsMatchIn(raw)
@@ -181,6 +160,10 @@ object InstantCommands {
             val ar = OPEN_APP_AR.matchEntire(text)?.groupValues?.getOrNull(1)?.trim()
             val appQuery = en ?: ar
             if (appQuery.isNullOrBlank()) return null
+            // An unknown noun can be a title in the current app. Let the model resolve
+            // it from the screen or installed apps instead of launching a fuzzy match.
+            if (AppLauncher.resolveFastPackages(appQuery).isEmpty() &&
+                !text.startsWith("افتح تطبيق ") && !text.startsWith("افتح برنامج ")) return null
             val words = appQuery.split(Regex("\\s+"))
             val hasMultiStepAr = words.drop(1).any { it == "و" || MULTI_STEP_AR_VERB.matches(it) } || words.size > 3
             if (hasMultiStepAr) null else listOf(AgentAction.OpenApp(appQuery))

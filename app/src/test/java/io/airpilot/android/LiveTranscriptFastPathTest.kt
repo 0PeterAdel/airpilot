@@ -14,6 +14,15 @@ import org.junit.Test
 
 class LiveTranscriptFastPathTest {
     @Test
+    fun explicitNewUtteranceCanImmediatelyRepeatAShortcut() {
+        val fast = LiveTranscriptFastPath { 100L }
+        assertNotNull(fast.tryMatchCandidate("افتحلي واتساب", true))
+        assertNull(fast.tryMatchCandidate("open WhatsApp", true))
+        fast.reset()
+        assertNotNull(fast.tryMatchCandidate("open WhatsApp", true))
+    }
+
+    @Test
     fun toolBeforeTurnCompleteConsumesPendingSpeechOnce() {
         val fast = LiveTranscriptFastPath()
         fast.appendChunk("افتح", false)

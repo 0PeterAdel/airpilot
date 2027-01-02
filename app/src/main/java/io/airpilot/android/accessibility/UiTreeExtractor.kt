@@ -85,13 +85,14 @@ object UiTreeExtractor {
         height: Int,
         target: UiElement,
         longPress: Boolean,
-        stillCurrent: (List<UiElement>) -> Boolean,
+        stillCurrent: () -> Boolean,
     ): Activation {
         var match: AccessibilityNodeInfo? = null
-        val elements = scan(root, width, height) { el, node ->
-            if (el.copy(id = target.id) == target) match = node
+        scan(root, width, height) { el, node ->
+            if (el.role == target.role && el.resource == target.resource && el.label == target.label &&
+                el.centerX == target.centerX && el.centerY == target.centerY) match = node
         }
-        if (match == null || !stillCurrent(elements)) return Activation.STALE
+        if (match == null || !stillCurrent()) return Activation.STALE
         var candidate = match
         repeat(6) {
             val node = candidate ?: return Activation.USE_GESTURE

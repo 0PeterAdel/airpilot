@@ -9,15 +9,18 @@ import io.airpilot.android.accessibility.UiElement
 /** A tool can observe its own effect. It cannot infer delivery or completion of a wider task. */
 internal object ActionEvidence {
     private val destination = Regex(
-        """^(?:(?:ممكن|لو سمحت|عايزك|please|could you|can you)\s+)*(?:ادخل (?:على|علي|ع)|افتح (?:الشات|المحادثة|محادثة|شات)|go to|open (?:the )?(?:chat|conversation)(?: with)?)\s+(.+)$""",
+        """^(?:(?:ممكن|لو سمحت|عايزك|please|could you|can you)\s+)*(?:(?:ادخل|خش) (?:على|علي|ع)|افتح(?:لي| لي)?(?: (?:الشات|المحادثة|محادثة|شات))?|go to|open(?: (?:the )?(?:chat|conversation)(?: with)?)?)\s+(.+)$""",
         RegexOption.IGNORE_CASE,
     )
+    private val ordinal = Regex("""(?:اول|أول|تاني|ثاني|تالت|ثالث|اولاني|first|second|third|[0-9٠-٩]+)\s+(?:شات|محادثة|صف|عنصر|chat|row|item)""", RegexOption.IGNORE_CASE)
 
     fun namedDestination(text: String): String? {
         val request = text.trim().trimEnd('.', '!', '؟', '?').replace('أ', 'ا')
-        if (InstantCommands.asksForInstructions(request)) return null
-        val label = destination.matchEntire(request)?.groupValues?.get(1)?.trim() ?: return null
-        return label.takeIf { it.length in 2..80 && !InstantCommands.refersToScreen(it) }
+        if (InstantCommands.asksForInstructions(request) || InstantCommands.match(request) != null) return null
+        val raw = destination.matchEntire(request)?.groupValues?.get(1)?.trim() ?: return null
+        val label = raw.replace(Regex("""^الـ*\s*(?=[A-Za-z])"""), "")
+            .replace(Regex("""\s+اللي (?:هي|هو) (?:تاني|ثاني|اول|تالت) (?:شات|محادثة|صف|عنصر)$"""), "")
+        return label.takeIf { it.length in 2..80 && !InstantCommands.refersToScreen(it) && !ordinal.matches(it) }
     }
 
     fun target(action: AgentAction, screen: LiveScreen): UiElement? = when (action) {
@@ -60,25 +63,4 @@ internal object ActionEvidence {
         return title.top < control.top && !title.editable &&
             before.elements.count { old -> after.elements.none { it.label == old.label } } >= 2
     }
-}
-
-/** Keep a bounded history for this request only, across label, ID and point tool variants. */
-internal class TapHistory {
-    private data class Attempt(val view: LiveScreen, val x: Int, val y: Int, val hold: Boolean, val control: UiElement?)
-    private val attempts = ArrayDeque<Attempt>()
-
-    fun record(view: LiveScreen, x: Int, y: Int, hold: Boolean, control: UiElement?) {
-        if (attempts.size == 8) attempts.removeFirst()
-        attempts.addLast(Attempt(view, x, y, hold, control))
-    }
-
-    fun repeated(view: LiveScreen, x: Int, y: Int, hold: Boolean) = attempts.any { previous ->
-        val el = previous.control
-        val nearby = kotlin.math.abs(previous.x - x) <= 12 && kotlin.math.abs(previous.y - y) <= 12
-        previous.hold == hold && if (el != null) {
-            (nearby || x in el.left..el.right && y in el.top..el.bottom) && previous.view.sameControl(el, view)
-        } else nearby && previous.view == view
-    }
-
-    fun clear() = attempts.clear()
 }
