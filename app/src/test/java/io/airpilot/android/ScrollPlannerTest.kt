@@ -20,6 +20,25 @@ class ScrollPlannerTest {
         true, false, false, false, resource = "timeline_post")
 
     @Test
+    fun revealPreservesTheCurrentCardEvenWithAnotherHeaderOnScreen() {
+        val move = ActionParser.parseToolCall("scroll", JSONObject()
+            .put("distance", "reveal").put("direction", "down").put("anchor_id", 1)
+            .put("interval_seconds", 3).put("count", 4)) as AgentAction.Swipe
+        assertTrue(move.reveal)
+        assertEquals(1, move.count)
+        assertEquals(0, move.intervalSeconds)
+        val next = card.copy(id = 2, top = 860)
+        for ((top, expected) in listOf(100 to 80, 340 to 160, 490 to 240, 800 to 240)) {
+            val gesture = ScrollPlanner.resolve(move, listOf(card.copy(top = top), next), 1000, 1000)
+            assertEquals(expected.toDouble(), gesture.fromY - gesture.toY, 0.0)
+            assertTrue(gesture.fromX > 700 || gesture.fromX < 300)
+        }
+        val imageOnly = ScrollPlanner.resolve(move, emptyList(), 1000, 1000)
+        assertEquals(160.0, imageOnly.fromY - imageOnly.toY, 0.0)
+        assertFalse(ScrollPlanner.plan("down", "reveal", percent = 40).reveal)
+    }
+
+    @Test
     fun nextPostUsesVisibleCardAndAvoidsFloatingButton() {
         val request = ScrollPlanner.plan("down", "next_post")
         val button = card.copy(id = 2, resource = "", left = 780, right = 880)

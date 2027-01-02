@@ -16,8 +16,11 @@ internal object ScrollPlanner {
         percent: Int = 0,
         count: Int = 1,
         interval: Int = 0,
+        anchorId: Int? = null,
     ): AgentAction.Swipe {
+        val reveal = direction == "down" && distance == "reveal" && percent <= 0
         val amount = when {
+            reveal -> 16
             percent > 0 -> percent.coerceIn(5, 74)
             distance == "small" -> 11
             distance == "large" -> 60
@@ -33,16 +36,24 @@ internal object ScrollPlanner {
             else -> AgentAction.Swipe(840.0, start, 840.0, end)
         }
         return gesture.copy(
-            durationMs = (110L + amount * 7L).coerceIn(170L, 490L), count = count.coerceIn(1, 10), measured = true,
+            durationMs = (110L + amount * 7L).coerceIn(170L, 490L),
+            count = if (reveal) 1 else count.coerceIn(1, 10), measured = true,
             adaptive = adaptive, nextPost = adaptive && distance == "next_post",
-            intervalSeconds = if (interval > 0) interval.coerceIn(2, 60) else 0,
+            intervalSeconds = if (!reveal && interval > 0) interval.coerceIn(2, 60) else 0,
+            reveal = reveal, anchorId = anchorId.takeIf { reveal },
         )
     }
 
     fun resolve(move: AgentAction.Swipe, elements: List<UiElement>, width: Int, height: Int): AgentAction.Swipe {
         if (!move.measured || move.fromY == move.toY || width <= 0 || height <= 0) return move
-        // Align the next visible card beneath the toolbar, excluding a clipped current card.
-        val chosen = if (move.adaptive && move.fromY > move.toY) {
+        val chosen = if (move.reveal) {
+            // Keep the heading below the toolbar when possible. With a clipped
+            // heading or an image-only card, preserve substantial visual overlap.
+            val anchor = elements.find { it.id == move.anchorId && !it.scrollable }
+            val step = anchor?.let { (100.0 * it.top / height - 18).roundToInt().coerceIn(8, 24) } ?: 16
+            plan("down", percent = step)
+        } else if (move.adaptive && move.fromY > move.toY) {
+            // Align the next visible card beneath the toolbar, excluding a clipped current card.
             val next = elements.filter {
                 (it.resource in cards || it.label.lowercase() in cards) && it.right - it.left >= width * 0.55
             }.map { it.top * 100.0 / height }.filter { it in 24.0..94.0 }.minOrNull()

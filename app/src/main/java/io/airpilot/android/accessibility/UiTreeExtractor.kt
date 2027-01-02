@@ -66,7 +66,7 @@ object UiTreeExtractor {
     private val SEARCH_HINTS = listOf("search", "بحث", "ابحث", "url_bar", "query")
     private val VISUAL_HEAVY_KEYWORDS = listOf(
         "camera", "gallery", "photos", "youtube", "tiktok", "musically", "trill",
-        "instagram", "netflix", "chrome", "firefox", "browser", "emmx", "maps",
+        "instagram", "facebook.katana", "facebook.lite", "netflix", "chrome", "firefox", "browser", "emmx", "maps",
         "webview", "game", "unity",
     )
 

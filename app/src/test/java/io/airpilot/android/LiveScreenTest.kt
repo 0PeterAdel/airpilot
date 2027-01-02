@@ -31,6 +31,33 @@ class LiveScreenTest {
     private val tap = AgentAction.TapElement(2)
 
     @Test
+    fun denseHeaderDoesNotHideAnArabicCaptionOrRenumberItsControl() {
+        val caption = post.copy(id = 41, label = "افتتاح معرض الكتاب")
+        val footer = button.copy(id = 60, checked = false)
+        val rows = (1..60).map { button.copy(id = it, label = "") }.toMutableList()
+        rows[40] = caption
+        rows[59] = footer
+        val feed = screen.copy(elements = rows)
+        val compact = feed.visibleTable(false)
+        assertEquals(30, compact.size)
+        assertTrue(caption in compact && footer in compact)
+        assertEquals(rows, feed.visibleTable(true))
+    }
+
+    @Test
+    fun revealTracksTheSameCaptionAcrossIdChangesWithoutGuessingDuplicates() {
+        val move = AgentAction.Swipe.scroll("down").copy(reveal = true, anchorId = 1)
+        val moved = post.copy(id = 17, top = 12)
+        val next = screen.copy(elements = listOf(button.copy(id = 1), moved))
+        assertEquals(17, (next.resolve(move, null, screen) as AgentAction.Swipe).anchorId)
+        assertEquals(moved, next.continuedAnchor(screen, 1))
+        assertNull(next.copy(app = "different").continuedAnchor(screen, 1))
+        assertNull(next.copy(window = 8).continuedAnchor(screen, 1))
+        assertNull(next.copy(elements = listOf(moved, post)).continuedAnchor(screen, 1))
+        assertNull(next.copy(elements = listOf(button)).continuedAnchor(screen, 1))
+    }
+
+    @Test
     fun screenReferencesDoNotLaunchAppsOrSearchForLiteralPronouns() {
         for (task in listOf("افتح ده", "افتح البوست ده", "افتح اللي قدامي", "open this", "open the first photo", "search for that")) {
             assertTrue(task, InstantCommands.refersToScreen(task))

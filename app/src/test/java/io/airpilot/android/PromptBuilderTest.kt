@@ -12,6 +12,17 @@ import org.junit.Test
 class PromptBuilderTest {
 
     @Test
+    fun screenDescriptionsAndPartialItemsAreGroundedInBothModes() {
+        for (prompt in listOf(PromptBuilder.SMART_VISION_SYSTEM_PROMPT, PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT)) {
+            assertFalse(prompt.contains("loading_or_minimal_ui"))
+            assertTrue(prompt.contains("visible progress indicator"))
+            assertTrue(prompt.contains("locations, numbers and captions literally"))
+            assertTrue(prompt.contains("distance=\"reveal\""))
+        }
+        assertTrue(PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT.contains("inspect_screen"))
+    }
+
+    @Test
     fun `both system prompts enforce Action-First rule ahead of playbook`() {
         val smart = PromptBuilder.SMART_VISION_SYSTEM_PROMPT
         val live = PromptBuilder.GEMINI_LIVE_SYSTEM_PROMPT

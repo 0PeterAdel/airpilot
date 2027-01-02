@@ -37,7 +37,7 @@ object AppSkillsRegistry {
             pkg == "com.zhiliaoapp.musically" || pkg == "com.ss.android.ugc.trill" ->
                 "TikTok: Use top-right Search icon (\"Search\"/\"بحث\") via tap_and_type. Swipe up for the next video."
             pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ->
-                "Facebook: Match the post author and first line. Open Comment/تعليق on that post or Reply/رد on the exact comment. Recheck the parent after the sheet opens. Post only when requested."
+                "Facebook: Separate the stories carousel from the feed below it. Match the post author, first line and media. Reveal the footer of a clipped post before selecting its control. Open Comment/تعليق on that post or Reply/رد on the exact comment. Recheck the parent after the sheet opens. Post only when requested."
             pkg == "com.facebook.orca" ->
                 "Messenger: Search by name. Distinguish groups from personal chats and verify the header. Draft without Enter. Send once only if requested."
             pkg == "com.android.vending" ->

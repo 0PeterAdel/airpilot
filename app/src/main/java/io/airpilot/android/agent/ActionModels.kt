@@ -93,6 +93,8 @@ sealed class AgentAction {
         val adaptive: Boolean = false,
         val nextPost: Boolean = false,
         val intervalSeconds: Int = 0,
+        val reveal: Boolean = false,
+        val anchorId: Int? = null,
     ) : AgentAction() {
         override val typeName = "swipe"
 
@@ -358,7 +360,8 @@ object ActionParser {
                     val interval = obj.optInt("interval_seconds", 0)
                     val repeats = if (interval > 0 && !obj.has("count")) 10 else count
                     ScrollPlanner.plan(dir, obj.optString("distance", "auto").lowercase(),
-                        obj.optInt("distance_percent", 0), repeats, interval)
+                        obj.optInt("distance_percent", 0), repeats, interval,
+                        anchorId = obj.optInt("anchor_id", 0).takeIf { it > 0 })
                 } else null
             }
             "type_text", "type" -> {
@@ -518,9 +521,10 @@ object ActionParser {
         put(tool("tap_element", "Tap an interactive UI element by its #id from the latest UI tree (most accurate).", mapOf("element_id" to prop("integer", "Element #id"), "long_press" to prop("boolean", "Hold instead of tap")), listOf("element_id")))
         put(tool("tap", "Tap a coordinate on a 0..1000 normalized screen grid (0,0 top-left; 1000,1000 bottom-right).", mapOf("x" to prop("number", "0..1000 X"), "y" to prop("number", "0..1000 Y"), "long_press" to prop("boolean", "True for long press")), listOf("x", "y")))
         put(tool("swipe", "Swipe or drag across the screen on a 0..1000 grid.", mapOf("from_x" to prop("number", "Start X"), "from_y" to prop("number", "Start Y"), "to_x" to prop("number", "End X"), "to_y" to prop("number", "End Y"), "count" to prop("integer", "Optional consecutive swipe count (1..10, default 1)")), listOf("from_x", "from_y", "to_x", "to_y")))
-        put(tool("scroll", "One measured side swipe. For a larger step change distance, never repeat by default.", mapOf(
+        put(tool("scroll", "One measured side swipe. Use down with distance=reveal when the current item extends below the screen and its controls are missing. Read the result before tapping.", mapOf(
             "direction" to prop("string", "down, up, left, right"),
-            "distance" to prop("string", "auto, small, normal, large, next_post"),
+            "distance" to prop("string", "auto, small, normal, large, reveal (show more of this item), next_post (advance to another item)"),
+            "anchor_id" to prop("integer", "For reveal, optional current element ID of the item title or caption to keep in view"),
             "distance_percent" to prop("integer", "Optional single swipe length 5..74 percent of display"),
             "count" to prop("integer", "Only for explicit repeats, 1..10"),
             "interval_seconds" to prop("integer", "Only for explicit periodic Live scrolling, 2..60 seconds. Omit count for ten steps"),

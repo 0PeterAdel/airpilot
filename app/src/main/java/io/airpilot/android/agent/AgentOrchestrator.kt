@@ -76,7 +76,6 @@ class AgentOrchestrator(
     private val liveLoopDetector = LoopDetector()
     private var previousLiveScreen: LiveScreen? = null
     private var liveImageHash: Long? = null
-    private var expandedLiveTable = false
     private var namedDestination: String? = null
     private var pendingEffect: PendingEffect? = null
     private data class PendingEffect(val action: AgentAction, val before: LiveScreen, val control: UiElement?)
@@ -235,7 +234,6 @@ class AgentOrchestrator(
             )
             updateLiveImage()
             previousLiveScreen = readLiveScreen()
-            expandedLiveTable = false
         }
         val observed = outcome.ok && (outcome.effectObserved || previousLiveScreen?.let {
             outcome.mutatesScreen && ActionEvidence.observed(action, before, it)
@@ -379,7 +377,8 @@ class AgentOrchestrator(
                 }
                 val preRev = service.currentUiRevision()
                 val prePkg = service.currentTarget()?.appPackage
-                val action = if (planned.needsLiveTarget() || planned is AgentAction.OpenApp) {
+                val action = if (planned.needsLiveTarget() || planned is AgentAction.OpenApp ||
+                    (planned is AgentAction.Swipe && planned.reveal)) {
                     readLiveScreen().resolve(planned, namedDestination, plannedView)
                 } else planned
                 val outcome = executeAction(action)
@@ -451,7 +450,7 @@ class AgentOrchestrator(
         is AgentAction.DeviceShortcut -> "device_shortcut:${action.kind}:${action.value}"
         is AgentAction.TapElement -> "tap_element:${action.elementId}"
         is AgentAction.TapPoint -> "tap:${action.normX.toInt() / 20},${action.normY.toInt() / 20}"
-        is AgentAction.Swipe -> "swipe:${if (action.toY < action.fromY) "down" else if (action.toY > action.fromY) "up" else if (action.toX < action.fromX) "left" else "right"}"
+        is AgentAction.Swipe -> "swipe:${if (action.reveal) "reveal" else if (action.toY < action.fromY) "down" else if (action.toY > action.fromY) "up" else if (action.toX < action.fromX) "left" else "right"}"
         else -> action.typeName
     }
 
@@ -516,15 +515,16 @@ class AgentOrchestrator(
                 updateLiveImage()
                 screen = readLiveScreen()
             }
-            expandedLiveTable = false
             previousLiveScreen = screen
-            val uiSummary = UiTreeExtractor.formatTable(screen.visibleTable(false), screenBounds.width(), screenBounds.height())
+            val table = screen.visibleTable(expectsAppSwitch(action) || action is AgentAction.Swipe)
+            val uiSummary = UiTreeExtractor.formatTable(table, screenBounds.width(), screenBounds.height())
             return JSONObject()
                 .put("ok", true)
                 .put("detail", "Gesture or command already dispatched locally. Verify the result before reporting success.")
                 .put("frame_queued", liveImageHash != null)
                 .put("action", action.typeName)
                 .put("fast_path_dedup", true)
+                .put("ui_table_sampled", table.size < screen.elements.size)
                 .put("effect_observed", recentFastObserved)
                 .put("active_app", screen.app)
                 .put("status_scope", "tool_only")
@@ -581,8 +581,9 @@ class AgentOrchestrator(
         } else {
             LoopDetector.Observation(screenChanged = true, unchangedStreak = 0, repeatedActionStreak = 0)
         }
-        expandedLiveTable = inspect || !outcome.ok
-        val uiSummary = UiTreeExtractor.formatTable(screen.visibleTable(expandedLiveTable), screenBounds.width(), screenBounds.height())
+        val expanded = inspect || !outcome.ok || action is AgentAction.Swipe || expectsAppSwitch(action)
+        val table = screen.visibleTable(expanded)
+        val uiSummary = UiTreeExtractor.formatTable(table, screenBounds.width(), screenBounds.height())
         val skillHint = if (activePkg != lastSkillPackage) {
             lastSkillPackage = activePkg
             AppSkillsRegistry.skillFor(activePkg)
@@ -597,23 +598,23 @@ class AgentOrchestrator(
         } else {
             ""
         }
-        val screenState = when {
-            refreshed.size > 2 -> "ready"
-            needsImage && liveImageHash != null -> "image_with_few_labels"
-            else -> "loading_or_minimal_ui"
-        }
         return JSONObject()
             .put("action", action.typeName)
             .put("attempted", outcome.mutatesScreen)
             .put("ok", outcome.ok)
             .put("detail", outcome.detail)
             .put("active_app", activePkg)
-            .put("screen_changed", screen.changedSince(before))
+            .put("ui_tree_changed", screen.changedSince(before))
             .put("status_scope", "tool_only")
             .put("visible_elements_count", refreshed.size)
-            .put("screen_state", screenState)
+            .put("ui_table_sampled", table.size < refreshed.size)
             .apply {
                 if (needsImage) put("frame_queued", liveImageHash != null)
+                if (action is AgentAction.Swipe && action.reveal) {
+                    val anchor = screen.continuedAnchor(before, action.anchorId)
+                    if (anchor != null) put("current_anchor_id", anchor.id)
+                    put("navigation_hint", "Compare the caption, media and boundaries with the previous view. Continue the same item until its controls appear. Use the new IDs.")
+                }
                 if (outcome.refreshRequired || !outcome.ok) put("recheck_target", true)
                 put("effect_observed", observed)
                 if (outcome.mutatesScreen || attempt != null) {
@@ -622,7 +623,7 @@ class AgentOrchestrator(
                     if (!observed) put("recheck_target", true)
                 }
                 if (refreshed.size <= 2) {
-                    put("grounding_note", "Few accessible labels. Check a fresh image for visible controls before assuming they are absent.")
+                    put("grounding_note", "Sparse labels give no loading status. Read the image or request inspect_screen for detail.")
                 }
                 if (!skillHint.isNullOrBlank()) put("app_skill", skillHint)
                 if (memoryHint.isNotBlank()) put("memory_hint", memoryHint)
@@ -1190,7 +1191,6 @@ class AgentOrchestrator(
         updateLiveImage()
         val after = readLiveScreen()
         previousLiveScreen = after
-        expandedLiveTable = false
         return after.app == before.app && after.window == before.window && after.changedSince(before)
     }
 
